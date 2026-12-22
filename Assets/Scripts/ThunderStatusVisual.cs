@@ -1,0 +1,110 @@
+using UnityEngine;
+
+// Two independent persistent effects. No delayed Destroy/fire-and-forget arcs:
+// the visual visibility follows the real Enemy timers every frame.
+public sealed class ThunderStatusVisual : MonoBehaviour
+{
+    static int effectSequence;
+    Enemy enemy; SpriteRenderer body, orbLight;
+    Transform orbRoot, shellRoot;
+    readonly LineRenderer[] orbCore=new LineRenderer[3], orbGlow=new LineRenderer[3];
+    readonly LineRenderer[] shellCore=new LineRenderer[4], shellGlow=new LineRenderer[4];
+    readonly Vector3[][] orbPoints={new Vector3[14],new Vector3[14],new Vector3[11]};
+    readonly Vector3[][] shellPoints={new Vector3[16],new Vector3[16],new Vector3[11],new Vector3[11]};
+    float seed;
+    public static void Ensure(Enemy enemy)
+    { if(enemy!=null&&enemy.GetComponent<ThunderStatusVisual>()==null)enemy.gameObject.AddComponent<ThunderStatusVisual>(); }
+    void Awake(){enemy=GetComponent<Enemy>();body=GetComponent<SpriteRenderer>();seed=(++effectSequence % 10000)*.031f;}
+    void Setup()
+    {
+        if(body==null||ThunderFx.LineMaterial==null)return;
+        int layer=body.sortingLayerID, order=Mathf.Max(45,body.sortingOrder+7);
+        orbRoot=new GameObject("ElectroParalysisOrb").transform;orbRoot.SetParent(transform,false);
+        shellRoot=new GameObject("ShockElectricShell").transform;shellRoot.SetParent(transform,false);
+        var light=new GameObject("OrbSoftCore");light.transform.SetParent(orbRoot,false);
+        orbLight=light.AddComponent<SpriteRenderer>();orbLight.sprite=ThunderFx.Orb;orbLight.sharedMaterial=body.sharedMaterial;
+        orbLight.sortingLayerID=layer;orbLight.sortingOrder=order;
+        for(int i=0;i<3;i++){
+            orbGlow[i]=ThunderFx.Stroke(orbRoot,"OrbGlow_"+i,layer,order+1);
+            orbCore[i]=ThunderFx.Stroke(orbRoot,"OrbLightning_"+i,layer,order+2);
+        }
+        for(int i=0;i<4;i++){
+            shellGlow[i]=ThunderFx.Stroke(shellRoot,"ShellGlow_"+i,layer,order);
+            shellCore[i]=ThunderFx.Stroke(shellRoot,"ShellLightning_"+i,layer,order+1);
+        }
+    }
+    float N(float i,float t)=>Mathf.PerlinNoise(seed+i*1.171f,t*24f+seed*.1f)*2f-1f;
+    void LateUpdate()
+    {
+        if(enemy==null||body==null)return;
+        bool electro=!enemy.IsDead&&enemy.ElectroRemaining>0f;
+        bool shock=!enemy.IsDead&&enemy.ShockMove>0f;
+        if(!electro&&!shock){
+            if(orbRoot!=null)orbRoot.gameObject.SetActive(false);
+            if(shellRoot!=null)shellRoot.gameObject.SetActive(false);
+            return;
+        }
+        if(orbRoot==null)Setup();
+        if(orbRoot==null||shellRoot==null)return;
+        orbRoot.gameObject.SetActive(electro);shellRoot.gameObject.SetActive(shock);
+        var b=body.bounds;float t=Time.time;
+        if(electro)DrawOrb(b,t);
+        if(shock)DrawShell(b,t);
+    }
+    void DrawOrb(Bounds b,float t)
+    {
+        float r=Mathf.Max(.045f,Mathf.Min(b.size.x,b.size.y)*.22f);
+        Vector3 center=b.center+Vector3.up*(b.extents.y+r*1.65f);
+        if(enemy.healthBarFill!=null&&enemy.healthBarFill.parent!=null){
+            var p=enemy.healthBarFill.parent.TransformPoint(new Vector3(0,.85f,-.1f));
+            center.y=Mathf.Max(center.y,p.y+r*2.2f);
+        }
+        orbLight.transform.position=center;
+        var s=orbLight.transform.parent.lossyScale;
+        orbLight.transform.localScale=new Vector3(r*3f/Mathf.Max(.001f,Mathf.Abs(s.x)),r*3f/Mathf.Max(.001f,Mathf.Abs(s.y)),1f);
+        orbLight.color=new Color(.92f,.98f,1f,.65f+.18f*Mathf.Sin(t*18f));
+        for(int k=0;k<3;k++){
+            var pts=orbPoints[k];
+            for(int i=0;i<pts.Length;i++){
+                float u=i/(float)(pts.Length-1);
+                float angle=u*Mathf.PI*2f+t*(k==1?-6f:5f)+k*1.7f;
+                float jag=1f+N(i+k*20,t)*.23f;
+                float x=Mathf.Cos(angle)*r*jag,y=Mathf.Sin(angle)*r*jag*(k==0?1f:k==1?.45f:.65f);
+                float rot=k*Mathf.PI*.33f+t*.8f;
+                pts[i]=center+new Vector3(x*Mathf.Cos(rot)-y*Mathf.Sin(rot),x*Mathf.Sin(rot)+y*Mathf.Cos(rot),0);
+            }
+            float w=r*.16f;
+            ThunderFx.Draw(orbGlow[k],pts,w*2.9f,new Color(.75f,.93f,1f,.23f),new Color(.75f,.93f,1f,.15f));
+            ThunderFx.Draw(orbCore[k],pts,w,new Color(1,1,1,.94f),new Color(1,1,1,.72f));
+        }
+    }
+    void DrawShell(Bounds b,float t)
+    {
+        float rx=Mathf.Max(.035f,b.extents.x*.95f),ry=Mathf.Max(.055f,b.extents.y*.98f);
+        float strength=Mathf.Sqrt(Mathf.Clamp01(enemy.ShockMove/.9f));
+        float w=Mathf.Max(.01f,Mathf.Min(rx,ry)*.075f)*(.65f+.35f*strength);
+        for(int k=0;k<4;k++){
+            var pts=shellPoints[k];
+            for(int i=0;i<pts.Length;i++){
+                float u=i/(float)(pts.Length-1);
+                float x,y;
+                if(k<2){
+                    // Two moving, broken perimeter arcs form the electric shell.
+                    float a=t*3.4f+k*Mathf.PI+u*Mathf.PI*.92f;
+                    float n=1f+N(i+k*20,t)*.14f;
+                    x=Mathf.Cos(a)*rx*n;y=Mathf.Sin(a)*ry*n;
+                }else{
+                    // Current travels through the body, not just next to it.
+                    float y0=(u*2f-1f)*ry*.86f;
+                    float centerline=Mathf.Sin(t*4f+k*1.8f+u*5f)*rx*.44f;
+                    x=centerline+N(i+k*20,t)*rx*.24f;
+                    y=y0;
+                }
+                pts[i]=b.center+new Vector3(x,y,0f);
+            }
+            float alpha=(.55f+.35f*strength)*(.85f+.15f*Mathf.Sin(t*26f+k));
+            ThunderFx.Draw(shellGlow[k],pts,w*3.1f,new Color(.65f,.87f,1f,.21f*alpha),new Color(.65f,.87f,1f,.10f*alpha));
+            ThunderFx.Draw(shellCore[k],pts,w,new Color(1,1,1,alpha),new Color(.9f,.97f,1f,.78f*alpha));
+        }
+    }
+}

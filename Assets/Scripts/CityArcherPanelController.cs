@@ -20,7 +20,8 @@ public class CityArcherPanelController : MonoBehaviour
 
     private int selectedSquad = -1;
     private GameObject modalBlocker;
-    private Button backButton;
+    private Button backButton, installButton;
+    private TMP_Text installButtonText;
     private RectTransform panelRect;
     private Coroutine openAnimation;
 
@@ -83,6 +84,7 @@ public class CityArcherPanelController : MonoBehaviour
         if (manager == null || selectedSquad < 0) return;
         CityArcherSquad squad = manager.GetSquad(selectedSquad);
         if (squad == null) return;
+        CastleUITheme.ArcherCard(this);
 
         if (titleText != null) titleText.text = "Городские лучники\nОтряд " + (selectedSquad + 1);
         if (levelText != null) levelText.text = squad.purchased ? "Уровень: " + squad.level : "Не куплен";
@@ -92,22 +94,25 @@ public class CityArcherPanelController : MonoBehaviour
         {
             attackSpeedText.text = "Скорость атаки: " + squad.AttackCooldown.ToString("0.##");
         }
-        if (costText != null) costText.text = squad.CurrentCost.ToString();
-        if (actionButtonText != null) actionButtonText.text = squad.purchased ? "Улучшить" : "Купить";
+        if (costText != null) costText.gameObject.SetActive(false);
+        CastleUITheme.PriceButton(actionButton,actionButtonText,squad.purchased?"Улучшить":"Купить",squad.CurrentCost,false,!squad.purchased);
         if (actionButton != null)
             actionButton.interactable = manager.IsUnlocked && PlayerProgress.Instance != null && PlayerProgress.Instance.gold >= squad.CurrentCost;
 
-        // Кнопка "Снять" пока только отображает будущую возможность:
-        // нет лучников -> скрыта; есть лучники -> видна, но не нажимается.
-        foreach (Button b in GetComponentsInChildren<Button>(true))
+        if (installButton != null)
         {
-            TMP_Text label = b.GetComponentInChildren<TMP_Text>(true);
-            if (label != null && label.text.Trim().Equals("Снять", System.StringComparison.OrdinalIgnoreCase))
-            {
-                b.gameObject.SetActive(squad.archerCount > 0);
-                b.interactable = false;
-            }
+            bool owned = squad.purchased && squad.archerCount > 0;
+            installButton.gameObject.SetActive(owned);
+            installButton.interactable = owned && manager.IsUnlocked;
+            if (installButtonText != null) installButtonText.text = squad.removed ? "Надеть" : "Снять";
         }
+    }
+
+    void ToggleInstalled()
+    {
+        if (manager == null || selectedSquad < 0) return;
+        manager.ToggleSquadInstalled(selectedSquad);
+        Refresh();
     }
 
     void BuyOrUpgrade()
@@ -131,6 +136,7 @@ public class CityArcherPanelController : MonoBehaviour
         {
             backButton.onClick.RemoveListener(ClosePanel);
             backButton.onClick.AddListener(ClosePanel);
+            if (backButton.GetComponent<SimplePressScale>() == null) backButton.gameObject.AddComponent<SimplePressScale>();
         }
     }
 
@@ -227,6 +233,15 @@ public class CityArcherPanelController : MonoBehaviour
         damageText = FindText("ArcherDamageText") ?? damageText;
         attackSpeedText = FindText("AttackSpeedText") ?? attackSpeedText;
         costText = FindText("UpgradeCostText") ?? costText;
+
+        installButton = FindButton("InstallButton") ?? installButton;
+        if (installButton != null)
+        {
+            installButtonText = installButton.GetComponentInChildren<TMP_Text>(true);
+            installButton.onClick.RemoveListener(ToggleInstalled);
+            installButton.onClick.AddListener(ToggleInstalled);
+            if (installButton.GetComponent<SimplePressScale>() == null) installButton.gameObject.AddComponent<SimplePressScale>();
+        }
 
         Button upgrade = FindButton("UpgradeButton");
         if (upgrade != null) actionButton = upgrade;

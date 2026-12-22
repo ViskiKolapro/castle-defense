@@ -1,4 +1,4 @@
-﻿using TMPro;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -11,6 +11,10 @@ public class Castle : MonoBehaviour
     public float baseMaxMana = 100f;
     public float healthPerLevel = 50f;
     public float manaPerLevel = 10f;
+    [Header("Passive mana regeneration (per game second)")]
+    [Min(0f)] public float baseManaRegen = 5f;
+    [Min(0f)] public float manaRegenPerLevel = .25f;
+    public float ManaRegenPerSecond => Mathf.Max(0f,baseManaRegen+Mathf.Max(1,castleLevel)*manaRegenPerLevel);
     public HeroSlotManager heroSlotManager;
 
     [Header("Castle upgrade clickable square")]
@@ -193,6 +197,7 @@ public class Castle : MonoBehaviour
 
     void Update()
     {
+        TickManaRegen();
         // Keep a REAL preview object alive in Edit Mode too, so it is visible in
         // both Scene and Game views while positioning it from the Inspector.
         if (upgradeSlotObject == null) BuildUpgradeSlot();
@@ -213,6 +218,18 @@ public class Castle : MonoBehaviour
                 upgradeSlotRenderer.sortingOrder = upgradeSlotSortingOrder;
         }
 
+    }
+
+    void TickManaRegen()
+    {
+        if(!Application.isPlaying||Time.deltaTime<=0f||currentHealth<=0f||currentMana>=maxMana)return;
+        var game=GameStateManager.Instance;
+        if(game==null||game.currentState!=GameStateManager.GameState.Battle)return;
+        if(game.waveSpawner!=null&&!game.waveSpawner.IsWaveActive)return;
+        float regen=ManaRegenPerSecond*Time.deltaTime;
+        if(regen<=0f)return;
+        currentMana=Mathf.Min(maxMana,currentMana+regen);
+        UpdateUI();
     }
 
     void OnValidate()
@@ -348,11 +365,14 @@ public class Castle : MonoBehaviour
 
     public void TakeDamage(float damage)
     {
+        if (GameStateManager.Instance != null && GameStateManager.Instance.currentState != GameStateManager.GameState.Battle) return;
+        float before = currentHealth;
         currentHealth = Mathf.Clamp(currentHealth - damage, 0f, maxHealth);
+        WaveBattleStats.CastleDamage(before-currentHealth);
         UpdateUI();
 
         if (currentHealth <= 0f)
-            Debug.Log("Замок уничтожен!");
+            GameStateManager.Instance?.FinishWave(false);
     }
 
     public bool SpendMana(float amount)

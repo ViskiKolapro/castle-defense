@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 [System.Serializable]
 public class CityArcherSquad
@@ -7,6 +7,7 @@ public class CityArcherSquad
 
     [Header("Progress")]
     public bool purchased = false;
+    [Tooltip("Отряд снят с поля; покупка и уровень сохраняются.")] public bool removed = false;
     [Min(0)] public int level = 0;
     [Range(0, 10)] public int archerCount = 0;
 
@@ -35,7 +36,7 @@ public class CityArcherSquad
     {
         get
         {
-            int damageLevels = Mathf.Max(0, level - 1);
+            int damageLevels = Mathf.Max(0, level - 10);
             return baseDamage + damageLevels * damagePerLevelAfterTenArchers;
         }
     }

@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 public class Enemy : MonoBehaviour
 {
@@ -20,17 +20,19 @@ public class Enemy : MonoBehaviour
     [Header("Attack")]
     public float attackDamage = 10f;
     public float attackCooldown = 1f;
-    [Range(0f, 1f)] public float critChance = 0.02f;
+    [Range(0f, 1f)] public float critChance = 0.05f;
     [Min(1f)] public float critMultiplier = 2f;
 
     [Header("Defense")]
-    [Range(0f, 1f)] public float dodgeChance = 0.01f;
-    [Range(0f, 1f)] public float blockChance = 0.25f;
+    [Tooltip("Uniform dodge probability for all enemy types.")] [Range(0f, 1f)] public float dodgeChance = 0.01f;
+    const float UniversalDodgeChance = .01f;
+    [Range(0f, 1f)] public float blockChance = 0.05f;
     [Range(0f, 1f)] public float blockDamageReduction = 0.50f;
 
     [Header("Reward")]
     public int goldReward = 10;
     public int experienceReward = 5;
+    public bool goldMarked,xpMarked;
 
     private Castle castle;
     private float attackTimer;
@@ -43,8 +45,85 @@ public class Enemy : MonoBehaviour
     // Урон снарядов, которые уже летят в этого врага.
     private float reservedIncomingDamage;
     private float bleedRemaining;
+    private float stunRemaining;
+    private bool attackingCastle;
+    float electroRemaining;
+    struct Shock { public float move, attack, remaining; }
+    readonly System.Collections.Generic.List<Shock> shocks = new System.Collections.Generic.List<Shock>();
+    public float ElectroRemaining => electroRemaining;
+    public float ShockMove { get; private set; }
+    public float ShockAttack { get; private set; }
+    public void ApplyElectro(float seconds) { if (!dead && seconds > 0f) { electroRemaining += seconds; ThunderStatusVisual.Ensure(this); } }
+    public void ApplyShock(float move, float attack, float duration)
+    {
+        if (dead || duration <= 0f) return;
+        move = Mathf.Clamp01(move); attack = Mathf.Clamp01(attack);
+        for (int i=0;i<shocks.Count;i++)
+            if (Mathf.Approximately(shocks[i].move,move) && Mathf.Approximately(shocks[i].attack,attack))
+            { shocks[i] = new Shock { move=move, attack=attack, remaining=Mathf.Max(duration,shocks[i].remaining) }; RecomputeShock(); return; }
+        shocks.Add(new Shock { move=move, attack=attack, remaining=duration });
+        RecomputeShock(); ThunderStatusVisual.Ensure(this);
+    }
+    void RecomputeShock()
+    {
+        ShockMove=ShockAttack=0f;
+        foreach(var s in shocks) if(s.move>ShockMove) { ShockMove=s.move; ShockAttack=s.attack; }
+    }
+    void TickElectric()
+    {
+        electroRemaining=Mathf.Max(0f,electroRemaining-Time.deltaTime);
+        for(int i=shocks.Count-1;i>=0;i--) {
+            var s=shocks[i]; s.remaining-=Time.deltaTime;
+            if(s.remaining<=0) shocks.RemoveAt(i); else shocks[i]=s;
+        }
+        RecomputeShock();
+    }
+    [HideInInspector] public float fireBurnSlow;
+    float MovementMultiplier => (bleedRemaining > 0f ? 1f - bleedSlowFraction : 1f) * (1f-ShockMove) * (1f-Mathf.Clamp01(fireBurnSlow));
+
+    private StunIndicator stunIndicator;
+    public Vector2 PiercingVelocity => dead || stunRemaining > 0f || electroRemaining > 0f || attackingCastle ? Vector2.zero : Vector2.left * moveSpeed * MovementMultiplier;
+    public void ApplyStun(float seconds)
+    {
+        if (dead || seconds <= 0f) return;
+        stunRemaining = Mathf.Max(stunRemaining, seconds);
+        if (stunIndicator == null) stunIndicator = gameObject.AddComponent<StunIndicator>();
+        stunIndicator.Show(stunRemaining, bleedRemaining > 0f);
+    }
     private float bleedDamagePerSecond;
     private float bleedSlowFraction;
+    private float bleedDisplayDuration;
+    private Transform bleedingIcon;
+    private SpriteRenderer bleedingIconRenderer;
+    private const int BleedingFillSteps = 64;
+    private static Sprite[] bleedingIconFrames;
+    private int lastBleedingFrame = -1;
+
+    [Header("Bleeding indicator")]
+    [Tooltip("Ширина значка относительно полной ширины полоски HP.")]
+    [Range(0.15f, 0.60f)] public float bleedingIconWidth = 0.30f;
+    [Tooltip("Отступ от полоски HP (в долях ширины полоски HP).")]
+    [Range(0f, 0.20f)] public float bleedingIconGap = 0.035f;
+
+    [Header("Combat type balance")]
+    [Tooltip("Apply the agreed odds for the selected CombatUnitType. Disable for individual prefab overrides.")]
+    public bool useCombatTypeBalance = true;
+    void Awake() { ApplyCombatTypeBalance(); }
+    void OnValidate() { ApplyCombatTypeBalance(); }
+    void ApplyCombatTypeBalance()
+    {
+        dodgeChance=UniversalDodgeChance;
+        if(!useCombatTypeBalance)return;
+        switch(combatType)
+        {
+            case CombatUnitType.Ranged:
+                critChance=.10f;blockChance=0f;break;
+            case CombatUnitType.Siege:
+                critChance=0f;blockChance=0f;break;
+            default:
+                critChance=.05f;blockChance=.05f;break;
+        }
+    }
 
     void Start()
     {
@@ -64,6 +143,11 @@ public class Enemy : MonoBehaviour
             return;
 
         UpdateBleeding();
+        if (dead) return;
+        bool stunned=stunRemaining>0f || electroRemaining>0f;
+        stunRemaining=Mathf.Max(0f,stunRemaining-Time.deltaTime);
+        TickElectric();
+        if (stunned) return;
 
         if (castle == null)
             castle = FindAnyObjectByType<Castle>();
@@ -89,10 +173,11 @@ public class Enemy : MonoBehaviour
 
         float stopX = castleRightX + enemyHalfWidth + Mathf.Max(0f, castleStopGap);
 
-        if (transform.position.x > stopX)
+        attackingCastle = transform.position.x <= stopX;
+        if (!attackingCastle)
         {
             // Движение только по X: каждый враг сохраняет свою линию по Y.
-            float newX = Mathf.MoveTowards(transform.position.x, stopX, moveSpeed * (bleedRemaining > 0f ? 1f - bleedSlowFraction : 1f) * Time.deltaTime);
+            float newX = Mathf.MoveTowards(transform.position.x, stopX, moveSpeed * MovementMultiplier * Time.deltaTime);
             transform.position = new Vector3(newX, targetY, transform.position.z);
         }
         else
@@ -105,15 +190,26 @@ public class Enemy : MonoBehaviour
 
     void AttackCastle()
     {
-        attackTimer -= Time.deltaTime;
+        attackTimer -= Time.deltaTime * (1f-ShockAttack);
 
         if (attackTimer <= 0f)
         {
             float outgoingDamage = attackDamage;
-            if (combatType != CombatUnitType.Siege && Random.value < Mathf.Clamp01(critChance))
+            bool critical = combatType != CombatUnitType.Siege && Random.value < Mathf.Clamp01(critChance);
+            if (critical)
                 outgoingDamage *= Mathf.Max(1f, critMultiplier);
 
-            castle.TakeDamage(outgoingDamage);
+            // Ranged and siege monsters also have the new independent 1% miss;
+            // show their attacking feedback on the monster, never on the giant castle sprite.
+            bool missed = combatType != CombatUnitType.Melee && Random.value < CombatFeedback.MissChance;
+            if (missed)
+                CombatFeedback.Show(this, CombatHitFlags.Miss);
+            else
+            {
+                castle.TakeDamage(outgoingDamage);
+                if (critical && outgoingDamage > 0f && gameObject.activeInHierarchy)
+                    CombatFeedback.Show(this, CombatHitFlags.Critical);
+            }
             attackTimer = attackCooldown;
         }
     }
@@ -141,17 +237,21 @@ public class Enemy : MonoBehaviour
 
     public void TakeDamage(float damage)
     {
-        TakePreparedDamage(PrepareIncomingDamage(damage));
+        float prepared = PrepareIncomingDamage(damage, false, false, out CombatHitFlags outcome);
+        CombatFeedback.Show(this, outcome);
+        TakePreparedDamage(prepared);
     }
 
-    public float TakePreparedDamage(float damage)
+    public float TakePreparedDamage(float damage, string statsSource = null, bool summoned = false, string statsEffect = null, string statsOwner = null)
     {
         if (dead || damage <= 0f) return 0f;
 
+        if(goldMarked&&string.IsNullOrEmpty(statsEffect)&&statsSource!="Fire Mage")damage*=1f+SupportHero.MarkedPhysicalBonus;
         float before = currentHealth;
         currentHealth -= damage;
         currentHealth = Mathf.Clamp(currentHealth, 0f, maxHealth);
         float actualDamage = Mathf.Max(0f, before - currentHealth);
+        WaveBattleStats.Damage(statsSource, summoned, actualDamage, statsEffect, statsOwner);
 
         UpdateHealthBar();
 
@@ -163,32 +263,55 @@ public class Enemy : MonoBehaviour
         return actualDamage;
     }
 
+    // The legacy overload preserves the API and the old non-projectile behavior.
     public float PrepareIncomingDamage(float incomingDamage, bool ignoreDodge = false)
     {
+        return PrepareIncomingDamage(incomingDamage, ignoreDodge, false, out _);
+    }
+
+    // Resolve once: no random reroll when a prepared ordinary projectile arrives.
+    public float PrepareIncomingDamage(float incomingDamage, bool ignoreDodge, bool canMiss, out CombatHitFlags outcome)
+    {
+        outcome = CombatHitFlags.None;
         float result = Mathf.Max(0f, incomingDamage);
+        if (result <= 0f) return 0f;
 
-        // Siege has no innate dodge/block mechanics.
-        if (combatType == CombatUnitType.Siege)
-            return result;
-
-        // Melee and Ranged can dodge.
-        if (!ignoreDodge && Random.value < Mathf.Clamp01(dodgeChance))
+        // Miss belongs to the attacker, dodge belongs to the defender.
+        if (canMiss && Random.value < CombatFeedback.MissChance)
+        {
+            outcome = CombatHitFlags.Miss;
             return 0f;
+        }
 
-        // Block is exclusive to Melee.
+        // Every creature type (including Siege) has the same 1% dodge.
+        // Explicit guaranteed-hit attacks still bypass dodge.
+        if (!ignoreDodge && Random.value < UniversalDodgeChance)
+        {
+            outcome = CombatHitFlags.Dodge;
+            return 0f;
+        }
+
+        // Block reduces damage but does NOT interrupt a penetrating bolt.
         if (combatType == CombatUnitType.Melee && Random.value < Mathf.Clamp01(blockChance))
+        {
             result *= 1f - Mathf.Clamp01(blockDamageReduction);
-
+            outcome = CombatHitFlags.Block;
+        }
         return result;
     }
 
-    public void ApplyBleeding(float duration, float slowFraction, float maxHealthFractionPerProc)
+    private string bleedStatsSource;
+    public void ApplyBleeding(float duration, float slowFraction, float maxHealthFractionPerProc, string statsSource = null)
     {
         if (dead || duration <= 0f) return;
         // Extending effect: every proc adds its duration; it does not create a second independent status.
         bleedRemaining += duration;
+        bleedDisplayDuration = bleedRemaining;
         bleedSlowFraction = Mathf.Max(bleedSlowFraction, Mathf.Clamp01(slowFraction));
-        bleedDamagePerSecond = Mathf.Max(bleedDamagePerSecond, maxHealth * Mathf.Max(0f, maxHealthFractionPerProc) / duration);
+        float newDps = maxHealth * Mathf.Max(0f, maxHealthFractionPerProc) / duration;
+        if (newDps >= bleedDamagePerSecond) bleedStatsSource = statsSource;
+        bleedDamagePerSecond = Mathf.Max(bleedDamagePerSecond, newDps);
+        UpdateBleedingIndicator();
     }
 
     void UpdateBleeding()
@@ -196,12 +319,188 @@ public class Enemy : MonoBehaviour
         if (bleedRemaining <= 0f || dead) return;
         float dt = Mathf.Min(Time.deltaTime, bleedRemaining);
         bleedRemaining -= dt;
-        if (bleedDamagePerSecond > 0f) TakePreparedDamage(bleedDamagePerSecond * dt);
+        if (bleedDamagePerSecond > 0f) TakePreparedDamage(bleedDamagePerSecond * dt, bleedStatsSource, false, "Кровотечение", bleedStatsSource);
         if (bleedRemaining <= 0f)
         {
             bleedRemaining = 0f;
             bleedDamagePerSecond = 0f;
             bleedSlowFraction = 0f;
+            bleedDisplayDuration = 0f;
+            if (bleedingIcon != null) bleedingIcon.gameObject.SetActive(false);
+        }
+    }
+
+
+    void LateUpdate()
+    {
+        if (bleedRemaining > 0f && !dead)
+            UpdateBleedingIndicator();
+        if (stunIndicator != null) stunIndicator.Show(dead ? 0f : stunRemaining, bleedRemaining > 0f);
+    }
+
+    void UpdateBleedingIndicator()
+    {
+        if (dead || bleedRemaining <= 0f) return;
+        if (bleedingIcon == null)
+            CreateBleedingIndicator();
+
+        // Используем центр полной HP-полосы, а не сдвигающийся Fill.
+        Vector3 anchor;
+        float width;
+        if (healthBarFill != null && healthBarFill.parent != null)
+        {
+            Transform barParent = healthBarFill.parent;
+            anchor = barParent.TransformPoint(new Vector3(0f, 0.85f, -0.1f));
+            width = Mathf.Abs(barParent.lossyScale.x) * 1.1f;
+        }
+        else
+        {
+            SpriteRenderer body = GetComponent<SpriteRenderer>();
+            if (body != null && body.sprite != null)
+            {
+                Bounds bounds = body.bounds;
+                anchor = new Vector3(bounds.center.x, bounds.max.y, transform.position.z);
+                width = bounds.size.x;
+            }
+            else
+            {
+                anchor = transform.TransformPoint(new Vector3(0f, 0.85f, 0f));
+                width = Mathf.Abs(transform.lossyScale.x) * 1.1f;
+            }
+        }
+
+        width = Mathf.Max(0.01f, width);
+        float size = width * bleedingIconWidth;
+        Vector3 scale = transform.lossyScale;
+        bleedingIcon.localScale = new Vector3(
+            size / Mathf.Max(0.0001f, Mathf.Abs(scale.x)),
+            size / Mathf.Max(0.0001f, Mathf.Abs(scale.y)), 1f);
+        bleedingIcon.position = anchor + Vector3.up * (width * bleedingIconGap + size * 0.5f) + Vector3.left * (stunRemaining > 0f ? size * 0.55f : 0f);
+        bleedingIcon.gameObject.SetActive(true);
+
+        float remaining = Mathf.Clamp01(bleedRemaining / Mathf.Max(0.001f, bleedDisplayDuration));
+        int frame = Mathf.Clamp(Mathf.CeilToInt(remaining * BleedingFillSteps), 0, BleedingFillSteps);
+        if (lastBleedingFrame != frame)
+        {
+            bleedingIconRenderer.sprite = bleedingIconFrames[frame];
+            lastBleedingFrame = frame;
+        }
+    }
+
+    void CreateBleedingIndicator()
+    {
+        EnsureBleedingSprites();
+        bleedingIcon = new GameObject("BleedingStatus").transform;
+        bleedingIcon.SetParent(transform, false);
+        bleedingIconRenderer = bleedingIcon.gameObject.AddComponent<SpriteRenderer>();
+        bleedingIconRenderer.sprite = bleedingIconFrames[BleedingFillSteps];
+        lastBleedingFrame = BleedingFillSteps;
+
+        SpriteRenderer hp = healthBarFill != null ? healthBarFill.GetComponent<SpriteRenderer>() : null;
+        SpriteRenderer body = GetComponent<SpriteRenderer>();
+        SpriteRenderer reference = hp != null ? hp : body;
+        int order = Mathf.Max(40, reference != null ? reference.sortingOrder + 2 : 40);
+        if (body != null) order = Mathf.Max(order, body.sortingOrder + 2);
+        ConfigureBleedingRenderer(bleedingIconRenderer, reference, order);
+
+    }
+
+    static void ConfigureBleedingRenderer(SpriteRenderer renderer, SpriteRenderer reference, int order)
+    {
+        if (reference != null)
+        {
+            renderer.sortingLayerID = reference.sortingLayerID;
+            Material material = reference.sharedMaterial;
+            if (material != null && material.shader != null && material.shader.isSupported)
+                renderer.sharedMaterial = material;
+        }
+        renderer.sortingOrder = order;
+    }
+
+    static void EnsureBleedingSprites()
+    {
+        if (bleedingIconFrames != null && bleedingIconFrames[BleedingFillSteps] != null)
+            return;
+
+        const int n = BleedingFillSteps;
+        Color32[] pixels = new Color32[n * n];
+        for (int y = 0; y < n; y++)
+        {
+            for (int x = 0; x < n; x++)
+            {
+                float u = (x + 0.5f) / n;
+                float v = (y + 0.5f) / n;
+                float dx = Mathf.Max(0f, Mathf.Abs(u - 0.5f) - 0.37f);
+                float dy = Mathf.Max(0f, Mathf.Abs(v - 0.5f) - 0.37f);
+                float distance = Mathf.Sqrt(dx * dx + dy * dy);
+                float coverage = Mathf.Clamp01((0.115f - distance) * n + 0.5f);
+                if (coverage <= 0f) continue;
+                bool rim = Mathf.Abs(u - 0.5f) > 0.441f ||
+                           Mathf.Abs(v - 0.5f) > 0.441f || distance > 0.074f;
+                Color32 color = rim ? new Color32(142, 24, 16, 255) : new Color32(35, 9, 8, 255);
+
+                // Алый силуэт капли: округлое основание, заострённая верхушка.
+                float ox = Mathf.Abs(u - 0.5f);
+                float oy = v - 0.49f;
+                float circle = Mathf.Sqrt(ox * ox + oy * oy) - 0.218f;
+                float taper = Mathf.Min(0.22f, Mathf.Max(0f, (0.89f - v) * 0.73f));
+                float tip = Mathf.Max(ox - taper, Mathf.Max(0.49f - v, v - 0.89f));
+                float drop = Mathf.Min(circle, tip);
+                float dropAlpha = Mathf.Clamp01(0.5f - drop * n);
+                Color32 red = new Color32(
+                    (byte)Mathf.RoundToInt(Mathf.Lerp(170f, 250f, Mathf.Clamp01(v))),
+                    (byte)Mathf.RoundToInt(Mathf.Lerp(4f, 36f, Mathf.Clamp01(v))),
+                    12, 255);
+                Color c = Color.Lerp((Color)color, (Color)red, dropAlpha);
+                c.a = coverage;
+                pixels[y * n + x] = c;
+            }
+        }
+
+        // Один общий атлас: 65 состояний, от серого до полностью красного.
+        // Верхняя часть постепенно становится серой, нижняя сохраняет алый цвет.
+        // У каждого врага только один SpriteRenderer; текстура не меняется во время боя.
+        const int columns = 9;
+        const int stride = n + 2;
+        int rows = (BleedingFillSteps + 1 + columns - 1) / columns;
+        int atlasWidth = columns * stride;
+        int atlasHeight = rows * stride;
+        Color32[] atlasPixels = new Color32[atlasWidth * atlasHeight];
+        for (int frame = 0; frame <= BleedingFillSteps; frame++)
+        {
+            int startX = (frame % columns) * stride + 1;
+            int startY = (frame / columns) * stride + 1;
+            for (int y = 0; y < n; y++)
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    Color32 color = pixels[y * n + x];
+                    if (y >= frame)
+                    {
+                        byte gray = (byte)Mathf.RoundToInt(color.r * 0.40f +
+                            color.g * 0.45f + color.b * 0.15f);
+                        color = new Color32(gray, gray, gray, color.a);
+                    }
+                    atlasPixels[(startY + y) * atlasWidth + startX + x] = color;
+                }
+            }
+        }
+
+        Texture2D atlas = new Texture2D(atlasWidth, atlasHeight, TextureFormat.RGBA32, false);
+        atlas.name = "BleedingRedToGray";
+        atlas.wrapMode = TextureWrapMode.Clamp;
+        atlas.filterMode = FilterMode.Bilinear;
+        atlas.SetPixels32(atlasPixels);
+        atlas.Apply(false, true);
+
+        bleedingIconFrames = new Sprite[BleedingFillSteps + 1];
+        for (int frame = 0; frame <= BleedingFillSteps; frame++)
+        {
+            int startX = (frame % columns) * stride + 1;
+            int startY = (frame / columns) * stride + 1;
+            bleedingIconFrames[frame] = Sprite.Create(atlas, new Rect(startX, startY, n, n),
+                new Vector2(0.5f, 0.5f), n, 0, SpriteMeshType.FullRect);
+            bleedingIconFrames[frame].name = "BleedingFill_" + frame;
         }
     }
 
@@ -330,17 +629,21 @@ public class Enemy : MonoBehaviour
             return;
 
         dead = true;
+        WaveBattleStats.Kill();
+        if (bleedingIcon != null) bleedingIcon.gameObject.SetActive(false);
 
+        int actualGold=SupportHero.Reward(goldReward,true,goldMarked);
+        int actualXp=SupportHero.Reward(experienceReward,false,xpMarked);
         if (PlayerProgress.Instance != null)
         {
-            PlayerProgress.Instance.AddGold(goldReward);
-            PlayerProgress.Instance.AddExperience(experienceReward);
+            PlayerProgress.Instance.AddGold(actualGold);
+            PlayerProgress.Instance.AddExperience(actualXp);
         }
 
         Debug.Log(
             (isBoss ? "Босс убит" : "Враг убит") +
-            " | Золото: " + goldReward +
-            " | Опыт: " + experienceReward
+            " | Золото: " + actualGold +
+            " | Опыт: " + actualXp
         );
 
         if (waveSpawner != null)

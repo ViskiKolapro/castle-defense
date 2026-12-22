@@ -12,7 +12,7 @@ public class PlayerProgress : MonoBehaviour
     public bool resetSaveOnPlay = false;
 
     [Header("Currency")]
-    public int gold = 0;
+    public long gold = 0;
     public int emeralds = 0;
 
     [Header("Experience")]
@@ -29,7 +29,7 @@ public class PlayerProgress : MonoBehaviour
 
     private float fullXpBarWidth;
     private Vector2 fullXpBarPosition;
-    private int lastInspectorGold = int.MinValue;
+    private long lastInspectorGold = long.MinValue;
     private int lastInspectorEmeralds = int.MinValue;
     private int lastInspectorLevel = int.MinValue;
     private int lastInspectorExperience = int.MinValue;
@@ -61,6 +61,7 @@ public class PlayerProgress : MonoBehaviour
 
         UpdateUI();
         CacheInspectorValues();
+        CastleUITheme.Hud(this);
     }
 
     void Update()
@@ -85,19 +86,23 @@ public class PlayerProgress : MonoBehaviour
 
     public void AddGold(int amount)
     {
-        gold += Mathf.Max(0, amount);
+        long added = System.Math.Min(System.Math.Max(0, amount), long.MaxValue - System.Math.Max(0L,gold));
+        gold += added;
+        WaveBattleStats.Reward(added, 0, 0);
         UpdateUI();
     }
 
     public void AddEmeralds(int amount)
     {
         emeralds += Mathf.Max(0, amount);
+        WaveBattleStats.Reward(0, 0, Mathf.Max(0,amount));
         UpdateUI();
     }
 
     public void AddExperience(int amount)
     {
         currentExperience += Mathf.Max(0, amount);
+        WaveBattleStats.Reward(0, Mathf.Max(0,amount), 0);
 
         while (currentExperience >= ExperienceToNextLevel)
         {
@@ -135,13 +140,13 @@ public class PlayerProgress : MonoBehaviour
     {
         // Только числа, без подписей.
         if (goldText != null)
-            goldText.text = gold.ToString();
+            goldText.text = CastleUITheme.Compact(gold);
 
         if (emeraldText != null)
-            emeraldText.text = emeralds.ToString();
+            emeraldText.text = CastleUITheme.Compact(emeralds);
 
         if (levelText != null)
-            levelText.text = level.ToString();
+            levelText.text = "LVL " + level;
 
         UpdateXpBar();
     }

@@ -1,0 +1,598 @@
+fileFormatVersion: 2
+guid: 43c065a617f71c34da929550b0b7ef7f
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: -1157153116422846657
+    second: FireMagePhysicalProjectile_0
+  - first:
+      213: -4148372523505671352
+    second: FireMagePhysicalProjectile_1
+  - first:
+      213: 4130124617108416723
+    second: FireMagePhysicalProjectile_2
+  - first:
+      213: 149837318656645102
+    second: FireMagePhysicalProjectile_3
+  - first:
+      213: 6412844627810301985
+    second: FireMagePhysicalProjectile_4
+  - first:
+      213: 5470117566167680791
+    second: FireMagePhysicalProjectile_5
+  - first:
+      213: -9177761502565226615
+    second: FireMagePhysicalProjectile_6
+  - first:
+      213: 443127254734560336
+    second: FireMagePhysicalProjectile_7
+  - first:
+      213: 882185583045564456
+    second: FireMagePhysicalProjectile_8
+  - first:
+      213: 2050267315352509352
+    second: FireMagePhysicalProjectile_9
+  - first:
+      213: 2930128078668973807
+    second: FireMagePhysicalProjectile_10
+  - first:
+      213: -6447783374381827969
+    second: FireMagePhysicalProjectile_11
+  - first:
+      213: 2035604458323979605
+    second: FireMagePhysicalProjectile_12
+  - first:
+      213: 4894535768080880672
+    second: FireMagePhysicalProjectile_13
+  - first:
+      213: 6619359013471022880
+    second: FireMagePhysicalProjectile_14
+  - first:
+      213: 3258535772329899926
+    second: FireMagePhysicalProjectile_15
+  - first:
+      213: 7436733935842630687
+    second: FireMagePhysicalProjectile_16
+  - first:
+      213: 7183702039020912508
+    second: FireMagePhysicalProjectile_17
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 2
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 100
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationDetail: -1
+  textureType: 0
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 0
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: WebGL
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: FireMagePhysicalProjectile_0
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 0
+        width: 1223
+        height: 1236
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f3741e81f57f0ffe0800000000000000
+      internalID: -1157153116422846657
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMagePhysicalProjectile_1
+      rect:
+        serializedVersion: 2
+        x: 920
+        y: 1221
+        width: 10
+        height: 17
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 843247c3b250e66c0800000000000000
+      internalID: -4148372523505671352
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMagePhysicalProjectile_2
+      rect:
+        serializedVersion: 2
+        x: 1133
+        y: 907
+        width: 6
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3d8e7d8f476215930800000000000000
+      internalID: 4130124617108416723
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMagePhysicalProjectile_3
+      rect:
+        serializedVersion: 2
+        x: 10
+        y: 355
+        width: 17
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ee750a85f34541200800000000000000
+      internalID: 149837318656645102
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMagePhysicalProjectile_4
+      rect:
+        serializedVersion: 2
+        x: 1141
+        y: 343
+        width: 12
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 128b76856300ff850800000000000000
+      internalID: 6412844627810301985
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMagePhysicalProjectile_5
+      rect:
+        serializedVersion: 2
+        x: 28
+        y: 324
+        width: 17
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7178c0bc1f2c9eb40800000000000000
+      internalID: 5470117566167680791
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMagePhysicalProjectile_6
+      rect:
+        serializedVersion: 2
+        x: 1127
+        y: 308
+        width: 6
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 987285e0a8a02a080800000000000000
+      internalID: -9177761502565226615
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMagePhysicalProjectile_7
+      rect:
+        serializedVersion: 2
+        x: 1131
+        y: 279
+        width: 12
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 05c5fb0f3ed462600800000000000000
+      internalID: 443127254734560336
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMagePhysicalProjectile_8
+      rect:
+        serializedVersion: 2
+        x: 102
+        y: 240
+        width: 9
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 828d66f1d172e3c00800000000000000
+      internalID: 882185583045564456
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMagePhysicalProjectile_9
+      rect:
+        serializedVersion: 2
+        x: 1093
+        y: 242
+        width: 25
+        height: 17
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8ab1e22b243047c10800000000000000
+      internalID: 2050267315352509352
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMagePhysicalProjectile_10
+      rect:
+        serializedVersion: 2
+        x: 995
+        y: 176
+        width: 15
+        height: 22
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: fe6467b86f7e9a820800000000000000
+      internalID: 2930128078668973807
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMagePhysicalProjectile_11
+      rect:
+        serializedVersion: 2
+        x: 932
+        y: 107
+        width: 40
+        height: 30
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f783d4dce2fd486a0800000000000000
+      internalID: -6447783374381827969
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMagePhysicalProjectile_12
+      rect:
+        serializedVersion: 2
+        x: 295
+        y: 47
+        width: 8
+        height: 12
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 55d2a91487bef3c10800000000000000
+      internalID: 2035604458323979605
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMagePhysicalProjectile_13
+      rect:
+        serializedVersion: 2
+        x: 707
+        y: 29
+        width: 22
+        height: 21
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 02497e44952ece340800000000000000
+      internalID: 4894535768080880672
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMagePhysicalProjectile_14
+      rect:
+        serializedVersion: 2
+        x: 736
+        y: 23
+        width: 39
+        height: 35
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 02f68bea3ffacdb50800000000000000
+      internalID: 6619359013471022880
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMagePhysicalProjectile_15
+      rect:
+        serializedVersion: 2
+        x: 656
+        y: 0
+        width: 44
+        height: 29
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 69770ad3505a83d20800000000000000
+      internalID: 3258535772329899926
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMagePhysicalProjectile_16
+      rect:
+        serializedVersion: 2
+        x: 689
+        y: 15
+        width: 17
+        height: 17
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f1c1ef6fc16943760800000000000000
+      internalID: 7436733935842630687
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMagePhysicalProjectile_17
+      rect:
+        serializedVersion: 2
+        x: 745
+        y: 20
+        width: 6
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c7f371091f2a1b360800000000000000
+      internalID: 7183702039020912508
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      FireMagePhysicalProjectile_0: -1157153116422846657
+      FireMagePhysicalProjectile_1: -4148372523505671352
+      FireMagePhysicalProjectile_10: 2930128078668973807
+      FireMagePhysicalProjectile_11: -6447783374381827969
+      FireMagePhysicalProjectile_12: 2035604458323979605
+      FireMagePhysicalProjectile_13: 4894535768080880672
+      FireMagePhysicalProjectile_14: 6619359013471022880
+      FireMagePhysicalProjectile_15: 3258535772329899926
+      FireMagePhysicalProjectile_16: 7436733935842630687
+      FireMagePhysicalProjectile_17: 7183702039020912508
+      FireMagePhysicalProjectile_2: 4130124617108416723
+      FireMagePhysicalProjectile_3: 149837318656645102
+      FireMagePhysicalProjectile_4: 6412844627810301985
+      FireMagePhysicalProjectile_5: 5470117566167680791
+      FireMagePhysicalProjectile_6: -9177761502565226615
+      FireMagePhysicalProjectile_7: 443127254734560336
+      FireMagePhysicalProjectile_8: 882185583045564456
+      FireMagePhysicalProjectile_9: 2050267315352509352
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

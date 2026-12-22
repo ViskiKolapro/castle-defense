@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 [ExecuteAlways]
 public class CityArcherManager : MonoBehaviour
@@ -80,8 +80,8 @@ public class CityArcherManager : MonoBehaviour
             }
 
             bool battle = GameStateManager.Instance != null && GameStateManager.Instance.currentState == GameStateManager.GameState.Battle;
-            squad1.IsActiveInBattle = battle;
-            squad2.IsActiveInBattle = battle;
+            squad1.IsActiveInBattle = battle && !squad1.removed;
+            squad2.IsActiveInBattle = battle && !squad2.removed;
 
             // Видимость управляющих квадратов зависит от состояния Menu/Battle, поэтому обновляем её
             // и при возврате из боя в меню, а не только в момент завершения волны.
@@ -133,6 +133,19 @@ public class CityArcherManager : MonoBehaviour
         CityArcherSquad squad = GetSquad(index);
         if (squad == null || !squad.TryBuyOrUpgrade()) return;
         RefreshUnits();
+    }
+
+    public void ToggleSquadInstalled(int index)
+    {
+        if (!IsUnlocked || !Application.isPlaying) return;
+        if (GameStateManager.Instance != null && GameStateManager.Instance.currentState != GameStateManager.GameState.Menu) return;
+        CityArcherSquad squad = GetSquad(index);
+        if (squad == null || !squad.purchased || squad.archerCount == 0) return;
+        squad.removed = !squad.removed;
+        squad.IsActiveInBattle = false;
+        RefreshUnits();
+        var save = FindAnyObjectByType<SaveSystem>();
+        if (save != null) save.Save();
     }
 
     void RefreshAll()
@@ -243,7 +256,7 @@ public class CityArcherManager : MonoBehaviour
             // Позиции заполняются СВЕРХУ ВНИЗ.
             // Squad 1 занимает два верхних ряда, Squad 2 — два нижних.
             int index = GetFormationIndexTopToBottom(squadIndex, local);
-            bool shouldExist = local < squad.archerCount;
+            bool shouldExist = !squad.removed && local < squad.archerCount;
 
             if (shouldExist && spawnedUnits[index] == null && cityArcherPrefab != null && unitPositions[index] != null)
             {
@@ -262,6 +275,7 @@ public class CityArcherManager : MonoBehaviour
             }
             else if (!shouldExist && spawnedUnits[index] != null)
             {
+                spawnedUnits[index].SetActive(false);
                 Destroy(spawnedUnits[index]);
                 spawnedUnits[index] = null;
             }

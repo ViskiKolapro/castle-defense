@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.UI;
 
 public class BowMasterEvolutionController : MonoBehaviour
@@ -61,6 +61,7 @@ public class BowMasterEvolutionController : MonoBehaviour
 
         EnsureEvolutionBlocker();
         treeBackButton = FindButton("BackButton", evolutionPanel);
+        BaseEvolutionCard.Attach(evolutionPanel,bowMaster,"BowMasterBaseImage",RefreshVisualState);
         evolution1NodeButton = EnsureButton("BowMasterEvolution1Image", evolutionPanel);
         evolution2NodeButton = EnsureFirstButton(evolutionPanel, "BowMasterEvolution2Image", "BowMasterPhysicalEvolution2Image");
 
@@ -109,6 +110,7 @@ public class BowMasterEvolutionController : MonoBehaviour
     public void OpenEvolutionTree()
     {
         Bind(heroPanel);
+        BaseEvolutionCard.Hide(evolutionPanel);
         if (heroPanel != null) heroPanel.ClosePanel();
         if (infoPanel1 != null) infoPanel1.SetActive(false);
         if (infoPanel2 != null) infoPanel2.SetActive(false);
@@ -119,6 +121,7 @@ public class BowMasterEvolutionController : MonoBehaviour
 
     void BackToHero()
     {
+        BaseEvolutionCard.Hide(evolutionPanel);
         if (infoPanel1 != null) infoPanel1.SetActive(false);
         if (infoPanel2 != null) infoPanel2.SetActive(false);
         if (evolutionPanel != null) evolutionPanel.SetActive(false);
@@ -177,8 +180,8 @@ public class BowMasterEvolutionController : MonoBehaviour
         }
         else
         {
-            // Removing Physical II falls back to the already-owned Evolution I.
-            bowMaster.SetActiveEvolution(bowMaster.activeEvolution == 2 ? 1 : 2);
+            // Removing an evolution returns the hero to its base form.
+            bowMaster.SetActiveEvolution(bowMaster.activeEvolution == 2 ? 0 : 2);
         }
         SaveEvolutionState();
         RefreshVisualState(); if (heroPanel != null) heroPanel.Refresh();
@@ -196,6 +199,8 @@ public class BowMasterEvolutionController : MonoBehaviour
         if (evolutionLine4 != null) evolutionLine4.color = physical;
         if (buy1Button != null) buy1Button.interactable = bowMaster.evolution1Purchased || (PlayerProgress.Instance != null && PlayerProgress.Instance.emeralds >= 10);
         if (buy2Button != null) buy2Button.interactable = bowMaster.evolution1Purchased && (bowMaster.evolution2Purchased || (PlayerProgress.Instance != null && PlayerProgress.Instance.emeralds >= 20));
+        EvolutionButtonFace.Refresh(buy1Button, bowMaster.evolution1Purchased, bowMaster.activeEvolution == 1, heroPanel);
+        EvolutionButtonFace.Refresh(buy2Button, bowMaster.evolution2Purchased, bowMaster.activeEvolution == 2, heroPanel);
     }
 
     void SaveEvolutionState()
@@ -256,11 +261,132 @@ public class BowMasterEvolutionController : MonoBehaviour
     }
 }
 
-public class SimplePressScale : MonoBehaviour, UnityEngine.EventSystems.IPointerDownHandler, UnityEngine.EventSystems.IPointerUpHandler, UnityEngine.EventSystems.IPointerExitHandler
+public class SimplePressScale : MonoBehaviour, UnityEngine.EventSystems.IPointerDownHandler, UnityEngine.EventSystems.IPointerUpHandler, UnityEngine.EventSystems.IPointerExitHandler, ICanvasRaycastFilter
 {
-    private Vector3 normalScale; private Image image; private Color normalColor;
-    void Awake(){normalScale=transform.localScale;image=GetComponent<Image>();if(image!=null)normalColor=image.color;}
-    public void OnPointerDown(UnityEngine.EventSystems.PointerEventData e){transform.localScale=normalScale*0.93f;if(image!=null)image.color=new Color(1f,1f,1f,0.16f);}
-    public void OnPointerUp(UnityEngine.EventSystems.PointerEventData e){Restore();} public void OnPointerExit(UnityEngine.EventSystems.PointerEventData e){Restore();} void OnDisable(){Restore();}
-    void Restore(){transform.localScale=normalScale;if(image!=null)image.color=normalColor;}
+    private Vector3 normalScale;
+    private Image image, face, feedback;
+    private Color normalColor, faceColor;
+    private bool pressed, opaque;
+    private static Sprite insetSprite, crossHighlightSprite;
+    public static Sprite InsetSprite
+    {
+        get
+        {
+            if (insetSprite != null) return insetSprite;
+            const int w=80,h=32;
+            var tex = new Texture2D(w,h,TextureFormat.RGBA32,false);
+            var pixels = new Color32[w*h];
+            for(int y=0;y<h;y++)
+                for(int x=0;x<w;x++)
+                {
+                    int dx=Mathf.Min(x,w-1-x),dy=Mathf.Min(y,h-1-y);
+                    byte alpha=(byte)Mathf.Clamp((dx+dy-6)*127,0,255);
+                    pixels[y*w+x]=new Color32(255,255,255,alpha);
+                }
+            tex.SetPixels32(pixels);tex.Apply(false,true);
+            tex.wrapMode=TextureWrapMode.Clamp;
+            insetSprite=Sprite.Create(tex,new Rect(0,0,w,h),new Vector2(.5f,.5f),100f,0,SpriteMeshType.FullRect);
+            return insetSprite;
+        }
+    }
+    static Sprite CrossHighlightSprite
+    {
+        get
+        {
+            if(crossHighlightSprite!=null)return crossHighlightSprite;
+            const int n=48;
+            var tex=new Texture2D(n,n,TextureFormat.RGBA32,false);
+            var pixels=new Color32[n*n];
+            for(int y=0;y<n;y++)for(int x=0;x<n;x++){
+                float xx=x+.5f-n*.5f, yy=y+.5f-n*.5f;
+                float distance=Mathf.Min(Mathf.Abs(xx-yy),Mathf.Abs(xx+yy))*.7071f;
+                float end=Mathf.Max(Mathf.Abs(xx),Mathf.Abs(yy));
+                float alpha=Mathf.Clamp01(4f-distance)*Mathf.Clamp01(18f-end);
+                pixels[y*n+x]=new Color32(255,255,255,(byte)(alpha*255));
+            }
+            tex.SetPixels32(pixels);tex.Apply(false,true);tex.filterMode=FilterMode.Bilinear;
+            crossHighlightSprite=Sprite.Create(tex,new Rect(0,0,n,n),new Vector2(.5f,.5f),100f);
+            return crossHighlightSprite;
+        }
+    }
+    void Awake()
+    {
+        image=GetComponent<Image>();
+        var button=GetComponent<Button>();
+        // Prevent Unity's ColorTint from repainting transparent click areas.
+        if(button!=null) button.transition=Selectable.Transition.None;
+    }
+    bool IsCloseControl => gameObject.name.IndexOf("CloseButton", System.StringComparison.OrdinalIgnoreCase)>=0;
+    // Printed close buttons are beveled octagons, not large rectangular areas.
+    // Preserve existing card-specific RectTransforms and trim their corners only.
+    public bool IsRaycastLocationValid(Vector2 screenPoint, Camera eventCamera)
+    {
+        if (!IsCloseControl) return true;
+        var rt=transform as RectTransform;
+        if(rt==null) return true;
+        if(!RectTransformUtility.ScreenPointToLocalPointInRectangle(rt,screenPoint,eventCamera,out Vector2 local))return false;
+        Rect r=rt.rect;
+        if(r.width<=0||r.height<=0)return false;
+        float x=(local.x-r.xMin)/r.width, y=(local.y-r.yMin)/r.height;
+        if(x<0f||x>1f||y<0f||y>1f)return false;
+        return Mathf.Min(x,1f-x)+Mathf.Min(y,1f-y)>=.16f;
+    }
+    public void OnPointerDown(UnityEngine.EventSystems.PointerEventData e)
+    {
+        var button=GetComponent<Button>();
+        if(pressed || e.button!=UnityEngine.EventSystems.PointerEventData.InputButton.Left || (button!=null&&!button.interactable)) return;
+        pressed=true; normalScale=transform.localScale;
+        if(image!=null) normalColor=image.color;
+        opaque=image!=null&&normalColor.a>.025f;
+        if(opaque)
+        {
+            // Actual visible buttons/sprites compress only inward, retaining their alpha and silhouette.
+            transform.localScale=normalScale*.94f;
+            image.color=new Color(normalColor.r*.83f,normalColor.g*.83f,normalColor.b*.83f,normalColor.a);
+            return;
+        }
+        // The transparent hitbox must NEVER become a white rectangle.
+        // Equipped cards can darken the exact masked button art.
+        Transform f=transform.Find("EvolutionActionFace");
+        face=f!=null&&f.gameObject.activeInHierarchy ? f.GetComponent<Image>() : null;
+        if(face!=null)
+        {
+            faceColor=face.color;
+            face.color=new Color(faceColor.r*.78f,faceColor.g*.78f,faceColor.b*.78f,faceColor.a);
+            return;
+        }
+        // Printed buy/close controls: feedback is clipped and inset inside the hitbox.
+        if(feedback==null)
+        {
+            var go=new GameObject("PressFeedback",typeof(RectTransform),typeof(Image));
+            var r=(RectTransform)go.transform; r.SetParent(transform,false);
+            r.anchorMin=IsCloseControl?new Vector2(.15f,.15f):new Vector2(.22f,.22f);r.anchorMax=IsCloseControl?new Vector2(.85f,.85f):new Vector2(.78f,.78f);
+            r.offsetMin=r.offsetMax=Vector2.zero;
+            feedback=go.GetComponent<Image>();
+            feedback.sprite=IsCloseControl?CrossHighlightSprite:InsetSprite; feedback.type=Image.Type.Simple;
+            feedback.raycastTarget=false;
+            // Match the printed cross: a small, visible warm highlight, strictly
+            // inside the cross hitbox, instead of a nearly invisible dark patch.
+            bool close = gameObject.name.IndexOf("Close", System.StringComparison.OrdinalIgnoreCase) >= 0;
+            feedback.color = close ? new Color(1f,.77f,.46f,.40f) : new Color(0,0,0,.22f);
+        }
+        feedback.gameObject.SetActive(true);
+        feedback.transform.SetAsLastSibling();
+    }
+    public void OnPointerUp(UnityEngine.EventSystems.PointerEventData e) { Restore(); }
+    public void OnPointerExit(UnityEngine.EventSystems.PointerEventData e) { Restore(); }
+    void OnDisable() { Restore(); }
+    void Restore()
+    {
+        if(!pressed) return;
+        pressed=false;
+        if(opaque)
+        {
+            transform.localScale=normalScale;
+            if(image!=null) image.color=normalColor;
+        }
+        if(face!=null) face.color=faceColor;
+        face=null;
+        if(feedback!=null) feedback.gameObject.SetActive(false);
+    }
 }

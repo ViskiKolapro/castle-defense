@@ -1,0 +1,780 @@
+fileFormatVersion: 2
+guid: 860fbcb2af75ccf4b8fdb20fdd442735
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: 9056791071506090875
+    second: CrossbowmanFormationBreakerBolt_0
+  - first:
+      213: -7029742493373395092
+    second: CrossbowmanFormationBreakerBolt_1
+  - first:
+      213: 3346749047405863359
+    second: CrossbowmanFormationBreakerBolt_2
+  - first:
+      213: 1893568208687618310
+    second: CrossbowmanFormationBreakerBolt_3
+  - first:
+      213: 4384951398843362077
+    second: CrossbowmanFormationBreakerBolt_4
+  - first:
+      213: 5363165529307161635
+    second: CrossbowmanFormationBreakerBolt_5
+  - first:
+      213: 1774347783932396445
+    second: CrossbowmanFormationBreakerBolt_6
+  - first:
+      213: -7973569204011223594
+    second: CrossbowmanFormationBreakerBolt_7
+  - first:
+      213: 2858245247594615946
+    second: CrossbowmanFormationBreakerBolt_8
+  - first:
+      213: 3833506170650936970
+    second: CrossbowmanFormationBreakerBolt_9
+  - first:
+      213: 3476016853202259967
+    second: CrossbowmanFormationBreakerBolt_10
+  - first:
+      213: -7784516479846314099
+    second: CrossbowmanFormationBreakerBolt_11
+  - first:
+      213: 7480196018850763595
+    second: CrossbowmanFormationBreakerBolt_12
+  - first:
+      213: -3822441710652584504
+    second: CrossbowmanFormationBreakerBolt_13
+  - first:
+      213: -8102286521891957463
+    second: CrossbowmanFormationBreakerBolt_14
+  - first:
+      213: -5961565138981916475
+    second: CrossbowmanFormationBreakerBolt_15
+  - first:
+      213: 3995308185147893568
+    second: CrossbowmanFormationBreakerBolt_16
+  - first:
+      213: 717131761871820758
+    second: CrossbowmanFormationBreakerBolt_17
+  - first:
+      213: -3190996608099757653
+    second: CrossbowmanFormationBreakerBolt_18
+  - first:
+      213: -7790520285150742620
+    second: CrossbowmanFormationBreakerBolt_19
+  - first:
+      213: 610031410182729440
+    second: CrossbowmanFormationBreakerBolt_20
+  - first:
+      213: 4233845183541713571
+    second: CrossbowmanFormationBreakerBolt_21
+  - first:
+      213: 1104059573789392401
+    second: CrossbowmanFormationBreakerBolt_22
+  - first:
+      213: -6820984601522697275
+    second: CrossbowmanFormationBreakerBolt_23
+  - first:
+      213: 9150284290861881212
+    second: CrossbowmanFormationBreakerBolt_24
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 1
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 100
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationDetail: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: WebGL
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: CrossbowmanFormationBreakerBolt_0
+      rect:
+        serializedVersion: 2
+        x: 121
+        y: 683
+        width: 142
+        height: 18
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b7bcc0e9e7f20bd70800000000000000
+      internalID: 9056791071506090875
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanFormationBreakerBolt_1
+      rect:
+        serializedVersion: 2
+        x: 263
+        y: 676
+        width: 40
+        height: 41
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c6f820c8276517e90800000000000000
+      internalID: -7029742493373395092
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanFormationBreakerBolt_2
+      rect:
+        serializedVersion: 2
+        x: 336
+        y: 681
+        width: 17
+        height: 23
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: fb1e00bd68a027e20800000000000000
+      internalID: 3346749047405863359
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanFormationBreakerBolt_3
+      rect:
+        serializedVersion: 2
+        x: 32
+        y: 33
+        width: 2046
+        height: 637
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6095cc4d04e474a10800000000000000
+      internalID: 1893568208687618310
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanFormationBreakerBolt_4
+      rect:
+        serializedVersion: 2
+        x: 1904
+        y: 616
+        width: 6
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d1b2965901a7adc30800000000000000
+      internalID: 4384951398843362077
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanFormationBreakerBolt_5
+      rect:
+        serializedVersion: 2
+        x: 1056
+        y: 545
+        width: 37
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 32429f532aacd6a40800000000000000
+      internalID: 5363165529307161635
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanFormationBreakerBolt_6
+      rect:
+        serializedVersion: 2
+        x: 1092
+        y: 545
+        width: 13
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d93ca4998efbf9810800000000000000
+      internalID: 1774347783932396445
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanFormationBreakerBolt_7
+      rect:
+        serializedVersion: 2
+        x: 1110
+        y: 528
+        width: 41
+        height: 36
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6d5bae20e01385190800000000000000
+      internalID: -7973569204011223594
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanFormationBreakerBolt_8
+      rect:
+        serializedVersion: 2
+        x: 1145
+        y: 516
+        width: 77
+        height: 47
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a8453d7b8e68aa720800000000000000
+      internalID: 2858245247594615946
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanFormationBreakerBolt_9
+      rect:
+        serializedVersion: 2
+        x: 1237
+        y: 518
+        width: 33
+        height: 39
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a86cae92d89533530800000000000000
+      internalID: 3833506170650936970
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanFormationBreakerBolt_10
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 210
+        width: 5
+        height: 17
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: fff446849ea4d3030800000000000000
+      internalID: 3476016853202259967
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanFormationBreakerBolt_11
+      rect:
+        serializedVersion: 2
+        x: 1456
+        y: 128
+        width: 7
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d8f06967187d7f390800000000000000
+      internalID: -7784516479846314099
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanFormationBreakerBolt_12
+      rect:
+        serializedVersion: 2
+        x: 1494
+        y: 130
+        width: 9
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b4314e9b5aefec760800000000000000
+      internalID: 7480196018850763595
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanFormationBreakerBolt_13
+      rect:
+        serializedVersion: 2
+        x: 491
+        y: 120
+        width: 7
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8cd8aed2485f3fac0800000000000000
+      internalID: -3822441710652584504
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanFormationBreakerBolt_14
+      rect:
+        serializedVersion: 2
+        x: 497
+        y: 121
+        width: 9
+        height: 8
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 925d13a0655ee8f80800000000000000
+      internalID: -8102286521891957463
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanFormationBreakerBolt_15
+      rect:
+        serializedVersion: 2
+        x: 239
+        y: 71
+        width: 20
+        height: 26
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 5c071a18714444da0800000000000000
+      internalID: -5961565138981916475
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanFormationBreakerBolt_16
+      rect:
+        serializedVersion: 2
+        x: 1504
+        y: 95
+        width: 7
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 04763f750af227730800000000000000
+      internalID: 3995308185147893568
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanFormationBreakerBolt_17
+      rect:
+        serializedVersion: 2
+        x: 249
+        y: 65
+        width: 10
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6d71583b983c3f900800000000000000
+      internalID: 717131761871820758
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanFormationBreakerBolt_18
+      rect:
+        serializedVersion: 2
+        x: 271
+        y: 65
+        width: 26
+        height: 20
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ba1dcb6dd7d47b3d0800000000000000
+      internalID: -3190996608099757653
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanFormationBreakerBolt_19
+      rect:
+        serializedVersion: 2
+        x: 167
+        y: 46
+        width: 19
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4a77d1c931382e390800000000000000
+      internalID: -7790520285150742620
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanFormationBreakerBolt_20
+      rect:
+        serializedVersion: 2
+        x: 183
+        y: 47
+        width: 7
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0eea5c1e554477800800000000000000
+      internalID: 610031410182729440
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanFormationBreakerBolt_21
+      rect:
+        serializedVersion: 2
+        x: 189
+        y: 51
+        width: 7
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3aa900733c3a1ca30800000000000000
+      internalID: 4233845183541713571
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanFormationBreakerBolt_22
+      rect:
+        serializedVersion: 2
+        x: 290
+        y: 47
+        width: 7
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 11ef5923558625f00800000000000000
+      internalID: 1104059573789392401
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanFormationBreakerBolt_23
+      rect:
+        serializedVersion: 2
+        x: 296
+        y: 49
+        width: 11
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 5cb84dfd4aef651a0800000000000000
+      internalID: -6820984601522697275
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanFormationBreakerBolt_24
+      rect:
+        serializedVersion: 2
+        x: 316
+        y: 48
+        width: 7
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c77d8ae05175cfe70800000000000000
+      internalID: 9150284290861881212
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 5e97eb03825dee720800000000000000
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      CrossbowmanFormationBreakerBolt_0: 9056791071506090875
+      CrossbowmanFormationBreakerBolt_1: -7029742493373395092
+      CrossbowmanFormationBreakerBolt_10: 3476016853202259967
+      CrossbowmanFormationBreakerBolt_11: -7784516479846314099
+      CrossbowmanFormationBreakerBolt_12: 7480196018850763595
+      CrossbowmanFormationBreakerBolt_13: -3822441710652584504
+      CrossbowmanFormationBreakerBolt_14: -8102286521891957463
+      CrossbowmanFormationBreakerBolt_15: -5961565138981916475
+      CrossbowmanFormationBreakerBolt_16: 3995308185147893568
+      CrossbowmanFormationBreakerBolt_17: 717131761871820758
+      CrossbowmanFormationBreakerBolt_18: -3190996608099757653
+      CrossbowmanFormationBreakerBolt_19: -7790520285150742620
+      CrossbowmanFormationBreakerBolt_2: 3346749047405863359
+      CrossbowmanFormationBreakerBolt_20: 610031410182729440
+      CrossbowmanFormationBreakerBolt_21: 4233845183541713571
+      CrossbowmanFormationBreakerBolt_22: 1104059573789392401
+      CrossbowmanFormationBreakerBolt_23: -6820984601522697275
+      CrossbowmanFormationBreakerBolt_24: 9150284290861881212
+      CrossbowmanFormationBreakerBolt_3: 1893568208687618310
+      CrossbowmanFormationBreakerBolt_4: 4384951398843362077
+      CrossbowmanFormationBreakerBolt_5: 5363165529307161635
+      CrossbowmanFormationBreakerBolt_6: 1774347783932396445
+      CrossbowmanFormationBreakerBolt_7: -7973569204011223594
+      CrossbowmanFormationBreakerBolt_8: 2858245247594615946
+      CrossbowmanFormationBreakerBolt_9: 3833506170650936970
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

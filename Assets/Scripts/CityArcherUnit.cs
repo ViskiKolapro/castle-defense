@@ -134,15 +134,18 @@ public class CityArcherUnit : MonoBehaviour
 
         Vector3 spawnPosition = firePoint != null ? firePoint.position : transform.position;
         float damage = squad.DamagePerArcher;
-        if (Random.value < Mathf.Clamp01(squad.critChance))
+        bool critical = Random.value < Mathf.Clamp01(squad.critChance);
+        if (critical)
             damage *= Mathf.Max(1f, squad.critMultiplier);
 
+        damage = target.PrepareIncomingDamage(damage, false, true, out CombatHitFlags outcome);
+        if (critical && damage > 0f) outcome |= CombatHitFlags.Critical;
         target.ReserveIncomingDamage(damage);
 
         GameObject arrow = Instantiate(projectilePrefab, spawnPosition, Quaternion.identity);
         Projectile projectile = arrow.GetComponent<Projectile>();
         if (projectile != null)
-            projectile.SetTarget(target, damage, squad.ProjectileSpeed);
+            projectile.SetTarget(target, damage, squad.ProjectileSpeed, null, outcome, this);
         else
             target.ReleaseIncomingDamage(damage);
     }

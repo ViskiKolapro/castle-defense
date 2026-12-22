@@ -82,6 +82,11 @@ public class HeroSlotManager : MonoBehaviour
 
     void Start()
     {
+        if (Application.isPlaying)
+        {
+            try { FireMageSetup.Ensure(this); }
+            finally { SupportHeroSetup.Ensure(this); }
+        }
         RebuildLayout();
 
         if (!Application.isPlaying)

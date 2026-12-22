@@ -47,12 +47,17 @@ public class GameStateManager : MonoBehaviour
     void Start()
     {
         EnterMenu();
+        CastleUITheme.Pause(pauseUI);
+        if(playButton!=null)CastleUITheme.StyleButton(playButton.GetComponent<UnityEngine.UI.Button>());
+        if(pauseButton!=null)CastleUITheme.StyleButton(pauseButton.GetComponent<UnityEngine.UI.Button>());
+        gameObject.AddComponent<BattleResultsUI>().Setup(this);
     }
 
     public void EnterMenu()
     {
         currentState = GameState.Menu;
         Time.timeScale = 1f;
+        WaveBattleStats.Cancel();
 
         if (waveSpawner != null)
             waveSpawner.StopBattle();
@@ -90,8 +95,14 @@ public class GameStateManager : MonoBehaviour
     // Привяжем к кнопке с двумя мечами.
     public void StartBattle()
     {
+        if (currentState == GameState.Battle) { GetComponent<BattleResultsUI>()?.ToggleAuto(); return; }
+        if (currentState != GameState.Menu) return;
+        GetComponent<BattleResultsUI>()?.BeforeBattle();
+        HeroPanelController.CloseAnyOpenPanel();
+        CityArcherPanelController.CloseAnyOpenPanel();
+        CastleUpgradePanelController.CloseAnyOpenPanel();
         currentState = GameState.Battle;
-        Time.timeScale = 1f;
+        Time.timeScale = BattleResultsUI.SelectedSpeed;
 
         RestoreCastle();
 
@@ -111,7 +122,7 @@ public class GameStateManager : MonoBehaviour
             pauseButton.SetActive(true);
 
         if (playButton != null)
-            playButton.SetActive(false);
+            playButton.SetActive(true);
 
         if (heroPanel != null)
         {
@@ -133,6 +144,8 @@ public class GameStateManager : MonoBehaviour
 
         currentState = GameState.Paused;
         Time.timeScale = 0f;
+        RefreshUltimateHud();
+        if(playButton!=null)playButton.SetActive(false);
 
         if (pauseUI != null)
             pauseUI.SetActive(true);
@@ -147,7 +160,9 @@ public class GameStateManager : MonoBehaviour
             return;
 
         currentState = GameState.Battle;
-        Time.timeScale = 1f;
+        Time.timeScale = BattleResultsUI.SelectedSpeed;
+        RefreshUltimateHud();
+        if(playButton!=null)playButton.SetActive(true);
 
         if (pauseUI != null)
             pauseUI.SetActive(false);
@@ -161,8 +176,10 @@ public class GameStateManager : MonoBehaviour
         if (currentState != GameState.Paused)
             return;
 
-        Time.timeScale = 1f;
+        WaveBattleStats.Cancel();
+        Time.timeScale = BattleResultsUI.SelectedSpeed;
         currentState = GameState.Battle;
+        if(playButton!=null)playButton.SetActive(true);
 
         if (pauseUI != null)
             pauseUI.SetActive(false);
@@ -176,6 +193,20 @@ public class GameStateManager : MonoBehaviour
             waveSpawner.RestartCurrentWave();
     }
 
+    public void FinishWave(bool victory, int completedWave = 0)
+    {
+        if (currentState != GameState.Battle) return;
+        WaveBattleStats.Finish(victory, completedWave > 0 ? completedWave : (waveSpawner != null ? waveSpawner.currentWave : 1));
+        EnterMenu();
+        GetComponent<BattleResultsUI>()?.ShowResult(victory, completedWave > 0 ? completedWave : (waveSpawner != null ? waveSpawner.currentWave : 1));
+    }
+
+    void RefreshUltimateHud()
+    {
+        foreach(var hero in FindObjectsByType<Hero>(FindObjectsInactive.Exclude,FindObjectsSortMode.None))
+            if(hero!=null)hero.RefreshCombatHud();
+    }
+
     void RestoreCastle()
     {
         Castle castle = FindAnyObjectByType<Castle>();
@@ -185,6 +216,8 @@ public class GameStateManager : MonoBehaviour
 
     public void ReturnToMenu()
     {
+        GetComponent<BattleResultsUI>()?.StopAuto();
+        GetComponent<BattleResultsUI>()?.BeforeBattle();
         Time.timeScale = 1f;
         EnterMenu();
     }

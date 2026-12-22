@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.UI;
 
 public class VictoriaEvolutionController : MonoBehaviour
@@ -47,6 +47,7 @@ public class VictoriaEvolutionController : MonoBehaviour
         DetachInfoPanel(blue2Info);
 
         back = FindButton(tree, "BackButton");
+        BaseEvolutionCard.Attach(tree,victoria,"VictoriaBaseImage",Refresh);
         red1Node = EnsureButton(tree, "VictoriaRedElfEvolution1Image");
         red2Node = EnsureButton(tree, "VictoriaRedElfEvolution2Image");
         blue1Node = EnsureButton(tree, "VictoriaBlueElfEvolution1Image");
@@ -79,11 +80,12 @@ public class VictoriaEvolutionController : MonoBehaviour
     public void OpenEvolutionTree()
     {
         Setup(heroPanel); if(tree==null) return;
+        BaseEvolutionCard.Hide(tree);
         HeroPanelController.CloseAnyOpenPanel();
         HideInfos(); tree.SetActive(true); SetBlock(true); tree.transform.SetAsLastSibling(); Refresh();
     }
 
-    void CloseTree(){ if(tree!=null) tree.SetActive(false); HideInfos(); SetBlock(false); }
+    void CloseTree(){ BaseEvolutionCard.Hide(tree); if(tree!=null) tree.SetActive(false); HideInfos(); SetBlock(false); }
     void ReturnToTree(){ HideInfos(); if(tree!=null){tree.SetActive(true); tree.transform.SetAsLastSibling();} SetBlock(true); Refresh(); }
     void OpenInfo(GameObject info){ if(info==null)return; if(tree!=null)tree.SetActive(false); HideInfos(); info.SetActive(true); SetBlock(true); info.transform.SetAsLastSibling(); Refresh(); }
     void OpenRed2(){ OpenInfo(red2Info); }
@@ -108,7 +110,7 @@ public class VictoriaEvolutionController : MonoBehaviour
             victoria.victoriaRedEvolution1Purchased=true;
             victoria.victoriaRedEvolution2Purchased=true;
         }
-        victoria.SetVictoriaActiveEvolution(2);
+        victoria.SetVictoriaActiveEvolution(victoria.victoriaActiveEvolution == 2 ? 0 : 2);
         SaveEvolutionState(); Refresh();
     }
     void ToggleBlue1()
@@ -129,7 +131,7 @@ public class VictoriaEvolutionController : MonoBehaviour
             victoria.victoriaBlueEvolution1Purchased=true;
             victoria.victoriaBlueEvolution2Purchased=true;
         }
-        victoria.SetVictoriaActiveEvolution(4);
+        victoria.SetVictoriaActiveEvolution(victoria.victoriaActiveEvolution == 4 ? 0 : 4);
         SaveEvolutionState(); Refresh();
     }
     void SaveEvolutionState(){ var s=FindAnyObjectByType<SaveSystem>(); if(s!=null) s.Save(); }
@@ -141,23 +143,46 @@ public class VictoriaEvolutionController : MonoBehaviour
         // Gold means ACTIVE path, not merely purchased.
         for(int i=0;i<lines.Length;i++) if(lines[i]!=null) lines[i].color=dark;
         int a=victoria.victoriaActiveEvolution;
-        // Exact tree mapping:
-        // Red I  = Line1 + Line2 + Line3
-        // Red II = Line1 + Line2 + Line3 + Line4
-        // Blue I = Line1 + Line2 + Line5
-        // Blue II= Line1 + Line2 + Line5 + Line6
-        // Line1/2 are the shared central path. This fixes the missing central segment.
-        if(a==1 || a==2 || a==3 || a==4) { Paint(0); Paint(1); }
-        if(a==1 || a==2) Paint(2);
-        if(a==2) Paint(3);
-        if(a==3 || a==4) Paint(4);
-        if(a==4) Paint(5);
+        // Exact visual mapping for the real scene geometry:
+        // Red I   = Line1 + Line2 + Line3
+        // Red II  = Line1 + Line2 + Line3 + Line4
+        // Blue I  = Line1 + Line5
+        // Blue II = Line1 + Line5 + Line6
+        // Line2 and Line5 overlap near the branch. On the red branch Line2 must
+        // render above Line5; on the blue branch Line5 must render above Line2.
+        if(a==1 || a==2)
+        {
+            Paint(0); Paint(1); Paint(2);
+            if(a==2) Paint(3);
+            BringLineToFront(1);
+        }
+        else if(a==3 || a==4)
+        {
+            Paint(0); Paint(4);
+            if(a==4) Paint(5);
+            BringLineToFront(4);
+        }
         if(red1Buy!=null) red1Buy.interactable=victoria.victoriaRedEvolution1Purchased || CanAfford(10);
         if(red2Buy!=null) red2Buy.interactable=victoria.victoriaRedEvolution2Purchased || CanAfford(20);
         if(blue1Buy!=null) blue1Buy.interactable=victoria.victoriaBlueEvolution1Purchased || CanAfford(10);
         if(blue2Buy!=null) blue2Buy.interactable=victoria.victoriaBlueEvolution2Purchased || CanAfford(20);
+        EvolutionButtonFace.Refresh(red1Buy, victoria.victoriaRedEvolution1Purchased, a == 1, heroPanel);
+        EvolutionButtonFace.Refresh(red2Buy, victoria.victoriaRedEvolution2Purchased, a == 2, heroPanel);
+        EvolutionButtonFace.Refresh(blue1Buy, victoria.victoriaBlueEvolution1Purchased, a == 3, heroPanel);
+        EvolutionButtonFace.Refresh(blue2Buy, victoria.victoriaBlueEvolution2Purchased, a == 4, heroPanel);
     }
     void Paint(int i){ if(i>=0&&i<lines.Length&&lines[i]!=null) lines[i].color=gold; }
+    void BringLineToFront(int i)
+    {
+        if(i<0 || i>=lines.Length || lines[i]==null) return;
+        lines[i].transform.SetAsLastSibling();
+        // Keep evolution character nodes clickable/visible above the line artwork.
+        if(red1Node!=null) red1Node.transform.SetAsLastSibling();
+        if(red2Node!=null) red2Node.transform.SetAsLastSibling();
+        if(blue1Node!=null) blue1Node.transform.SetAsLastSibling();
+        if(blue2Node!=null) blue2Node.transform.SetAsLastSibling();
+        if(back!=null) back.transform.SetAsLastSibling();
+    }
     bool CanAfford(int n){ return PlayerProgress.Instance!=null && PlayerProgress.Instance.emeralds>=n; }
 
     void DetachInfoPanel(GameObject info)

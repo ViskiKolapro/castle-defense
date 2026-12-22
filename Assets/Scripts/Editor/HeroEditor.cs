@@ -12,7 +12,9 @@ public class HeroEditor : Editor
         "victoriaRedEvolution1ReadySprite", "victoriaRedEvolution1AimSprite",
         "victoriaRedEvolution2ReadySprite", "victoriaRedEvolution2AimSprite",
         "victoriaBlueEvolution1ReadySprite", "victoriaBlueEvolution1AimSprite",
-        "victoriaBlueEvolution2ReadySprite", "victoriaBlueEvolution2AimSprite"
+        "victoriaBlueEvolution2ReadySprite", "victoriaBlueEvolution2AimSprite",
+        "victoriaRedEvolution1ProjectilePrefab", "victoriaRedEvolution2ProjectilePrefab",
+        "victoriaBlueEvolution1ProjectilePrefab", "victoriaBlueEvolution2ProjectilePrefab"
     };
 
     public override void OnInspectorGUI()
@@ -47,6 +49,13 @@ public class HeroEditor : Editor
             Draw("victoriaBlueEvolution1AimSprite", "Blue Elf Evolution I Aim");
             Draw("victoriaBlueEvolution2ReadySprite", "Blue Elf Evolution II Ready");
             Draw("victoriaBlueEvolution2AimSprite", "Blue Elf Evolution II Aim");
+
+            EditorGUILayout.Space(4);
+            EditorGUILayout.LabelField("Victoria Evolution Projectiles", EditorStyles.boldLabel);
+            Draw("victoriaRedEvolution1ProjectilePrefab", "Red Elf Evolution I Projectile");
+            Draw("victoriaRedEvolution2ProjectilePrefab", "Red Elf Evolution II Projectile");
+            Draw("victoriaBlueEvolution1ProjectilePrefab", "Blue Elf Evolution I Projectile");
+            Draw("victoriaBlueEvolution2ProjectilePrefab", "Blue Elf Evolution II Projectile");
         }
 
         serializedObject.ApplyModifiedProperties();

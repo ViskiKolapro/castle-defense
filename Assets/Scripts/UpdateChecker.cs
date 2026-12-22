@@ -43,6 +43,12 @@ public class UpdateChecker : MonoBehaviour
         public bool prerelease;
     }
 
+    [Serializable]
+    private class GitHubReleaseList
+    {
+        public GitHubRelease[] items;
+    }
+
     private void Awake()
     {
         if (updatePanel != null)
@@ -71,7 +77,9 @@ public class UpdateChecker : MonoBehaviour
     {
         requestRunning = true;
 
-        string apiUrl = $"https://api.github.com/repos/{repositoryOwner}/{repositoryName}/releases/latest";
+        // /releases/latest deliberately ignores GitHub pre-releases.
+        // Our Alpha builds are published as pre-releases, so request the release list.
+        string apiUrl = $"https://api.github.com/repos/{repositoryOwner}/{repositoryName}/releases?per_page=20";
         using (UnityWebRequest request = UnityWebRequest.Get(apiUrl))
         {
             request.timeout = 8;
@@ -83,16 +91,31 @@ public class UpdateChecker : MonoBehaviour
 
             if (request.result == UnityWebRequest.Result.Success)
             {
-                GitHubRelease release = JsonUtility.FromJson<GitHubRelease>(request.downloadHandler.text);
+                // JsonUtility cannot deserialize a top-level JSON array, so wrap it.
+                string wrappedJson = "{\"items\":" + request.downloadHandler.text + "}";
+                GitHubReleaseList list = JsonUtility.FromJson<GitHubReleaseList>(wrappedJson);
+                GitHubRelease newest = null;
 
-                if (release != null && !string.IsNullOrWhiteSpace(release.tag_name))
+                if (list != null && list.items != null)
                 {
-                    string latestVersion = NormalizeVersion(release.tag_name);
+                    foreach (GitHubRelease release in list.items)
+                    {
+                        if (release == null || release.draft || string.IsNullOrWhiteSpace(release.tag_name))
+                            continue;
+
+                        if (newest == null || IsNewerVersion(NormalizeVersion(release.tag_name), NormalizeVersion(newest.tag_name)))
+                            newest = release;
+                    }
+                }
+
+                if (newest != null)
+                {
+                    string latestVersion = NormalizeVersion(newest.tag_name);
                     if (IsNewerVersion(latestVersion, NormalizeVersion(currentVersion)))
                     {
-                        downloadPageUrl = !string.IsNullOrWhiteSpace(release.html_url)
-                            ? release.html_url
-                            : $"https://github.com/{repositoryOwner}/{repositoryName}/releases/latest";
+                        downloadPageUrl = !string.IsNullOrWhiteSpace(newest.html_url)
+                            ? newest.html_url
+                            : $"https://github.com/{repositoryOwner}/{repositoryName}/releases";
 
                         ShowUpdatePanel(latestVersion);
                     }
@@ -126,7 +149,7 @@ public class UpdateChecker : MonoBehaviour
     public void OpenUpdatePage()
     {
         if (string.IsNullOrWhiteSpace(downloadPageUrl))
-            downloadPageUrl = $"https://github.com/{repositoryOwner}/{repositoryName}/releases/latest";
+            downloadPageUrl = $"https://github.com/{repositoryOwner}/{repositoryName}/releases";
 
         Application.OpenURL(downloadPageUrl);
     }

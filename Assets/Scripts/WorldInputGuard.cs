@@ -1,34 +1,30 @@
+using System.Collections.Generic;
 using UnityEngine;
 
-// Blocks world-space Collider2D clicks while a modal UI panel is actually visible.
-// This intentionally checks active GameObjects instead of only static flags, so Play Mode
-// restarts cannot leave the game permanently blocked when Domain Reload is disabled.
 public static class WorldInputGuard
 {
+    static readonly HashSet<string> names = new HashSet<string> {
+        "HeroPanel",
+        "HeroListPanel",
+        "CityArcherPanel",
+        "CastleUpgradePanel",
+        "EvolutionPanel",
+        "EvolutionInfoPanel",
+        "EvolutionInfoPanel2",
+        "VictoriaEvolutionPanel",
+        "VictoriaRedElfEvolution1InfoPanel",
+        "VictoriaRedElfEvolution2InfoPanel",
+        "VictoriaBlueElfEvolution1InfoPanel",
+        "VictoriaBlueElfEvolution2InfoPanel",
+        "CrossbowEvolutionModal",
+        "SupportEvolutionModal", "FireMageEvolutionModal", "PausePanel",
+        "UpdatePanel"
+    };
     public static bool IsBlocked()
     {
-        return IsActive("HeroPanel") ||
-               IsActive("HeroListPanel") ||
-               IsActive("CityArcherPanel") ||
-               IsActive("CastleUpgradePanel") ||
-               IsActive("EvolutionPanel") ||
-               IsActive("EvolutionInfoPanel") ||
-               IsActive("EvolutionInfoPanel2") ||
-               IsActive("VictoriaEvolutionPanel") ||
-               IsActive("VictoriaRedElfEvolution1InfoPanel") ||
-               IsActive("VictoriaRedElfEvolution2InfoPanel") ||
-               IsActive("VictoriaBlueElfEvolution1InfoPanel") ||
-               IsActive("PausePanel") ||
-               IsActive("UpdatePanel");
-    }
-
-    static bool IsActive(string objectName)
-    {
-        foreach (Transform t in Resources.FindObjectsOfTypeAll<Transform>())
-        {
-            if (t == null || t.name != objectName || !t.gameObject.scene.IsValid()) continue;
-            if (t.gameObject.activeInHierarchy) return true;
-        }
+        if(BattleResultsUI.IsStatsOpen) return true;
+        foreach(Transform t in Object.FindObjectsByType<Transform>(FindObjectsInactive.Exclude,FindObjectsSortMode.None))
+            if(t!=null && names.Contains(t.name) && t.gameObject.scene.IsValid()) return true;
         return false;
     }
 }

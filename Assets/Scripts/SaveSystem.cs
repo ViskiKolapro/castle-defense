@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -21,6 +21,13 @@ public class SaveSystem : MonoBehaviour
         public bool victoriaBlueEvolution1Purchased;
         public bool victoriaBlueEvolution2Purchased;
         public int victoriaActiveEvolution;
+        public bool crossbowEvolution1Purchased, crossbowEvolution2Purchased;
+        public bool crossbowThunder1Purchased, crossbowThunder2Purchased;
+        public int crossbowActiveEvolution;
+        public bool fireMagic1Purchased, fireMagic2Purchased, firePhysical1Purchased, firePhysical2Purchased;
+        public int fireActiveEvolution;
+        public bool support1, support2;
+        public int supportStage, supportCasts, supportPendingBoss;
     }
 
     [Serializable] public class SquadSave
@@ -28,12 +35,13 @@ public class SaveSystem : MonoBehaviour
         public bool purchased;
         public int level;
         public int archerCount;
+        public bool removed;
     }
 
     [Serializable] public class SaveData
     {
-        public int saveVersion = 6;
-        public int gold;
+        public int saveVersion = 12;
+        public long gold;
         public int emeralds;
         public int playerLevel;
         public int currentExperience;
@@ -48,6 +56,8 @@ public class SaveSystem : MonoBehaviour
     PlayerProgress progress;
     string SavePath => Path.Combine(Application.persistentDataPath, "save.json");
     Coroutine autosaveRoutine;
+    bool saveReady, backupMade;
+    readonly Dictionary<string, HeroSave> loadedHeroes = new Dictionary<string, HeroSave>(StringComparer.Ordinal);
 
     void Awake()
     {
@@ -84,7 +94,7 @@ public class SaveSystem : MonoBehaviour
 
     public void Save()
     {
-        if (progress == null || !progress.enablePersistentSave) return;
+        if (progress == null || !progress.enablePersistentSave || !saveReady) return;
 
         SaveData d = new SaveData
         {
@@ -122,8 +132,23 @@ public class SaveSystem : MonoBehaviour
                 victoriaRedEvolution2Purchased = h.victoriaRedEvolution2Purchased,
                 victoriaBlueEvolution1Purchased = h.victoriaBlueEvolution1Purchased,
                 victoriaBlueEvolution2Purchased = h.victoriaBlueEvolution2Purchased,
-                victoriaActiveEvolution = h.victoriaActiveEvolution
+                victoriaActiveEvolution = h.victoriaActiveEvolution,
+                crossbowEvolution1Purchased = h.crossbowEvolution1Purchased,
+                crossbowEvolution2Purchased = h.crossbowEvolution2Purchased,
+                crossbowThunder1Purchased = h.crossbowThunder1Purchased,
+                crossbowThunder2Purchased = h.crossbowThunder2Purchased,
+                crossbowActiveEvolution = h.crossbowActiveEvolution,
+                fireMagic1Purchased=h.fireMagic1Purchased, fireMagic2Purchased=h.fireMagic2Purchased, firePhysical1Purchased=h.firePhysical1Purchased, firePhysical2Purchased=h.firePhysical2Purchased, fireActiveEvolution=h.fireActiveEvolution,
+                support1=h.Support!=null&&h.Support.owned1,support2=h.Support!=null&&h.Support.owned2,supportStage=h.Support!=null?h.Support.stage:0,supportCasts=h.Support!=null?h.Support.casts:0,supportPendingBoss=h.Support!=null?h.Support.pendingBoss:0
             });
+        }
+
+        // A missing runtime hero is not an instruction to erase that hero.
+        // Preserve its entire entry, including purchased evolutions and level.
+        foreach (var entry in loadedHeroes)
+        {
+            if (!d.heroes.Exists(h => h.heroName == entry.Key))
+                d.heroes.Add(entry.Value);
         }
 
         CityArcherManager archers = FindAnyObjectByType<CityArcherManager>();
@@ -135,7 +160,29 @@ public class SaveSystem : MonoBehaviour
 
         try
         {
-            File.WriteAllText(SavePath, JsonUtility.ToJson(d, true));
+            // Write the new save to a temporary file first so a crash cannot
+            // truncate the existing save. Keep the previous session's save.
+            string tempPath = SavePath + ".tmp";
+            File.WriteAllText(tempPath, JsonUtility.ToJson(d, true));
+            if (File.Exists(SavePath))
+            {
+                if (!backupMade)
+                {
+                    string backupPath = SavePath + "." + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + ".bak";
+                    File.Copy(SavePath, backupPath, false);
+                    backupMade = true;
+                }
+                File.Replace(tempPath, SavePath, null);
+            }
+            else
+            {
+                File.Move(tempPath, SavePath);
+                backupMade = true;
+            }
+            loadedHeroes.Clear();
+            foreach (var h in d.heroes)
+                if (h != null && !string.IsNullOrWhiteSpace(h.heroName))
+                    loadedHeroes[h.heroName] = h;
         }
         catch (Exception e)
         {
@@ -145,14 +192,21 @@ public class SaveSystem : MonoBehaviour
 
     public void Load()
     {
-        if (progress == null || !progress.enablePersistentSave || !File.Exists(SavePath)) return;
+        if (progress == null || !progress.enablePersistentSave) return;
+        saveReady = false;
+        backupMade = false;
+        loadedHeroes.Clear();
+        if (!File.Exists(SavePath)) { saveReady = true; return; }
 
         try
         {
             SaveData d = JsonUtility.FromJson<SaveData>(File.ReadAllText(SavePath));
-            if (d == null) return;
+            if (d == null || d.heroes == null) return;
+            foreach (var h in d.heroes)
+                if (h != null && !string.IsNullOrWhiteSpace(h.heroName))
+                    loadedHeroes[h.heroName] = h;
 
-            progress.gold = Mathf.Max(0, d.gold);
+            progress.gold = Math.Max(0L, d.gold);
             progress.emeralds = Mathf.Max(0, d.emeralds);
             progress.level = Mathf.Max(1, d.playerLevel);
             progress.currentExperience = Mathf.Max(0, d.currentExperience);
@@ -176,7 +230,7 @@ public class SaveSystem : MonoBehaviour
             Hero[] heroes = FindObjectsByType<Hero>(FindObjectsInactive.Include);
             foreach (Hero h in heroes)
             {
-                HeroSave hs = d.heroes.Find(x => x.heroName == h.heroName);
+                HeroSave hs = d.heroes.Find(x => x != null && x.heroName == h.heroName);
                 if (hs == null) continue;
                 // Scene/Inspector stores level-1 damage. Save stores the level, so rebuild
                 // permanent damage from that baseline instead of leaving it at level-1 damage.
@@ -218,6 +272,17 @@ public class SaveSystem : MonoBehaviour
                     else if (hs.victoriaBlueEvolution1Purchased) loadedVictoriaEvolution = 3;
                 }
                 h.SetVictoriaActiveEvolution(loadedVictoriaEvolution);
+                h.crossbowEvolution1Purchased = hs.crossbowEvolution1Purchased || hs.crossbowEvolution2Purchased;
+                h.crossbowEvolution2Purchased = hs.crossbowEvolution2Purchased;
+                h.crossbowThunder1Purchased = hs.crossbowThunder1Purchased || hs.crossbowThunder2Purchased;
+                h.crossbowThunder2Purchased = hs.crossbowThunder2Purchased;
+                h.SetCrossbowActiveEvolution(hs.crossbowActiveEvolution);
+                h.fireMagic1Purchased=hs.fireMagic1Purchased||hs.fireMagic2Purchased;
+                h.fireMagic2Purchased=hs.fireMagic2Purchased;
+                h.firePhysical1Purchased=hs.firePhysical1Purchased||hs.firePhysical2Purchased;
+                h.firePhysical2Purchased=hs.firePhysical2Purchased;
+                h.SetFireActiveEvolution(hs.fireActiveEvolution);
+                if(h.IsSupport&&h.Support!=null){var sup=h.Support;sup.owned1=hs.support1||hs.support2;sup.owned2=hs.support2;sup.casts=Mathf.Clamp(hs.supportCasts,0,SupportHero.CastsPerBoss-1);sup.pendingBoss=Mathf.Clamp(hs.supportPendingBoss,0,1);sup.SetStage(hs.supportStage);}
             }
 
             CityArcherManager archers = FindAnyObjectByType<CityArcherManager>();
@@ -233,10 +298,11 @@ public class SaveSystem : MonoBehaviour
             if (castle != null) castle.ApplyHeroSlotUnlocks();
 
             progress.RefreshUI();
+            saveReady = true;
         }
         catch (Exception e)
         {
-            Debug.LogWarning("Load failed; current scene defaults are kept. " + e.Message);
+            Debug.LogWarning("Load failed; original save is protected from overwriting. " + e.Message);
         }
     }
 
@@ -246,6 +312,7 @@ public class SaveSystem : MonoBehaviour
         dst.purchased = src.purchased;
         dst.level = src.level;
         dst.archerCount = src.archerCount;
+        dst.removed = src.removed;
     }
 
     static void CopySaveToSquad(SquadSave src, CityArcherSquad dst)
@@ -254,11 +321,18 @@ public class SaveSystem : MonoBehaviour
         dst.purchased = src.purchased;
         dst.level = Mathf.Max(0, src.level);
         dst.archerCount = Mathf.Clamp(src.archerCount, 0, 10);
+        dst.removed = src.removed;
     }
 
     public void DeleteSave()
     {
-        try { if (File.Exists(SavePath)) File.Delete(SavePath); }
+        try
+        {
+            if (File.Exists(SavePath)) File.Delete(SavePath);
+            loadedHeroes.Clear();
+            backupMade = false;
+            WaveBattleStats.ClearSavedPlayerHistory();
+        }
         catch (Exception e) { Debug.LogWarning("Could not delete save: " + e.Message); }
     }
 

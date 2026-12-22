@@ -65,12 +65,23 @@ public class CastleUpgradePanelController : MonoBehaviour
     public void Refresh()
     {
         if (castle == null) return;
+        CastleUITheme.CastleCard(this);
+        var stats=transform.Find("CastleStats") as RectTransform;
+        if(stats!=null){
+            stats.anchorMin=new Vector2(.52f,.23f);
+            stats.anchorMax=new Vector2(.96f,.54f);
+            var text=stats.GetComponent<TMP_Text>();
+            if(text!=null){
+                text.text="Здоровье: "+castle.maxHealth.ToString("0")+"\nМана: "+castle.maxMana.ToString("0")+"\nРеген: "+castle.ManaRegenPerSecond.ToString("0.##")+"/с";
+                text.fontSize=17;
+            }
+        }
         if (titleText != null) titleText.text = "Замок";
         if (levelText != null) levelText.text = "Уровень: " + castle.castleLevel;
-        if (costText != null) costText.text = castle.UpgradeCost.ToString();
+        if (costText != null) costText.gameObject.SetActive(false);
         if (upgradeButton != null)
             upgradeButton.interactable = PlayerProgress.Instance != null && PlayerProgress.Instance.gold >= castle.UpgradeCost;
-        if (upgradeButtonText != null) upgradeButtonText.text = "Улучшить";
+        CastleUITheme.PriceButton(upgradeButton,upgradeButtonText,"Улучшить",castle.UpgradeCost);
     }
 
     void Upgrade()

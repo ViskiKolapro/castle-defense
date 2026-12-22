@@ -1,0 +1,702 @@
+fileFormatVersion: 2
+guid: ef46f9e7095c77048aa991f0bf1af8a5
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: 8606878833518585892
+    second: FireMageDragonFlame_0
+  - first:
+      213: -7655085022028390928
+    second: FireMageDragonFlame_1
+  - first:
+      213: 8321527314279946740
+    second: FireMageDragonFlame_2
+  - first:
+      213: -1799126029941591600
+    second: FireMageDragonFlame_3
+  - first:
+      213: 6882981639439742163
+    second: FireMageDragonFlame_4
+  - first:
+      213: -7341595776840778866
+    second: FireMageDragonFlame_5
+  - first:
+      213: -7895502936788406793
+    second: FireMageDragonFlame_6
+  - first:
+      213: -6771048793445400182
+    second: FireMageDragonFlame_7
+  - first:
+      213: -5494926643837844612
+    second: FireMageDragonFlame_8
+  - first:
+      213: -473473329765162493
+    second: FireMageDragonFlame_9
+  - first:
+      213: 8202776756595477363
+    second: FireMageDragonFlame_10
+  - first:
+      213: 4996567124262750368
+    second: FireMageDragonFlame_11
+  - first:
+      213: 8059552458647873261
+    second: FireMageDragonFlame_12
+  - first:
+      213: 6910906684254911892
+    second: FireMageDragonFlame_13
+  - first:
+      213: 3488658857593552628
+    second: FireMageDragonFlame_14
+  - first:
+      213: 8180907560154205095
+    second: FireMageDragonFlame_15
+  - first:
+      213: -7965325436894325384
+    second: FireMageDragonFlame_16
+  - first:
+      213: 2414150663523784277
+    second: FireMageDragonFlame_17
+  - first:
+      213: 8890132664812734066
+    second: FireMageDragonFlame_18
+  - first:
+      213: -4156616053399972176
+    second: FireMageDragonFlame_19
+  - first:
+      213: -2315797598476846897
+    second: FireMageDragonFlame_20
+  - first:
+      213: -162299308268454411
+    second: FireMageDragonFlame_21
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 2
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 100
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationDetail: -1
+  textureType: 0
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 0
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: WebGL
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: FireMageDragonFlame_0
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 0
+        width: 1199
+        height: 1312
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 42824b8a2b6c17770800000000000000
+      internalID: 8606878833518585892
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMageDragonFlame_1
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 1261
+        width: 19
+        height: 51
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0fd95981bbca3c590800000000000000
+      internalID: -7655085022028390928
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMageDragonFlame_2
+      rect:
+        serializedVersion: 2
+        x: 16
+        y: 1167
+        width: 161
+        height: 111
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4f9dd54c0010c7370800000000000000
+      internalID: 8321527314279946740
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMageDragonFlame_3
+      rect:
+        serializedVersion: 2
+        x: 22
+        y: 1268
+        width: 16
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0d13c2f68683807e0800000000000000
+      internalID: -1799126029941591600
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMageDragonFlame_4
+      rect:
+        serializedVersion: 2
+        x: 907
+        y: 607
+        width: 292
+        height: 701
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3d4775e5553458f50800000000000000
+      internalID: 6882981639439742163
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMageDragonFlame_5
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 1191
+        width: 5
+        height: 29
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e8bb5e4d9896d1a90800000000000000
+      internalID: -7341595776840778866
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMageDragonFlame_6
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 1101
+        width: 5
+        height: 87
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7fd6ca149e98d6290800000000000000
+      internalID: -7895502936788406793
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMageDragonFlame_7
+      rect:
+        serializedVersion: 2
+        x: 8
+        y: 1079
+        width: 68
+        height: 81
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a8189d53ff66802a0800000000000000
+      internalID: -6771048793445400182
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMageDragonFlame_8
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 846
+        width: 131
+        height: 251
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c73473fa4591eb3b0800000000000000
+      internalID: -5494926643837844612
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMageDragonFlame_9
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 671
+        width: 78
+        height: 189
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 302e9b0e382ed69f0800000000000000
+      internalID: -473473329765162493
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMageDragonFlame_10
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 799
+        width: 11
+        height: 39
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 37b44bcfffd16d170800000000000000
+      internalID: 8202776756595477363
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMageDragonFlame_11
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 689
+        width: 5
+        height: 27
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0a8831a935f575540800000000000000
+      internalID: 4996567124262750368
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMageDragonFlame_12
+      rect:
+        serializedVersion: 2
+        x: 14
+        y: 653
+        width: 38
+        height: 37
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: de62552824849df60800000000000000
+      internalID: 8059552458647873261
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMageDragonFlame_13
+      rect:
+        serializedVersion: 2
+        x: 1173
+        y: 565
+        width: 26
+        height: 19
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 49df2e6830978ef50800000000000000
+      internalID: 6910906684254911892
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMageDragonFlame_14
+      rect:
+        serializedVersion: 2
+        x: 1181
+        y: 551
+        width: 11
+        height: 12
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4fe326d4fb43a6030800000000000000
+      internalID: 3488658857593552628
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMageDragonFlame_15
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 518
+        width: 5
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7ab8c47e41c688170800000000000000
+      internalID: 8180907560154205095
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMageDragonFlame_16
+      rect:
+        serializedVersion: 2
+        x: 16
+        y: 503
+        width: 7
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 875d78d97ba757190800000000000000
+      internalID: -7965325436894325384
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMageDragonFlame_17
+      rect:
+        serializedVersion: 2
+        x: 1187
+        y: 383
+        width: 7
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 556db9ddc39c08120800000000000000
+      internalID: 2414150663523784277
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMageDragonFlame_18
+      rect:
+        serializedVersion: 2
+        x: 1179
+        y: 311
+        width: 20
+        height: 26
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 27682448e88106b70800000000000000
+      internalID: 8890132664812734066
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMageDragonFlame_19
+      rect:
+        serializedVersion: 2
+        x: 1175
+        y: 244
+        width: 24
+        height: 32
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0b6986dd8bbb056c0800000000000000
+      internalID: -4156616053399972176
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMageDragonFlame_20
+      rect:
+        serializedVersion: 2
+        x: 20
+        y: 103
+        width: 11
+        height: 27
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: fc8b5139a52acdfd0800000000000000
+      internalID: -2315797598476846897
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FireMageDragonFlame_21
+      rect:
+        serializedVersion: 2
+        x: 1181
+        y: 129
+        width: 16
+        height: 24
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 5fdfd5793a56fbdf0800000000000000
+      internalID: -162299308268454411
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      FireMageDragonFlame_0: 8606878833518585892
+      FireMageDragonFlame_1: -7655085022028390928
+      FireMageDragonFlame_10: 8202776756595477363
+      FireMageDragonFlame_11: 4996567124262750368
+      FireMageDragonFlame_12: 8059552458647873261
+      FireMageDragonFlame_13: 6910906684254911892
+      FireMageDragonFlame_14: 3488658857593552628
+      FireMageDragonFlame_15: 8180907560154205095
+      FireMageDragonFlame_16: -7965325436894325384
+      FireMageDragonFlame_17: 2414150663523784277
+      FireMageDragonFlame_18: 8890132664812734066
+      FireMageDragonFlame_19: -4156616053399972176
+      FireMageDragonFlame_2: 8321527314279946740
+      FireMageDragonFlame_20: -2315797598476846897
+      FireMageDragonFlame_21: -162299308268454411
+      FireMageDragonFlame_3: -1799126029941591600
+      FireMageDragonFlame_4: 6882981639439742163
+      FireMageDragonFlame_5: -7341595776840778866
+      FireMageDragonFlame_6: -7895502936788406793
+      FireMageDragonFlame_7: -6771048793445400182
+      FireMageDragonFlame_8: -5494926643837844612
+      FireMageDragonFlame_9: -473473329765162493
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

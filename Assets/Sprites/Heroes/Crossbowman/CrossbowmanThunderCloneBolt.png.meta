@@ -1,0 +1,468 @@
+fileFormatVersion: 2
+guid: f39289c36dc42f0498bb6c708b9f7941
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: 869994149900153514
+    second: CrossbowmanThunderCloneBolt_0
+  - first:
+      213: 3455132896446594635
+    second: CrossbowmanThunderCloneBolt_1
+  - first:
+      213: -9197673602674318413
+    second: CrossbowmanThunderCloneBolt_2
+  - first:
+      213: 1666710589925618840
+    second: CrossbowmanThunderCloneBolt_3
+  - first:
+      213: 2150912208168963419
+    second: CrossbowmanThunderCloneBolt_4
+  - first:
+      213: -2201578496594840217
+    second: CrossbowmanThunderCloneBolt_5
+  - first:
+      213: 5382699518061435496
+    second: CrossbowmanThunderCloneBolt_6
+  - first:
+      213: 6247871266075233364
+    second: CrossbowmanThunderCloneBolt_7
+  - first:
+      213: -118884102591823157
+    second: CrossbowmanThunderCloneBolt_8
+  - first:
+      213: -2600542379738944948
+    second: CrossbowmanThunderCloneBolt_9
+  - first:
+      213: -2352593477694568342
+    second: CrossbowmanThunderCloneBolt_10
+  - first:
+      213: -1561138708936751620
+    second: CrossbowmanThunderCloneBolt_11
+  - first:
+      213: 7010765174230055539
+    second: CrossbowmanThunderCloneBolt_12
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 1
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 100
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationDetail: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 4096
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 0
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: WebGL
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: CrossbowmanThunderCloneBolt_0
+      rect:
+        serializedVersion: 2
+        x: 95
+        y: 0
+        width: 2056
+        height: 661
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: aa27775e117d21c00800000000000000
+      internalID: 869994149900153514
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanThunderCloneBolt_1
+      rect:
+        serializedVersion: 2
+        x: 257
+        y: 645
+        width: 10
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b4e3770301913ff20800000000000000
+      internalID: 3455132896446594635
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanThunderCloneBolt_2
+      rect:
+        serializedVersion: 2
+        x: 274
+        y: 642
+        width: 17
+        height: 19
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3b32c98f69c4b5080800000000000000
+      internalID: -9197673602674318413
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanThunderCloneBolt_3
+      rect:
+        serializedVersion: 2
+        x: 402
+        y: 586
+        width: 11
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 894f5ef6378512710800000000000000
+      internalID: 1666710589925618840
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanThunderCloneBolt_4
+      rect:
+        serializedVersion: 2
+        x: 432
+        y: 564
+        width: 10
+        height: 12
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b5d46fed14399dd10800000000000000
+      internalID: 2150912208168963419
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanThunderCloneBolt_5
+      rect:
+        serializedVersion: 2
+        x: 440
+        y: 562
+        width: 10
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7657355950c6271e0800000000000000
+      internalID: -2201578496594840217
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanThunderCloneBolt_6
+      rect:
+        serializedVersion: 2
+        x: 1912
+        y: 570
+        width: 6
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 86ad7b261b033ba40800000000000000
+      internalID: 5382699518061435496
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanThunderCloneBolt_7
+      rect:
+        serializedVersion: 2
+        x: 2073
+        y: 498
+        width: 17
+        height: 17
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 45cc8c850d5e4b650800000000000000
+      internalID: 6247871266075233364
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanThunderCloneBolt_8
+      rect:
+        serializedVersion: 2
+        x: 2075
+        y: 512
+        width: 6
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: bc2c29fd983a95ef0800000000000000
+      internalID: -118884102591823157
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanThunderCloneBolt_9
+      rect:
+        serializedVersion: 2
+        x: 264
+        y: 112
+        width: 11
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c4aaf40eb7409ebd0800000000000000
+      internalID: -2600542379738944948
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanThunderCloneBolt_10
+      rect:
+        serializedVersion: 2
+        x: 1896
+        y: 97
+        width: 10
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a684d1552b8e95fd0800000000000000
+      internalID: -2352593477694568342
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanThunderCloneBolt_11
+      rect:
+        serializedVersion: 2
+        x: 1711
+        y: 53
+        width: 10
+        height: 12
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: cf586b09d98b55ae0800000000000000
+      internalID: -1561138708936751620
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CrossbowmanThunderCloneBolt_12
+      rect:
+        serializedVersion: 2
+        x: 1719
+        y: 49
+        width: 22
+        height: 28
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 37a79a508cd3b4160800000000000000
+      internalID: 7010765174230055539
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 5e97eb03825dee720800000000000000
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      CrossbowmanThunderCloneBolt_0: 869994149900153514
+      CrossbowmanThunderCloneBolt_1: 3455132896446594635
+      CrossbowmanThunderCloneBolt_10: -2352593477694568342
+      CrossbowmanThunderCloneBolt_11: -1561138708936751620
+      CrossbowmanThunderCloneBolt_12: 7010765174230055539
+      CrossbowmanThunderCloneBolt_2: -9197673602674318413
+      CrossbowmanThunderCloneBolt_3: 1666710589925618840
+      CrossbowmanThunderCloneBolt_4: 2150912208168963419
+      CrossbowmanThunderCloneBolt_5: -2201578496594840217
+      CrossbowmanThunderCloneBolt_6: 5382699518061435496
+      CrossbowmanThunderCloneBolt_7: 6247871266075233364
+      CrossbowmanThunderCloneBolt_8: -118884102591823157
+      CrossbowmanThunderCloneBolt_9: -2600542379738944948
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -11,6 +11,7 @@ public class HeroPanelController : MonoBehaviour
     public Hero bowMaster;
     public Hero victoria;
     public Hero crossbowman;
+    [HideInInspector] public Hero fireMage;
     public HeroSlotManager heroSlotManager;
 
     [Header("Hero List")]
@@ -78,6 +79,7 @@ public class HeroPanelController : MonoBehaviour
         if (evo != null) evo.ResetPanelsForPlay();
         VictoriaEvolutionController victoriaEvo = VictoriaEvolutionController.EnsureFor(this);
         if (victoriaEvo != null) victoriaEvo.ResetPanelsForPlay();
+        CrossbowEvolutionController.EnsureFor(this);
     }
 
     // Открытие по клику на установленного героя: статистика + список героев справа.
@@ -117,6 +119,7 @@ public class HeroPanelController : MonoBehaviour
         SetPanelBackgroundVisible(false);
         SetHeroListVisible(true);
         SetStatsVisible(false);
+        CastleUITheme.HeroCard(this, null, true);
         SetModalState(true);
         PlayPanelPulse(switching);
     }
@@ -172,8 +175,9 @@ public class HeroPanelController : MonoBehaviour
         if (selectedHero == null)
             return;
 
+        CastleUITheme.HeroCard(this, selectedHero, false);
         if (evolutionButton != null)
-            evolutionButton.gameObject.SetActive(selectedHero == bowMaster || selectedHero == victoria);
+            evolutionButton.gameObject.SetActive(selectedHero == bowMaster || selectedHero == victoria || (selectedHero == crossbowman && crossbowman != null && crossbowman.CrossbowConfigured) || (selectedHero != null && selectedHero.IsFireMage && selectedHero.isPurchased && selectedHero.FireEvolutionConfigured) || (selectedHero!=null&&selectedHero.IsSupport&&selectedHero.isPurchased));
 
         if (heroNameText != null)
             heroNameText.text = selectedHero.heroName;
@@ -183,16 +187,9 @@ public class HeroPanelController : MonoBehaviour
 
         if (heroDamageText != null)
         {
-            if (selectedHero == bowMaster && selectedHero.evolution1Purchased)
-            {
-                string speed = selectedHero.attackCooldown.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',');
-                heroDamageText.text = "Урон: " + Mathf.RoundToInt(selectedHero.EffectiveDamage) +
-                    "\nСкорость атаки: " + speed;
-            }
-            else
-            {
-                heroDamageText.text = "Урон: " + Mathf.RoundToInt(selectedHero.EffectiveDamage);
-            }
+            string speed = selectedHero.EffectiveAttackCooldown.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',');
+            heroDamageText.text = "Урон: " + Mathf.RoundToInt(selectedHero.EffectiveDamage) +
+                "\nИнтервал атаки: " + speed + " с";
         }
 
         if (upgradeCostText != null)
@@ -202,12 +199,11 @@ public class HeroPanelController : MonoBehaviour
 
         if (!selectedHero.isPurchased)
         {
-            if (installButtonText != null)
-                installButtonText.text = "Купить: " + selectedHero.purchasePrice;
+            CastleUITheme.PriceButton(installButton,installButtonText,"Купить",selectedHero.purchasePrice,selectedHero.UsesEmeraldPurchase,true);
 
             if (installButton != null)
                 installButton.interactable = PlayerProgress.Instance != null &&
-                    PlayerProgress.Instance.gold >= selectedHero.purchasePrice;
+                    (selectedHero.UsesEmeraldPurchase ? PlayerProgress.Instance.emeralds >= selectedHero.purchasePrice : PlayerProgress.Instance.gold >= selectedHero.purchasePrice);
 
             if (upgradeButton != null)
                 upgradeButton.gameObject.SetActive(false);
@@ -223,12 +219,13 @@ public class HeroPanelController : MonoBehaviour
 
         if (upgradeCostText != null)
         {
-            upgradeCostText.gameObject.SetActive(true);
+            upgradeCostText.gameObject.SetActive(false);
             upgradeCostText.text = selectedHero.IsMaxLevel
                 ? "MAX"
                 : selectedHero.CurrentUpgradeCost.ToString();
         }
 
+        CastleUITheme.PriceButton(installButton,installButtonText,"",null);
         if (installButtonText != null)
         {
             if (selectedEmptySlot > 0)
@@ -249,8 +246,7 @@ public class HeroPanelController : MonoBehaviour
                 (selectedEmptySlot == 0 && selectedHero.isInstalled);
         }
 
-        if (upgradeButtonText != null)
-            upgradeButtonText.text = selectedHero.IsMaxLevel ? "MAX" : "Улучшить";
+        CastleUITheme.PriceButton(upgradeButton,upgradeButtonText,selectedHero.IsMaxLevel?"MAX":"Улучшить",selectedHero.IsMaxLevel?(long?)null:selectedHero.CurrentUpgradeCost);
 
         if (upgradeButton != null)
             upgradeButton.interactable = !selectedHero.IsMaxLevel;
@@ -276,10 +272,11 @@ public class HeroPanelController : MonoBehaviour
             if (PlayerProgress.Instance == null)
                 return;
 
-            if (!PlayerProgress.Instance.SpendGold(selectedHero.purchasePrice))
+            if (!(selectedHero.UsesEmeraldPurchase ? PlayerProgress.Instance.SpendEmeralds(selectedHero.purchasePrice) : PlayerProgress.Instance.SpendGold(selectedHero.purchasePrice)))
                 return;
 
             selectedHero.isPurchased = true;
+            PlayerProgress.Instance.GetComponent<SaveSystem>()?.Save();
             Refresh();
             return;
         }
@@ -316,11 +313,11 @@ public class HeroPanelController : MonoBehaviour
         if (heroNameText != null) heroNameText.gameObject.SetActive(visible);
         if (heroLevelText != null) heroLevelText.gameObject.SetActive(visible);
         if (heroDamageText != null) heroDamageText.gameObject.SetActive(visible);
-        if (upgradeCostText != null) upgradeCostText.gameObject.SetActive(visible);
+        if (upgradeCostText != null) upgradeCostText.gameObject.SetActive(false);
         if (installButton != null) installButton.gameObject.SetActive(visible);
         if (upgradeButton != null) upgradeButton.gameObject.SetActive(visible);
         if (evolutionButton != null)
-            evolutionButton.gameObject.SetActive(visible && (selectedHero == bowMaster || selectedHero == victoria));
+            evolutionButton.gameObject.SetActive(visible && (selectedHero == bowMaster || selectedHero == victoria || (selectedHero == crossbowman && crossbowman != null && crossbowman.CrossbowConfigured) || (selectedHero != null && selectedHero.IsFireMage && selectedHero.isPurchased && selectedHero.FireEvolutionConfigured) || (selectedHero!=null&&selectedHero.IsSupport&&selectedHero.isPurchased)));
     }
 
     void FindAndHookEvolutionButton()
@@ -345,10 +342,18 @@ public class HeroPanelController : MonoBehaviour
 
     void OpenEvolutionForSelectedHero()
     {
+        if(selectedHero!=null&&selectedHero.IsSupport){SupportEvolutionUI.Open(this,selectedHero.Support);return;}
+        if(selectedHero!=null && selectedHero.IsFireMage){FireMageEvolutionController.Open(this,selectedHero);return;}
         if (selectedHero == bowMaster)
         {
             BowMasterEvolutionController controller = BowMasterEvolutionController.EnsureFor(this);
             if (controller != null) controller.OpenEvolutionTree();
+            return;
+        }
+
+        if (selectedHero == crossbowman)
+        {
+            CrossbowEvolutionController.EnsureFor(this)?.OpenTree();
             return;
         }
 
@@ -371,7 +376,14 @@ public class HeroPanelController : MonoBehaviour
     void SetHeroListVisible(bool visible)
     {
         if (heroListPanel != null)
+        {
             heroListPanel.SetActive(visible);
+            if(visible&&Application.isPlaying){
+                var slots=heroSlotManager!=null?heroSlotManager:FindAnyObjectByType<HeroSlotManager>();
+                if(slots!=null)SupportHeroSetup.Ensure(slots);
+                SupportHeroSetup.Reflow(this);
+            }
+        }
     }
     public static void CloseAnyOpenPanel()
     {
