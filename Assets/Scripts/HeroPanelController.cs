@@ -12,6 +12,7 @@ public class HeroPanelController : MonoBehaviour
     public Hero victoria;
     public Hero crossbowman;
     [HideInInspector] public Hero fireMage;
+    [HideInInspector] public Hero iceMage;
     public HeroSlotManager heroSlotManager;
 
     [Header("Hero List")]
@@ -177,7 +178,7 @@ public class HeroPanelController : MonoBehaviour
 
         CastleUITheme.HeroCard(this, selectedHero, false);
         if (evolutionButton != null)
-            evolutionButton.gameObject.SetActive(selectedHero == bowMaster || selectedHero == victoria || (selectedHero == crossbowman && crossbowman != null && crossbowman.CrossbowConfigured) || (selectedHero != null && selectedHero.IsFireMage && selectedHero.isPurchased && selectedHero.FireEvolutionConfigured) || (selectedHero!=null&&selectedHero.IsSupport&&selectedHero.isPurchased));
+            evolutionButton.gameObject.SetActive(selectedHero == bowMaster || selectedHero == victoria || (selectedHero == crossbowman && crossbowman != null && crossbowman.CrossbowConfigured) || (selectedHero != null && selectedHero.IsFireMage && selectedHero.isPurchased && selectedHero.FireEvolutionConfigured) || (selectedHero!=null&&(selectedHero.IsSupport||selectedHero.IsIceMage)&&selectedHero.isPurchased));
 
         if (heroNameText != null)
             heroNameText.text = selectedHero.heroName;
@@ -291,6 +292,7 @@ public class HeroPanelController : MonoBehaviour
             if (heroSlotManager.InstallHero(selectedHero, selectedEmptySlot))
             {
                 selectedEmptySlot = 0;
+                PersistRoster();
                 Refresh();
             }
             return;
@@ -304,8 +306,14 @@ public class HeroPanelController : MonoBehaviour
             int previousSlot = selectedHero.installedSlot;
             heroSlotManager.RemoveHero(selectedHero);
             selectedEmptySlot = previousSlot;
+            PersistRoster();
             Refresh();
         }
+    }
+
+    static void PersistRoster()
+    {
+        if(PlayerProgress.Instance!=null)PlayerProgress.Instance.GetComponent<SaveSystem>()?.Save();
     }
 
     void SetStatsVisible(bool visible)
@@ -317,7 +325,7 @@ public class HeroPanelController : MonoBehaviour
         if (installButton != null) installButton.gameObject.SetActive(visible);
         if (upgradeButton != null) upgradeButton.gameObject.SetActive(visible);
         if (evolutionButton != null)
-            evolutionButton.gameObject.SetActive(visible && (selectedHero == bowMaster || selectedHero == victoria || (selectedHero == crossbowman && crossbowman != null && crossbowman.CrossbowConfigured) || (selectedHero != null && selectedHero.IsFireMage && selectedHero.isPurchased && selectedHero.FireEvolutionConfigured) || (selectedHero!=null&&selectedHero.IsSupport&&selectedHero.isPurchased)));
+            evolutionButton.gameObject.SetActive(visible && (selectedHero == bowMaster || selectedHero == victoria || (selectedHero == crossbowman && crossbowman != null && crossbowman.CrossbowConfigured) || (selectedHero != null && selectedHero.IsFireMage && selectedHero.isPurchased && selectedHero.FireEvolutionConfigured) || (selectedHero!=null&&(selectedHero.IsSupport||selectedHero.IsIceMage)&&selectedHero.isPurchased)));
     }
 
     void FindAndHookEvolutionButton()
@@ -343,7 +351,7 @@ public class HeroPanelController : MonoBehaviour
     void OpenEvolutionForSelectedHero()
     {
         if(selectedHero!=null&&selectedHero.IsSupport){SupportEvolutionUI.Open(this,selectedHero.Support);return;}
-        if(selectedHero!=null && selectedHero.IsFireMage){FireMageEvolutionController.Open(this,selectedHero);return;}
+        if(selectedHero!=null && (selectedHero.IsFireMage||selectedHero.IsIceMage)){FireMageEvolutionController.Open(this,selectedHero);return;}
         if (selectedHero == bowMaster)
         {
             BowMasterEvolutionController controller = BowMasterEvolutionController.EnsureFor(this);
@@ -380,8 +388,10 @@ public class HeroPanelController : MonoBehaviour
             heroListPanel.SetActive(visible);
             if(visible&&Application.isPlaying){
                 var slots=heroSlotManager!=null?heroSlotManager:FindAnyObjectByType<HeroSlotManager>();
-                if(slots!=null)SupportHeroSetup.Ensure(slots);
-                SupportHeroSetup.Reflow(this);
+                if(slots!=null){
+                    if(iceMage!=null)SupportHeroSetup.EnsureButton(this,iceMage);
+                    SupportHeroSetup.Ensure(slots);
+                }else SupportHeroSetup.Reflow(this);
             }
         }
     }

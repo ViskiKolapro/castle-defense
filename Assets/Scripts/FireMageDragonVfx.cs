@@ -77,7 +77,7 @@ public sealed class FireMageDragonVfx : MonoBehaviour
         Material spriteMaterial,Sprite flameSprite,Sprite scorchSprite)
     {
         road=area;start=ignitionStart;travel=Mathf.Max(.1f,sweepDuration);z=worldZ;
-        layer=sortingLayerId;groundOrder=order;material=spriteMaterial;
+        layer=sortingLayerId;groundOrder=RoadDepth.GroundOrder;material=spriteMaterial;
         flame=flameSprite;scorch=scorchSprite;
         BuildBreath();
         // Use the continuous procedural ground shader; retain the prior sprite
@@ -114,6 +114,7 @@ public sealed class FireMageDragonVfx : MonoBehaviour
         // but these are cosmetic and cannot duplicate damage.
         int count=Mathf.Clamp(Mathf.CeilToInt(road.width/.85f),1,40);
         float step=road.width/count;
+        var wave=FireMageGroundFireVfx.FindRoad();
         int rows=Mathf.Clamp(Mathf.CeilToInt(road.height/1.25f),2,4);
         float laneHeight=road.height/rows;
         for(int i=0;i<count;i++){
@@ -137,20 +138,22 @@ public sealed class FireMageDragonVfx : MonoBehaviour
                 int flameCount=2;
                 for(int j=0;j<flameCount;j++){
                     float k=seed+j*7.71f;
-                    var f=Make(group.transform,"DragonGroundFlame",flame,groundOrder+2);
                     Vector2 position=new Vector2(x+(Hash(k+5f)-.5f)*step*.78f,
                         y+(Hash(k+6f)-.5f)*laneHeight*.62f);
+                    var anchor=FireMageGroundFireVfx.DepthAnchor(group.transform,
+                        new Vector3(position.x,position.y,z),layer,wave);
+                    var f=Make(anchor,"DragonGroundFlame",flame,0);
                     float size=Mathf.Clamp(laneHeight*(.52f+Hash(k+7f)*.46f),.25f,1.12f);
                     strip.fires.Add(new GroundFire{renderer=f,position=position,size=size,seed=k,type=0});
                 }
                 for(int j=0;j<2;j++){
                     float k=seed+42f+j*19f;
-                    var spark=Make(group.transform,"DragonGroundEmber",ember,groundOrder+4);
+                    var spark=Make(group.transform,"DragonGroundEmber",ember,RoadDepth.FrontOrder+1);
                     strip.fires.Add(new GroundFire{renderer=spark,position=new Vector2(x+(Hash(k)-.5f)*step*.9f,y),
                         size=.045f+Hash(k+1)*.045f,seed=k,type=1});
                 }
                 if((r+i)%2==0){
-                    var m=Make(group.transform,"DragonGroundSmoke",smoke,groundOrder+3);
+                    var m=Make(group.transform,"DragonGroundSmoke",smoke,RoadDepth.FrontOrder+1);
                     strip.fires.Add(new GroundFire{renderer=m,position=new Vector2(x,y),
                         size=Mathf.Clamp(laneHeight*.7f,.25f,.95f),seed=seed+313f,type=2});
                 }

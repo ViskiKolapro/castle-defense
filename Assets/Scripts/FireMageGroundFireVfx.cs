@@ -51,7 +51,8 @@ public sealed class FireMageGroundFireVfx : MonoBehaviour
     }
     Rect area;
     float start,travel,duration,z;
-    int layer,order;
+    int layer;
+    WaveSpawner road;
     bool ellipse,ready;
     static float Hash(float s){float f=Mathf.Sin(s*35.721f+16.128f)*43758.5453f;return f-Mathf.Floor(f);}
 
@@ -67,26 +68,37 @@ public sealed class FireMageGroundFireVfx : MonoBehaviour
     void Configure(Rect bounds,bool oval,float ignition,float sweep,float lifetime,float worldZ,int sortingLayer,int sortingOrder,float flameStrength)
     {
         area=bounds;ellipse=oval;start=ignition;travel=Mathf.Max(0,sweep);duration=lifetime;z=worldZ;
-        layer=sortingLayer;order=sortingOrder;
-        // Keep all transparent layers in one deterministic render group.
-        var group=gameObject.AddComponent<SortingGroup>();group.sortingLayerID=layer;group.sortingOrder=order;
+        layer=sortingLayer;road=FindRoad();
         mat=sharedFireMaterial;quad=sharedQuad;
-        SurfaceAt("Charred earth",area.center,area.size,0,order-12,0,1,71.3f,1);
-        int rows=Mathf.Clamp(Mathf.CeilToInt(area.height/.65f),2,6);
-        float cell=area.height/rows;
-        for(int row=0;row<rows;row++)
+
+        // The soil always stays below characters. Do not group it with the fire:
+        // the old root SortingGroup forced every tongue behind every enemy.
+        SurfaceAt("Charred earth",area.center,area.size,0,RoadDepth.GroundOrder,0,1,71.3f,1);
+        int lanes=RoadDepth.LaneCount(road);
+        float laneStep=Mathf.Max(.12f,(RoadDepth.LaneY(road,lanes-1)-RoadDepth.LaneY(road,0))/(lanes-1));
+        float cell;
+        if(!ellipse)
         {
-            float v=(row+.5f)/rows;
-            float halfX=ellipse?Mathf.Sqrt(Mathf.Max(.02f,1f-Mathf.Pow(v*2-1,2))):1;
-            float width=area.width*halfX;
-            float height=Mathf.Clamp(cell*1.47f,.29f,1.02f)*Mathf.Lerp(.50f,1f,flameStrength);
-            float baseY=area.yMin+v*area.height-cell*.25f;
-            float fraction=(1-halfX)*.5f;
-            // Render rear flames behind front flames; the foremost tips overlap
-            // the enemy feet without hiding its upper body or health bar.
-            int sorting=row==0?order+2:order-8+row;
-            SurfaceAt("Continuous flame layer",new Vector2(area.center.x,baseY+height*.49f),
-                new Vector2(width,height),1,sorting,fraction,halfX,18.1f+row*21.7f,.88f*flameStrength);
+            // One fire bank in front of each actual lane, plus soft edge banks.
+            // Sorting is evaluated at the feet of each bank, not its tall tip.
+            cell=laneStep;
+            for(int row=0;row<lanes;row++)
+            {
+                float laneY=RoadDepth.LaneY(road,row);
+                if(laneY<area.yMin||laneY>area.yMax)continue;
+                float baseY=Mathf.Max(area.yMin+.015f,laneY-cell*.24f);
+                FlameRow(baseY,cell,18.1f+row*21.7f,flameStrength);
+            }
+            FlameRow(area.yMin+cell*.09f,cell*.68f,343.8f,flameStrength*.73f);
+            FlameRow(area.yMax-cell*.18f,cell*.75f,407.3f,flameStrength*.69f);
+        }
+        else
+        {
+            // Meteor craters use the same depth convention, clipped to their ellipse.
+            int rows=Mathf.Clamp(Mathf.CeilToInt(area.height/laneStep),2,9);
+            cell=area.height/rows;
+            for(int row=0;row<rows;row++)
+                FlameRow(area.yMin+(row+.15f)*cell,cell,18.1f+row*21.7f,flameStrength);
         }
         int embers=Mathf.Clamp(Mathf.CeilToInt(area.width*area.height*1.35f*flameStrength),5,65);
         int smoke=Mathf.Clamp(embers/4,2,14);
@@ -95,7 +107,8 @@ public sealed class FireMageGroundFireVfx : MonoBehaviour
             bool isSmoke=i>=embers;float seed=25.2f+i*12.913f;
             float x=Hash(seed),y=Hash(seed+2.5f);
             if(ellipse){float a=Hash(seed+1)*Mathf.PI*2;float r=Mathf.Sqrt(Hash(seed+9))*.88f;x=.5f+Mathf.Cos(a)*r*.5f;y=.5f+Mathf.Sin(a)*r*.5f;}
-            var sr=Renderer(isSmoke?"Rising smoke":"Flying ember",isSmoke?order+1:order+3);
+            // Wisps and sparks float in front of bodies but never in front of the HUD.
+            var sr=Renderer(isSmoke?"Rising smoke":"Flying ember",RoadDepth.FrontOrder+1);
             var props=new MaterialPropertyBlock();props.SetFloat(Mode,isSmoke?3:2);props.SetFloat(Seed,seed);
             sr.SetPropertyBlock(props);sr.enabled=false;
             particles.Add(new Particle{renderer=sr,x=x,y=y,phase=Hash(seed+4.5f),seed=seed,
@@ -104,15 +117,48 @@ public sealed class FireMageGroundFireVfx : MonoBehaviour
         ready=true;Draw();
         Destroy(gameObject,Mathf.Max(.02f,start+travel+duration-Time.time));
     }
-    SpriteRenderer Renderer(string label,int sort)
+    internal static WaveSpawner FindRoad()
     {
-        var go=new GameObject(label);go.transform.SetParent(transform,false);
+        var gs=GameStateManager.Instance;
+        if(gs!=null&&gs.waveSpawner!=null)return gs.waveSpawner;
+        return FindAnyObjectByType<WaveSpawner>();
+    }
+
+    // SortingGroup root sits at the actual point on the soil. The camera's
+    // existing custom Y-axis ordering resolves actors sharing a sorting bucket.
+    internal static Transform DepthAnchor(Transform parent,Vector3 ground,int sortingLayer,WaveSpawner wave)
+    {
+        var go=new GameObject("Fire ground depth");
+        go.transform.SetParent(parent,false);
+        go.transform.position=ground;
+        var group=go.AddComponent<SortingGroup>();
+        group.sortingLayerID=sortingLayer;
+        group.sortingOrder=RoadDepth.Order(ground.y,wave);
+        return go.transform;
+    }
+
+    void FlameRow(float baseY,float cell,float seed,float strength)
+    {
+        float v=Mathf.Clamp01((baseY-area.yMin)/area.height);
+        float halfX=ellipse?Mathf.Sqrt(Mathf.Max(.005f,1f-Mathf.Pow(v*2-1,2))):1f;
+        float width=area.width*halfX;
+        // Ground is still exposed between irregular flame tongues. At full power
+        // fire reaches the legs, while heads, status icons and HP remain visible.
+        float height=Mathf.Clamp(cell*1.36f,.19f,.90f)*Mathf.Lerp(.48f,1f,Mathf.Clamp01(strength));
+        float fraction=(1-halfX)*.5f;
+        var anchor=DepthAnchor(transform,new Vector3(area.center.x,baseY,z),layer,road);
+        SurfaceAt("Depth-sorted flame",new Vector2(area.center.x,baseY+height*.5f),
+            new Vector2(width,height),1,0,fraction,halfX,seed,.96f*strength,anchor);
+    }
+    SpriteRenderer Renderer(string label,int sort,Transform parent=null)
+    {
+        var go=new GameObject(label);go.transform.SetParent(parent!=null?parent:transform,false);
         var sr=go.AddComponent<SpriteRenderer>();sr.sprite=quad;sr.sharedMaterial=mat;
         sr.sortingLayerID=layer;sr.sortingOrder=Mathf.Clamp(sort,-32768,32767);return sr;
     }
-    void SurfaceAt(string label,Vector2 pos,Vector2 size,float mode,int sort,float min,float span,float seed,float strength)
+    void SurfaceAt(string label,Vector2 pos,Vector2 size,float mode,int sort,float min,float span,float seed,float strength,Transform parent=null)
     {
-        var sr=Renderer(label,sort);
+        var sr=Renderer(label,sort,parent);
         sr.transform.position=new Vector3(pos.x,pos.y,z);
         sr.transform.localScale=new Vector3(size.x,size.y,1);
         var props=new MaterialPropertyBlock();

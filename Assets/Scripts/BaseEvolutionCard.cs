@@ -36,10 +36,11 @@ public static class BaseEvolutionCard
         var card=tree.transform.Find(CardName);if(card!=null)card.gameObject.SetActive(false);
     }
     static int Active(Hero h)
-        => h.IsSupport&&h.Support!=null?h.Support.stage:h.IsFireMage?h.fireActiveEvolution:h.IsCrossbowman?h.crossbowActiveEvolution:h.heroName=="Victoria"?h.victoriaActiveEvolution:h.activeEvolution;
+        => h.IsIceMage&&h.Ice!=null?h.Ice.Stage:h.IsSupport&&h.Support!=null?h.Support.stage:h.IsFireMage?h.fireActiveEvolution:h.IsCrossbowman?h.crossbowActiveEvolution:h.heroName=="Victoria"?h.victoriaActiveEvolution:h.activeEvolution;
     static void EquipBase(Hero h)
     {
-        if(h.IsSupport&&h.Support!=null)h.Support.SetStage(0);
+        if(h.IsIceMage&&h.Ice!=null)h.Ice.Equip(0);
+        else if(h.IsSupport&&h.Support!=null)h.Support.SetStage(0);
         else if(h.IsFireMage)h.SetFireActiveEvolution(0);
         else if(h.IsCrossbowman)h.SetCrossbowActiveEvolution(0);
         else if(h.heroName=="Victoria")h.SetVictoriaActiveEvolution(0);
@@ -77,9 +78,15 @@ public static class BaseEvolutionCard
             names=new[]{gold?"Бонус золота (1 ур.)":"Бонус опыта (1 ур.)","Текущий базовый бонус","Прирост за уровень"};
             values=new[]{"+"+baseBonus.ToString("0.##")+"%","+"+(hero.Support.BonusForStage(0)*100f).ToString("0.##")+"%","+"+(SupportHero.BonusPerLevel*100f).ToString("0.##")+" п.п."};
         }
+        if(hero.IsIceMage){
+            var ice=IceBalance.For(0);
+            names=new[]{"Маг. урон","Интервал атаки","Урон за уровень","Урон ульты","Заморозка","КД / мана"};
+            values=new[]{hero.damage.ToString("0.##"),interval.ToString("0.##")+" с","+"+hero.damagePerLevel.ToString("0.##"),
+                hero.Ice.DamageFor(0).ToString("0"),ice.Freeze.ToString("0.##")+" с",ice.Cooldown+" с / "+ice.Mana};
+        }
         for(int i=0;i<names.Length;i++)
         {
-            var row=R(frame,"Stat"+i,.51f,.69f-i*.125f,.45f,.105f);
+            var row=R(frame,"Stat"+i,.51f,hero.IsIceMage ? .725f-i*.092f:.69f-i*.125f,.45f,hero.IsIceMage ? .084f:.105f);
             CastleUITheme.ImageAt(row,i%2==0?new Color(.12f,.16f,.20f):new Color(.085f,.12f,.16f));
             T(row,"Label",.025f,.05f,.63f,.90f,names[i],19,CastleUITheme.Ivory,TextAlignmentOptions.Left);
             T(row,"Value",.65f,.05f,.32f,.90f,values[i],22,CastleUITheme.Gold,TextAlignmentOptions.Right);

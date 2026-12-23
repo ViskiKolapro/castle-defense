@@ -72,7 +72,7 @@ Shader "CastleDefense/LivingGroundFire"
      float2 p=uv*2-1;
      float edge=_Shape>.5?length(p):max(abs(p.x),abs(p.y));
      float rough=fbm(q*5.3+37);
-     float mask=1-smoothstep(.83,1.01,edge+(rough-.47)*.16);
+     float mask=_Shape>.5?1-smoothstep(.83,1.01,edge+(rough-.47)*.16):1-smoothstep(.975,1.018,edge+(rough-.47)*.035);
      float grain=fbm(q*22);
      float cells=crack(q*4.1+(rough-.5)*.8);
      float fissure=1-smoothstep(.016,.074,cells);
@@ -83,7 +83,11 @@ Shader "CastleDefense/LivingGroundFire"
      return fixed4(col,mask*appear*(.75+.22*fade)*smoothstep(0,.12,remaining));
     }
     // Continuous, advecting multi-scale flame field; no repeated fire sprites.
-    float y=uv.y;
+    // Break the ruler-straight bright baseline into small irregular flame
+    // roots. The fire is still anchored in world space, not to moving actors.
+    float baseWarp=.018+.115*fbm(float2(q.x*2.75,_Seed*.19));
+    float groundY=(uv.y-baseWarp)/max(.01,1-baseWarp);
+    float y=saturate(groundY);
     float speed=t*3.15;
     float drift=(fbm(float2(q.x*2.4,y*3.5-speed*.60))-.5)*(.22+.46*y);
     float xn=q.x+drift;
@@ -93,11 +97,14 @@ Shader "CastleDefense/LivingGroundFire"
     float height=.29+.57*plume+.28*n;
     float irregular=height-y+(n-.48)*.38+(fine-.5)*.15;
     float flame=smoothstep(-.085,.11,irregular);
-    float gaps=max(smoothstep(.18,.62,n+(.5-y)*.37),.60*(1-smoothstep(.12,.42,y)));
-    float bottom=smoothstep(0,.055,y);
+    float openings=fbm(float2(q.x*2.25,_Seed*.13+t*.55));
+    float gaps=smoothstep(.16,.64,n+(.42-y)*.29);
+    gaps=max(gaps,.37*smoothstep(.27,.72,openings)*(1-smoothstep(.10,.48,y)));
+    gaps*=lerp(.50,1,smoothstep(.20,.65,openings+n*.17));
+    float bottom=smoothstep(-.012,.11,groundY);
     float sides=smoothstep(0,.045,uv.x)*smoothstep(0,.045,1-uv.x);
     float alpha=flame*gaps*bottom*sides*(1-smoothstep(.83,1,y))*life*_Strength;
-    float heat=saturate((1-y)*.77+n*.58-fine*.13);
+    float heat=saturate((1-y)*.68+n*.58-fine*.15+(openings-.5)*.12);
     float3 color=lerp(float3(.67,.025,.003),float3(1,.24,.009),smoothstep(.12,.57,heat));
     color=lerp(color,float3(1,.69,.075),smoothstep(.47,.79,heat));
     color=lerp(color,float3(1,.96,.72),smoothstep(.76,1,heat));

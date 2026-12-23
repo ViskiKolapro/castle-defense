@@ -12,6 +12,26 @@ public class Enemy : MonoBehaviour
     public float currentHealth;
     public Transform healthBarFill;
     [HideInInspector] public GameObject healthBarRoot;
+    private EnemyStatusLayout statusHud;
+    private bool oldHealthBarHidden;
+    public EnemyStatusLayout StatusHud
+    {
+        get
+        {
+            if(statusHud==null)statusHud=GetComponent<EnemyStatusLayout>()??gameObject.AddComponent<EnemyStatusLayout>();
+            return statusHud;
+        }
+    }
+    public Bounds DisplayBounds
+    {
+        get
+        {
+            if(appearance!=null&&appearance.Ready)return appearance.DisplayBounds;
+            var sr=GetComponent<SpriteRenderer>();
+            return sr!=null&&sr.sprite!=null?sr.bounds:new Bounds(transform.position,Vector3.one);
+        }
+    }
+    public float StatusHeadY => appearance!=null&&appearance.Ready?appearance.HeadY:DisplayBounds.max.y;
     private readonly System.Collections.Generic.List<GameObject> healthBarVisualObjects = new System.Collections.Generic.List<GameObject>();
 
     [Header("Combat type")]
@@ -25,7 +45,7 @@ public class Enemy : MonoBehaviour
 
     [Header("Defense")]
     [Tooltip("Uniform dodge probability for all enemy types.")] [Range(0f, 1f)] public float dodgeChance = 0.01f;
-    const float UniversalDodgeChance = .01f;
+    public const float UniversalDodgeChance = .01f;
     [Range(0f, 1f)] public float blockChance = 0.05f;
     [Range(0f, 1f)] public float blockDamageReduction = 0.50f;
 
@@ -41,6 +61,27 @@ public class Enemy : MonoBehaviour
     private WaveSpawner waveSpawner;
     private bool hasLaneTarget;
     private float laneTargetY;
+    private float nextLaneCheck;
+    private EnemyVisual appearance;
+    private Vector2 actualVelocity;
+    public EnemyAppearance AppearanceKind { get; private set; }
+    public float GroundFeetY => appearance!=null&&appearance.Ready?appearance.FootY:transform.position.y;
+
+    public void SetAppearance(EnemyAppearance kind,WaveSpawner road)
+    {
+        AppearanceKind=kind;
+        if(appearance==null)appearance=gameObject.AddComponent<EnemyVisual>();
+        appearance.Setup(kind,road);
+    }
+
+    // Lane y is a ground/foot position; keep the gameplay origin at body center.
+    float LaneBodyY(float lane) => lane+(appearance!=null?appearance.FootOffset:0f);
+    public void PlaceInLane(float targetY)
+    {
+        laneTargetY=RoadDepth.Snap(waveSpawner,targetY);
+        hasLaneTarget=true;
+        transform.position=new Vector3(transform.position.x,LaneBodyY(laneTargetY),transform.position.z);
+    }
 
     // Урон снарядов, которые уже летят в этого врага.
     private float reservedIncomingDamage;
@@ -79,10 +120,35 @@ public class Enemy : MonoBehaviour
         RecomputeShock();
     }
     [HideInInspector] public float fireBurnSlow;
-    float MovementMultiplier => (bleedRemaining > 0f ? 1f - bleedSlowFraction : 1f) * (1f-ShockMove) * (1f-Mathf.Clamp01(fireBurnSlow));
+    private float frozenUntil, chilledUntil;
+    private FrostStatusVisual frostVisual;
+    public bool IsFrozen => !dead && Time.time<frozenUntil;
+    public bool IsChilled => !dead && !IsFrozen && Time.time<chilledUntil;
+    public bool HasFrost => IsFrozen || IsChilled;
+    public void ApplyFreeze(float seconds,float postChill)
+    {
+        if(dead||seconds<=0f)return;
+        bool firstFreeze=!IsFrozen;
+        float end=Time.time+seconds;
+        frozenUntil=Mathf.Max(frozenUntil,end);
+        if(postChill>0f)chilledUntil=Mathf.Max(chilledUntil,end+postChill);
+        ShowCold(firstFreeze);
+    }
+    public void ApplyChill(float duration)
+    {
+        if(dead||duration<=0f)return;
+        chilledUntil=Mathf.Max(chilledUntil,Time.time+duration);
+        ShowCold();
+    }
+    void ShowCold(bool firstFreeze=false){
+        if(frostVisual==null)frostVisual=gameObject.AddComponent<FrostStatusVisual>();
+        frostVisual.Refresh(firstFreeze);
+    }
+    float FrostSpeed => IsChilled?1f-IceBalance.Slow:1f;
+    float MovementMultiplier => FrostSpeed * (bleedRemaining > 0f ? 1f - bleedSlowFraction : 1f) * (1f-ShockMove) * (1f-Mathf.Clamp01(fireBurnSlow));
 
     private StunIndicator stunIndicator;
-    public Vector2 PiercingVelocity => dead || stunRemaining > 0f || electroRemaining > 0f || attackingCastle ? Vector2.zero : Vector2.left * moveSpeed * MovementMultiplier;
+    public Vector2 PiercingVelocity => dead || IsFrozen || stunRemaining > 0f || electroRemaining > 0f || attackingCastle ? Vector2.zero : actualVelocity;
     public void ApplyStun(float seconds)
     {
         if (dead || seconds <= 0f) return;
@@ -108,7 +174,7 @@ public class Enemy : MonoBehaviour
     [Header("Combat type balance")]
     [Tooltip("Apply the agreed odds for the selected CombatUnitType. Disable for individual prefab overrides.")]
     public bool useCombatTypeBalance = true;
-    void Awake() { ApplyCombatTypeBalance(); }
+    void Awake() { ApplyCombatTypeBalance(); currentHealth=maxHealth; }
     void OnValidate() { ApplyCombatTypeBalance(); }
     void ApplyCombatTypeBalance()
     {
@@ -127,7 +193,6 @@ public class Enemy : MonoBehaviour
 
     void Start()
     {
-        currentHealth = maxHealth;
         castle = FindAnyObjectByType<Castle>();
 
         CacheHealthBarVisuals();
@@ -144,10 +209,15 @@ public class Enemy : MonoBehaviour
 
         UpdateBleeding();
         if (dead) return;
-        bool stunned=stunRemaining>0f || electroRemaining>0f;
+        bool stunned=IsFrozen || stunRemaining>0f || electroRemaining>0f;
         stunRemaining=Mathf.Max(0f,stunRemaining-Time.deltaTime);
         TickElectric();
-        if (stunned) return;
+        if (stunned)
+        {
+            actualVelocity=Vector2.zero;
+            appearance?.Movement(false,0f,true);
+            return;
+        }
 
         if (castle == null)
             castle = FindAnyObjectByType<Castle>();
@@ -155,45 +225,64 @@ public class Enemy : MonoBehaviour
         if (castle == null)
             return;
 
-        // Враг идёт по своей прямой линии внутри дороги.
-        // Y фиксируется при спавне; позже взрывы/защитники смогут временно
-        // смещать врага или менять его цель отдельной механикой.
-        float targetY = hasLaneTarget ? laneTargetY : castle.transform.position.y;
+        if(!hasLaneTarget){laneTargetY=waveSpawner!=null?RoadDepth.Snap(waveSpawner,GroundFeetY):GroundFeetY;hasLaneTarget=true;}
+        float targetY=LaneBodyY(laneTargetY);
+        // Future solid allies may reserve a lane. Ordinary mobs and summoned
+        // spirits do not collide or build an artificial traffic jam.
+        if(!attackingCastle&&waveSpawner!=null&&Time.time>=nextLaneCheck)
+        {
+            nextLaneCheck=Time.time+.22f;
+            float depth=appearance!=null&&appearance.Ready?appearance.FootprintDepth:.20f;
+            laneTargetY=RoadBlocker.Avoid(waveSpawner,transform.position.x,laneTargetY,depth,Mathf.Max(.8f,moveSpeed*.65f));
+            targetY=LaneBodyY(laneTargetY);
+        }
 
-        // Останавливаемся СНАРУЖИ у правой границы спрайта замка, а не у его центра.
         float castleRightX = castle.transform.position.x;
         SpriteRenderer castleRenderer = castle.GetComponent<SpriteRenderer>();
         if (castleRenderer != null && castleRenderer.sprite != null)
             castleRightX = castleRenderer.bounds.max.x;
 
+        // Retain each prefab's existing attack range and collision bounds.
         float enemyHalfWidth = 0f;
         SpriteRenderer enemyRenderer = GetComponent<SpriteRenderer>();
         if (enemyRenderer != null && enemyRenderer.sprite != null)
             enemyHalfWidth = enemyRenderer.bounds.extents.x;
 
         float stopX = castleRightX + enemyHalfWidth + Mathf.Max(0f, castleStopGap);
-
+        bool wasAttacking=attackingCastle;
         attackingCastle = transform.position.x <= stopX;
+        float dt=Time.deltaTime;
+        Vector3 previous=transform.position;
+        float speed=Mathf.Max(0f,moveSpeed*MovementMultiplier);
+        float nextY=Mathf.MoveTowards(previous.y,targetY,speed*.75f*dt);
         if (!attackingCastle)
         {
-            // Движение только по X: каждый враг сохраняет свою линию по Y.
-            float newX = Mathf.MoveTowards(transform.position.x, stopX, moveSpeed * MovementMultiplier * Time.deltaTime);
-            transform.position = new Vector3(newX, targetY, transform.position.z);
+            float nextX=Mathf.MoveTowards(previous.x,stopX,speed*dt);
+            // A lane transition consumes the same speed budget as forward motion.
+            Vector2 step=Vector2.ClampMagnitude(new Vector2(nextX-previous.x,nextY-previous.y),speed*dt);
+            transform.position=previous+(Vector3)step;
+            actualVelocity=dt>0f?step/dt:Vector2.zero;
+            appearance?.Movement(step.sqrMagnitude>1e-8f,step.magnitude,false);
         }
         else
         {
-            // На случай большого шага кадра не даём врагу проскочить внутрь замка.
-            transform.position = new Vector3(stopX, targetY, transform.position.z);
+            if(appearance!=null&&appearance.Ready&&!wasAttacking&&attackTimer<=0f)attackTimer=Mathf.Min(.16f,Mathf.Max(.02f,attackCooldown*.25f));
+            transform.position=new Vector3(stopX,nextY,previous.z);
+            actualVelocity=Vector2.zero;
+            appearance?.Movement(false,0f,false);
             AttackCastle();
         }
     }
 
     void AttackCastle()
     {
-        attackTimer -= Time.deltaTime * (1f-ShockAttack);
+        attackTimer -= Time.deltaTime * (1f-ShockAttack) * FrostSpeed;
+        float windupWindow=Mathf.Min(.21f,Mathf.Max(.02f,attackCooldown*.32f));
+        appearance?.Windup(attackTimer>0f&&attackTimer<=windupWindow,1f-Mathf.Clamp01(attackTimer/windupWindow));
 
         if (attackTimer <= 0f)
         {
+            appearance?.Strike(attackCooldown);
             float outgoingDamage = attackDamage;
             bool critical = combatType != CombatUnitType.Siege && Random.value < Mathf.Clamp01(critChance);
             if (critical)
@@ -246,12 +335,14 @@ public class Enemy : MonoBehaviour
     {
         if (dead || damage <= 0f) return 0f;
 
-        if(goldMarked&&string.IsNullOrEmpty(statsEffect)&&statsSource!="Fire Mage")damage*=1f+SupportHero.MarkedPhysicalBonus;
+        if(goldMarked&&string.IsNullOrEmpty(statsEffect)&&statsSource!="Fire Mage"&&statsSource!=IceMageSetup.Name)damage*=1f+SupportHero.MarkedPhysicalBonus;
         float before = currentHealth;
         currentHealth -= damage;
         currentHealth = Mathf.Clamp(currentHealth, 0f, maxHealth);
         float actualDamage = Mathf.Max(0f, before - currentHealth);
         WaveBattleStats.Damage(statsSource, summoned, actualDamage, statsEffect, statsOwner);
+        if(actualDamage>0f&&(string.IsNullOrEmpty(statsEffect)||actualDamage>=maxHealth*.015f))
+            appearance?.Hit();
 
         UpdateHealthBar();
 
@@ -344,39 +435,9 @@ public class Enemy : MonoBehaviour
         if (bleedingIcon == null)
             CreateBleedingIndicator();
 
-        // Используем центр полной HP-полосы, а не сдвигающийся Fill.
-        Vector3 anchor;
-        float width;
-        if (healthBarFill != null && healthBarFill.parent != null)
-        {
-            Transform barParent = healthBarFill.parent;
-            anchor = barParent.TransformPoint(new Vector3(0f, 0.85f, -0.1f));
-            width = Mathf.Abs(barParent.lossyScale.x) * 1.1f;
-        }
-        else
-        {
-            SpriteRenderer body = GetComponent<SpriteRenderer>();
-            if (body != null && body.sprite != null)
-            {
-                Bounds bounds = body.bounds;
-                anchor = new Vector3(bounds.center.x, bounds.max.y, transform.position.z);
-                width = bounds.size.x;
-            }
-            else
-            {
-                anchor = transform.TransformPoint(new Vector3(0f, 0.85f, 0f));
-                width = Mathf.Abs(transform.lossyScale.x) * 1.1f;
-            }
-        }
-
-        width = Mathf.Max(0.01f, width);
-        float size = width * bleedingIconWidth;
-        Vector3 scale = transform.lossyScale;
-        bleedingIcon.localScale = new Vector3(
-            size / Mathf.Max(0.0001f, Mathf.Abs(scale.x)),
-            size / Mathf.Max(0.0001f, Mathf.Abs(scale.y)), 1f);
-        bleedingIcon.position = anchor + Vector3.up * (width * bleedingIconGap + size * 0.5f) + Vector3.left * (stunRemaining > 0f ? size * 0.55f : 0f);
+        float size=StatusHud.Small(StatusHud.LegacyWidth*bleedingIconWidth);
         bleedingIcon.gameObject.SetActive(true);
+        StatusHud.Icon(bleedingIconRenderer,size,10);
 
         float remaining = Mathf.Clamp01(bleedRemaining / Mathf.Max(0.001f, bleedDisplayDuration));
         int frame = Mathf.Clamp(Mathf.CeilToInt(remaining * BleedingFillSteps), 0, BleedingFillSteps);
@@ -547,25 +608,28 @@ public class Enemy : MonoBehaviour
         }
     }
 
+    void HideOriginalHealthBar()
+    {
+        if(oldHealthBarHidden)return;
+        if(healthBarVisualObjects.Count==0)CacheHealthBarVisuals();
+        foreach(var go in healthBarVisualObjects)if(go!=null)go.SetActive(false);
+        oldHealthBarHidden=true;
+    }
     void SetHealthBarVisible(bool visible)
     {
-        if (healthBarVisualObjects.Count == 0) CacheHealthBarVisuals();
-        foreach (GameObject go in healthBarVisualObjects)
-            if (go != null) go.SetActive(visible);
+        HideOriginalHealthBar();
+        if(!visible&&statusHud!=null)statusHud.Hide();
     }
 
     void UpdateHealthBar()
     {
-        if (healthBarFill == null || maxHealth <= 0f) return;
-
-        float healthPercent = Mathf.Clamp01(currentHealth / maxHealth);
-        bool shouldShow = currentHealth > 0f && currentHealth < maxHealth - 0.0001f;
-
-        SetHealthBarVisible(shouldShow);
-
-        // Даже когда объект скрыт, сохраняем правильный размер на момент следующего показа.
-        healthBarFill.localScale = new Vector3(1.1f * healthPercent, 0.1f, 1f);
-        healthBarFill.localPosition = new Vector3(-0.55f * (1f - healthPercent), 0.8f, -0.1f);
+        if(maxHealth<=0f)return;
+        HideOriginalHealthBar();
+        float fraction=Mathf.Clamp01(currentHealth/maxHealth);
+        bool show=currentHealth>0f&&currentHealth<maxHealth-.0001f;
+        // Full-health enemies need no bar renderers. The HUD anchor is still
+        // available to active status icons.
+        if(show||statusHud!=null)StatusHud.SetHealth(fraction,show);
     }
 
     public void ApplyWaveScaling(
@@ -601,7 +665,7 @@ public class Enemy : MonoBehaviour
 
     public void SetLaneTarget(float targetY)
     {
-        laneTargetY = targetY;
+        laneTargetY = RoadDepth.Snap(waveSpawner,targetY);
         hasLaneTarget = true;
     }
 
@@ -629,15 +693,28 @@ public class Enemy : MonoBehaviour
             return;
 
         dead = true;
+        // Hard-stop frost rendering before the visual corpse starts fading.
+        if(frostVisual!=null)frostVisual.ClearOnDeath();
         WaveBattleStats.Kill();
         if (bleedingIcon != null) bleedingIcon.gameObject.SetActive(false);
 
         int actualGold=SupportHero.Reward(goldReward,true,goldMarked);
         int actualXp=SupportHero.Reward(experienceReward,false,xpMarked);
-        if (PlayerProgress.Instance != null)
+        var progress=PlayerProgress.Instance;
+        if (progress != null)
         {
-            PlayerProgress.Instance.AddGold(actualGold);
-            PlayerProgress.Instance.AddExperience(actualXp);
+            // Compare the reward WITH a mark to the same reward WITHOUT
+            // that mark, keeping the passive bonuses and rounding identical.
+            // Count only the additional currency actually awarded at death.
+            int goldWithoutMark=goldMarked?SupportHero.Reward(goldReward,true,false):actualGold;
+            int xpWithoutMark=xpMarked?SupportHero.Reward(experienceReward,false,false):actualXp;
+            long goldBefore=progress.gold;
+            progress.AddGold(actualGold);
+            progress.AddExperience(actualXp);
+            long goldAdded=progress.gold-goldBefore;
+            WaveBattleStats.SupportActiveReward(
+                System.Math.Max(0L,goldAdded-goldWithoutMark),
+                System.Math.Max(0,actualXp-xpWithoutMark));
         }
 
         Debug.Log(
@@ -649,6 +726,13 @@ public class Enemy : MonoBehaviour
         if (waveSpawner != null)
             waveSpawner.EnemyDied(this);
 
-        Destroy(gameObject);
+        if(appearance!=null&&appearance.Ready)
+        {
+            SetHealthBarVisible(false);
+            foreach(var collider in GetComponentsInChildren<Collider2D>())collider.enabled=false;
+            appearance.Death();
+            Destroy(gameObject,.30f);
+        }
+        else Destroy(gameObject);
     }
 }

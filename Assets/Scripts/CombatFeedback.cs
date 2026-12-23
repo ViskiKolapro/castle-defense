@@ -31,6 +31,7 @@ public sealed class CombatFeedback : MonoBehaviour
 
     readonly Signal[] signals = new Signal[4];
     SpriteRenderer body;
+    Enemy enemy;
     static Material unlitFeedbackMaterial;
 
     public static void Show(Component owner, CombatHitFlags flags)
@@ -48,6 +49,7 @@ public sealed class CombatFeedback : MonoBehaviour
 
     void Awake()
     {
+        enemy=GetComponent<Enemy>();
         body = GetComponent<SpriteRenderer>();
         if (body == null) body = GetComponentInChildren<SpriteRenderer>(true);
     }
@@ -168,7 +170,7 @@ public sealed class CombatFeedback : MonoBehaviour
         bool crit = index == 3;
         float x = crit ? b.min.x - size * 1.02f : b.max.x + size * .38f;
         float y = b.center.y + b.size.y * .12f + rise + (crit ? 0f : signal.lane * size * .72f);
-        signal.root.position = new Vector3(x, y, transform.position.z);
+        if(enemy==null)signal.root.position = new Vector3(x, y, transform.position.z);
         signal.root.rotation = Quaternion.identity;
         Vector3 parentScale = transform.lossyScale;
         float appear = Mathf.SmoothStep(0f,1f,Mathf.Clamp01(t/.10f));
@@ -178,7 +180,12 @@ public sealed class CombatFeedback : MonoBehaviour
         float pop = Mathf.Lerp(.80f,1f,appear);
         if (crit) pop *= 1f + .10f * Mathf.Sin(Mathf.PI * Mathf.Clamp01(t/.28f));
         // Compensate world scaling of the enemy (including boss multiplier).
-        signal.root.localScale = new Vector3(
+        if(enemy!=null)
+        {
+            if(enemy.IsDead){signal.root.gameObject.SetActive(false);return;}
+            enemy.StatusHud.Root(signal.root,enemy.StatusHud.Small(size),pop,100+index);
+        }
+        else signal.root.localScale = new Vector3(
             size * pop / Mathf.Max(.001f,Mathf.Abs(parentScale.x)),
             size * pop / Mathf.Max(.001f,Mathf.Abs(parentScale.y)),
             1f);

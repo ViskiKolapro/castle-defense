@@ -27,6 +27,7 @@ public class SaveSystem : MonoBehaviour
         public bool fireMagic1Purchased, fireMagic2Purchased, firePhysical1Purchased, firePhysical2Purchased;
         public int fireActiveEvolution;
         public bool support1, support2;
+        public int iceOwnedMask, iceStage;
         public int supportStage, supportCasts, supportPendingBoss;
     }
 
@@ -40,7 +41,7 @@ public class SaveSystem : MonoBehaviour
 
     [Serializable] public class SaveData
     {
-        public int saveVersion = 12;
+        public int saveVersion = 13;
         public long gold;
         public int emeralds;
         public int playerLevel;
@@ -139,6 +140,7 @@ public class SaveSystem : MonoBehaviour
                 crossbowThunder2Purchased = h.crossbowThunder2Purchased,
                 crossbowActiveEvolution = h.crossbowActiveEvolution,
                 fireMagic1Purchased=h.fireMagic1Purchased, fireMagic2Purchased=h.fireMagic2Purchased, firePhysical1Purchased=h.firePhysical1Purchased, firePhysical2Purchased=h.firePhysical2Purchased, fireActiveEvolution=h.fireActiveEvolution,
+                iceOwnedMask=h.IsIceMage&&h.Ice!=null?h.Ice.OwnedMask:0,iceStage=h.IsIceMage&&h.Ice!=null?h.Ice.Stage:0,
                 support1=h.Support!=null&&h.Support.owned1,support2=h.Support!=null&&h.Support.owned2,supportStage=h.Support!=null?h.Support.stage:0,supportCasts=h.Support!=null?h.Support.casts:0,supportPendingBoss=h.Support!=null?h.Support.pendingBoss:0
             });
         }
@@ -282,7 +284,8 @@ public class SaveSystem : MonoBehaviour
                 h.firePhysical1Purchased=hs.firePhysical1Purchased||hs.firePhysical2Purchased;
                 h.firePhysical2Purchased=hs.firePhysical2Purchased;
                 h.SetFireActiveEvolution(hs.fireActiveEvolution);
-                if(h.IsSupport&&h.Support!=null){var sup=h.Support;sup.owned1=hs.support1||hs.support2;sup.owned2=hs.support2;sup.casts=Mathf.Clamp(hs.supportCasts,0,SupportHero.CastsPerBoss-1);sup.pendingBoss=Mathf.Clamp(hs.supportPendingBoss,0,1);sup.SetStage(hs.supportStage);}
+                if(h.IsIceMage && h.Ice!=null)h.Ice.Restore(hs.iceOwnedMask,hs.iceStage);
+                if(h.IsSupport&&h.Support!=null){var sup=h.Support;sup.owned1=hs.support1||hs.support2;sup.owned2=hs.support2;sup.casts=Mathf.Clamp(hs.supportCasts,0,SupportHero.CastsPerBoss-1);sup.pendingBoss=Mathf.Max(hs.supportPendingBoss,0);sup.SetStage(hs.supportStage);}
             }
 
             CityArcherManager archers = FindAnyObjectByType<CityArcherManager>();

@@ -18,10 +18,15 @@ public static class WaveBattleStats
     [Serializable] public sealed class Report
     {
         public int Wave, Kills;
+        public int BossesFromWave, BossesFromGold, BossesFromXp;
         public bool Victory;
         public float StartTime, Duration;
         public double CastleDamage;
         public long Gold, Experience, Emeralds;
+        // Subsets of Gold/Experience, never an additional payout.
+        // Older reports lack these fields; the UI shows a dash for them.
+        public long TreasurerActiveGold, LorekeeperActiveExperience;
+        public bool HasActiveSupportRewards;
         public List<DamageRow> Units = new List<DamageRow>();
         public List<DamageRow> Summons = new List<DamageRow>();
         public List<DamageRow> Effects = new List<DamageRow>();
@@ -93,13 +98,21 @@ public static class WaveBattleStats
     }
     public static void Begin(int wave)
     {
-        LoadHistory();active=new Report{Wave=wave,StartTime=Time.time};
+        LoadHistory();active=new Report{Wave=wave,StartTime=Time.time,HasActiveSupportRewards=true};
         foreach(var h in UnityEngine.Object.FindObjectsByType<Hero>(FindObjectsInactive.Include,FindObjectsSortMode.None))
         {
             if(h==null||!h.isInstalled||!h.isPurchased)continue;
-            int evolution=h.IsFireMage?h.fireActiveEvolution:h.IsCrossbowman?h.crossbowActiveEvolution:h.heroName=="Victoria"?h.victoriaActiveEvolution:h.activeEvolution;
+            int evolution=h.IsIceMage&&h.Ice!=null?h.Ice.Stage:h.IsSupport&&h.Support!=null?h.Support.stage:h.IsFireMage?h.fireActiveEvolution:h.IsCrossbowman?h.crossbowActiveEvolution:h.heroName=="Victoria"?h.victoriaActiveEvolution:h.activeEvolution;
             active.Forms.Add(new HeroForm{Name=h.heroName,Evolution=evolution});
         }
+    }
+    public enum BossSource { Wave, Treasurer, Lorekeeper }
+    public static void BossSpawned(BossSource source)
+    {
+        if(active==null)return;
+        if(source==BossSource.Treasurer)active.BossesFromGold++;
+        else if(source==BossSource.Lorekeeper)active.BossesFromXp++;
+        else active.BossesFromWave++;
     }
     public static string Source(Component c,bool summoned)
     {
@@ -152,6 +165,12 @@ public static class WaveBattleStats
     public static void Reward(long gold,long xp,long emeralds)
     {
         if(active==null)return;active.Gold+=gold;active.Experience+=xp;active.Emeralds+=emeralds;
+    }
+    public static void SupportActiveReward(long gold,long xp)
+    {
+        if(active==null)return;
+        active.TreasurerActiveGold+=Math.Max(0L,gold);
+        active.LorekeeperActiveExperience+=Math.Max(0L,xp);
     }
     public static void Kill(){if(active!=null)active.Kills++;}
     public static void CastleDamage(float amount){if(active!=null)active.CastleDamage+=Math.Max(0,amount);}

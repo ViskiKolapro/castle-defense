@@ -30,16 +30,11 @@ public sealed class SupportMarkVisual:MonoBehaviour
         return sr;
     }
     void LateUpdate(){
-        if(enemy==null)return;
-        var body=enemy.GetComponent<SpriteRenderer>();var b=body!=null?body.bounds:new Bounds(transform.position,Vector3.one);
-        float w=Mathf.Clamp(b.size.x*.20f,.15f,.35f);
-        Place(goldMark,b,w,xpMark!=null?-.66f:0);Place(xpMark,b,w,goldMark!=null?.66f:0);
-    }
-    void Place(SpriteRenderer sr,Bounds b,float w,float offset){
-        if(sr==null||sr.sprite==null)return;
-        sr.transform.position=new Vector3(b.center.x+w*offset,b.max.y+w*1.55f,transform.position.z);
-        var sz=sr.sprite.bounds.size;float scale=w/Mathf.Max(.001f,sz.x);
-        var parentScale=transform.lossyScale;
-        sr.transform.localScale=new Vector3(scale/Mathf.Max(.001f,Mathf.Abs(parentScale.x)),scale/Mathf.Max(.001f,Mathf.Abs(parentScale.y)),1);
+        if(enemy==null||enemy.IsDead){if(goldMark!=null)goldMark.enabled=false;if(xpMark!=null)xpMark.enabled=false;return;}
+        var body=enemy.GetComponent<SpriteRenderer>();
+        float oldWidth=body!=null?body.bounds.size.x:enemy.StatusHud.LegacyWidth;
+        float size=enemy.StatusHud.Small(Mathf.Clamp(oldWidth*.20f,.15f,.35f));
+        if(goldMark!=null)enemy.StatusHud.Icon(goldMark,size,70);
+        if(xpMark!=null)enemy.StatusHud.Icon(xpMark,size,71);
     }
 }

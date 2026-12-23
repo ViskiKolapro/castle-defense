@@ -11,7 +11,7 @@ public sealed class SupportEvolutionUI : MonoBehaviour
     GameObject modal,tree,card;
     Image firstLine,secondLine;
     int selectedStage;
-    Sprite frameTemplate;
+
     // Normalized crops of the actual 1536x1024 Crossbowman card art.
     static readonly Rect ActionCrop=Rect.MinMaxRect(1014f/1536f,84f/1024f,1414f/1536f,184f/1024f);
     static readonly Rect CloseCrop=Rect.MinMaxRect(1448f/1536f,938f/1024f,1523f/1536f,1012f/1024f);
@@ -46,7 +46,7 @@ public sealed class SupportEvolutionUI : MonoBehaviour
         foreach(var sprite in croppedButtons)if(sprite!=null)Destroy(sprite);
         croppedButtons.Clear();
     }
-    void OnDestroy(){ReleaseButtonSprites();if(frameTemplate!=null)Destroy(frameTemplate);}
+    void OnDestroy(){ReleaseButtonSprites();}
     static readonly Color Gold=new Color(1f,.72f,.08f,1),Dim=new Color(.23f,.23f,.23f,1);
     static readonly Color WarmGold=new Color(1f,.81f,.43f,1),Ember=new Color(1f,.48f,.19f,1);
 
@@ -144,25 +144,24 @@ public sealed class SupportEvolutionUI : MonoBehaviour
     {
         selectedStage=stage;tree.SetActive(false);ClearCard();
         card=R(modal.transform,"SupportCardHolder",.14f,.06f,.72f,.88f).gameObject;
-        // Use the actual blank right-hand frame from the existing Fire Mage card.
-        if(frameTemplate==null)frameTemplate=FireMageSetup.LoadEvolutionCard(1);
-        var template=frameTemplate;
-        var art=Box(card.transform,"Illustration",0,0,1,1,new Color(.055f,.027f,.014f,1),null,true);
-        var fit=art.gameObject.AddComponent<AspectRatioFitter>();fit.aspectMode=AspectRatioFitter.AspectMode.FitInParent;fit.aspectRatio=1.5f;
+        var scene=FrostArt.SupportCard(support.IsGold,stage);
+        var art=Box(card.transform,"Illustration",0,0,1,1,scene!=null?Color.white:new Color(.055f,.027f,.014f,1),scene,true);
+        art.type=Image.Type.Simple;art.preserveAspect=false;art.useSpriteMesh=false;
+        var fit=art.gameObject.AddComponent<AspectRatioFitter>();
+        fit.aspectMode=AspectRatioFitter.AspectMode.FitInParent;
+        fit.aspectRatio=scene!=null?scene.rect.width/scene.rect.height:1.5f;
         var p=art.transform;
-        var artwork=support.art[stage];
-        // Preserve the portrait proportions, removing only some lower background
-        // to fill the left side of the same landscape card.
-        var portrait=artwork;
-        if(artwork!=null&&artwork!=support.forms[stage]){
-            float wanted=.575f*1.5f,aspect=artwork.rect.width/artwork.rect.height;
-            Rect crop=aspect<wanted?new Rect(0,1-aspect/wanted,1,aspect/wanted):new Rect((1-wanted/aspect)*.5f,0,wanted/aspect,1);
-            portrait=CropButton(artwork,crop)??artwork;
+        if(scene==null)
+        {
+            // Never silently insert an old vertical portrait: it is exactly
+            // what caused the empty right-hand background in earlier builds.
+            string key=FrostArt.SupportKey(support.IsGold,stage);
+            Debug.LogError("Support art missing: Assets/Resources/"+key+
+                ".png. Run Tools > Castle Defense > Repair Ice Mage and Support Art.");
+            T(p,"MissingBackground",.03f,.32f,.51f,.36f,
+                "Фон не загружен.\n"+key+".png",20,CastleUITheme.Ivory);
         }
-        var left=Box(p,"HeroArtwork",0,0,.575f,1,Color.white,portrait);
-        left.preserveAspect=portrait==support.forms[stage];
-        DrawEnvironment(p,artwork,stage);
-        var frame=EvolutionCardArt.Frame(template);
+        var frame=EvolutionCardArt.SharedFrame();
         if(frame!=null)Box(p,"ReferenceFrame",.575f,0,.425f,1,Color.white,frame);
         else Box(p,"ReferenceFrame",.578f,.035f,.417f,.93f,Color.white,CastleUITheme.Frame());
         var title=T(p,"Title",.617f,.875f,.325f,.074f,"Эволюция "+(stage==1?"I":"II"),37,WarmGold);
@@ -170,24 +169,25 @@ public sealed class SupportEvolutionUI : MonoBehaviour
         T(p,"Name",.614f,.830f,.344f,.048f,FormName(stage),23,support.IsGold?WarmGold:new Color(.76f,.62f,1f));
         var reference=ReferenceCard(stage);
         ArtButton(p,"CloseButton",CloseCrop,reference,"×",ShowTree);
-        Framed(p,"Preview",.62f,.657f,.335f,.164f);
-        Portrait(p,"PreviewHero",.655f,.662f,.265f,.149f,support.forms[stage]);
+        float previewBottom=stage==1 ? .338f:.657f;
+        Framed(p,"Preview",.62f,previewBottom,.335f,.821f-previewBottom);
+        Portrait(p,"PreviewHero",.655f,previewBottom+.005f,.265f,.811f-previewBottom,support.forms[stage]);
         float bonus=support.BonusForStage(stage);
         var icon=support.IsGold?CastleUITheme.Icon(false):SupportMarkVisual.Book();
-        Stat(p,"Bonus",.602f,support.IsGold?"Бонус золота":"Бонус опыта","+"+(bonus*100).ToString("0.##")+"%");
+        Stat(p,"Bonus",stage==1 ? .276f:.602f,support.IsGold?"Бонус золота":"Бонус опыта","+"+(bonus*100).ToString("0.##")+"%");
         if(support.IsGold){
-            Stat(p,"Discount",.548f,"Улучшение героев","−"+(SupportHero.UpgradeDiscount*100).ToString("0.##")+"%");
+            Stat(p,"Discount",stage==1 ? .218f:.548f,"Улучшение героев","−"+(SupportHero.UpgradeDiscount*100).ToString("0.##")+"%");
             if(stage==2){
                 Stat(p,"Cooldown",.494f,"КД / мана",SupportHero.Cooldown.ToString("0.##")+" с  /  "+support.ManaCost);
                 Detail(p,"Mark",.337f,.145f,"Золотое проклятие","+"+(SupportHero.MarkedGoldBonus*100).ToString("0.##")+"% золота за убийство.\n+"+(SupportHero.MarkedPhysicalBonus*100).ToString("0.##")+"% получаемого физического урона.",icon);
-                Detail(p,"Boss",.191f,.143f,"Дополнительный босс","Каждая "+SupportHero.CastsPerBoss+"-я активация: +1 босс.",icon);
+                Detail(p,"Boss",.191f,.143f,"Дополнительный босс","За каждые "+SupportHero.CastsPerBoss+" активаций +1 босс.",icon);
             }
         }else{
-            Stat(p,"ExtraEnemies",.548f,"Врагов за волну","+"+SupportHero.ExtraEnemiesForStage(stage));
+            Stat(p,"ExtraEnemies",stage==1 ? .218f:.548f,"Врагов за волну","+"+SupportHero.ExtraEnemiesForStage(stage));
             if(stage==2){
                 Stat(p,"Cooldown",.494f,"КД / мана",SupportHero.Cooldown.ToString("0.##")+" с  /  "+support.ManaCost);
                 Detail(p,"Mark",.337f,.145f,"Печать знаний","+"+(SupportHero.MarkedXpBonus*100).ToString("0.##")+"% опыта за убийство помеченных.",icon);
-                Detail(p,"Boss",.191f,.143f,"Дополнительный босс",(SupportHero.ExtraBossChance*100).ToString("0.##")+"% шанс дополнительного босса.",icon);
+                Detail(p,"Boss",.191f,.143f,"Дополнительный босс",(SupportHero.ExtraBossChance*100).ToString("0.##")+"% на появление босса.",icon);
             }
         }
         bool owned=Owned(stage),available=Available(stage);
@@ -196,36 +196,6 @@ public sealed class SupportEvolutionUI : MonoBehaviour
         EvolutionButtonFace.ApplyStandardAction(buy,reference,ActionCrop,caption,!owned&&available?Cost(stage):(int?)null,panel);
         buy.interactable=owned||(available&&PlayerProgress.Instance!=null&&PlayerProgress.Instance.emeralds>=Cost(stage));
         if(!buy.interactable&&buy.targetGraphic!=null)buy.targetGraphic.color=new Color(.7f,.7f,.7f,1);
-    }
-    // Only background pixels from the original artwork. There is no mirrored
-    // portrait, and the upper / lower edge of the ornamental frame uses
-    // matching architecture and floor from this exact evolution illustration.
-    void DrawEnvironment(Transform p,Sprite artwork,int stage)
-    {
-        Color fallback=support.IsGold?new Color(.18f,.11f,.05f):new Color(.12f,.09f,.19f);
-        Box(p,"BackgroundOnly",.575f,0,.425f,1,fallback);
-        if(artwork==null||artwork==support.forms[stage])return;
-        // Coordinates within each 768x1024 half of the original illustration.
-        // All four selections deliberately avoid the hero, cloak and staff.
-        Rect upper,lower,middle;
-        if(support.IsGold&&stage==1){
-            upper=new Rect(555,0,210,190);middle=new Rect(660,22,105,235);lower=new Rect(685,750,80,270);
-        }else if(support.IsGold){
-            upper=new Rect(5,0,205,175);middle=new Rect(5,0,110,255);lower=new Rect(730,820,35,200);
-        }else if(stage==1){
-            upper=new Rect(530,0,235,150);middle=new Rect(675,0,90,180);lower=new Rect(705,790,60,225);
-        }else{
-            upper=new Rect(570,0,195,125);middle=new Rect(715,12,50,160);lower=new Rect(735,940,30,80);
-        }
-        EnvironmentPatch(p,artwork,"EnvironmentMiddle",middle,0,1);
-        EnvironmentPatch(p,artwork,"EnvironmentTop",upper,.84f,.16f);
-        EnvironmentPatch(p,artwork,"EnvironmentFloor",lower,0,.16f);
-    }
-    void EnvironmentPatch(Transform p,Sprite src,string name,Rect pixels,float y,float h)
-    {
-        var uv=new Rect(pixels.x/768f,1f-pixels.yMax/1024f,pixels.width/768f,pixels.height/1024f);
-        var patch=CropButton(src,uv);
-        if(patch!=null)Box(p,name,.575f,y,.425f,h,Color.white,patch);
     }
     static RectTransform Framed(Transform p,string n,float x,float y,float w,float h)
     {

@@ -9,6 +9,9 @@ public sealed class FireMageEvolutionController : MonoBehaviour
 {
     HeroPanelController panel;
     Hero hero;
+    bool Ice=>hero!=null&&hero.IsIceMage;
+    int Current=>Ice?hero.Ice.Stage:hero.fireActiveEvolution;
+    static readonly Color FrostBlue=new Color(.47f,.86f,1f,1f);
     GameObject modal,tree,card;
     Image common,junction,rightHorizontal,rightVertical,rightSecond,leftHorizontal,leftVertical,leftSecond;
     Sprite[] artworks=new Sprite[4];
@@ -53,13 +56,21 @@ public sealed class FireMageEvolutionController : MonoBehaviour
 
     public static void Open(HeroPanelController panel,Hero hero)
     {
-        if(panel==null||hero==null||!hero.isPurchased||(!hero.FireEvolutionConfigured&&!hero.FirePhysicalConfigured))return;
+        if(panel==null||hero==null||!hero.isPurchased||(hero.IsIceMage?hero.Ice==null:(!hero.FireEvolutionConfigured&&!hero.FirePhysicalConfigured)))return;
         var canvas=panel.GetComponentInParent<Canvas>();
         if(canvas==null)return;
         var c=canvas.GetComponentInChildren<FireMageEvolutionController>(true);
         if(c==null){
             var go=new GameObject("FireMageEvolutionController");go.transform.SetParent(canvas.transform,false);
             c=go.AddComponent<FireMageEvolutionController>();
+        }
+        if(c.modal!=null&&c.hero!=hero)
+        {
+            c.ClearCard();
+            c.modal.SetActive(false);c.modal.transform.SetParent(null,false);Destroy(c.modal);
+            c.modal=null;c.tree=null;
+            // Ice panoramas belong to the shared atlas. Fire cards come from Load().
+            if(!c.Ice)foreach(var sprite in c.artworks)if(sprite!=null)Destroy(sprite);
         }
         c.panel=panel;c.hero=hero;
         if(c.modal==null)c.Build(canvas.transform);
@@ -125,11 +136,11 @@ public sealed class FireMageEvolutionController : MonoBehaviour
         rightVertical=Segment("RightToI",new Vector2(200,103),new Vector2(200,15));
         rightSecond=Segment("RightToII",new Vector2(200,-65),new Vector2(200,-135));
         Node(reference,"VictoriaBaseImage","FireMageBaseImage",hero.BaseReady,new Vector2(0,190),()=>BaseEvolutionCard.Open(tree,hero,RefreshTree));
-        Node(reference,"VictoriaBlueElfEvolution1Image","FireMageMagic1Image",hero.fireMagicReady1,new Vector2(200,-25),()=>ShowCard(1));
-        Node(reference,"VictoriaBlueElfEvolution2Image","FireMageMagic2Image",hero.fireMagicReady2,new Vector2(200,-175),()=>ShowCard(2));
-        if(hero.FirePhysicalConfigured){
-            Node(reference,"VictoriaBlueElfEvolution1Image","FireMagePhysical1Image",hero.firePhysicalReady1,new Vector2(-200,-25),()=>ShowCard(3));
-            Node(reference,"VictoriaBlueElfEvolution2Image","FireMagePhysical2Image",hero.firePhysicalReady2,new Vector2(-200,-175),()=>ShowCard(4));
+        Node(reference,"VictoriaBlueElfEvolution1Image","FireMageMagic1Image",Ready(1),new Vector2(200,-25),()=>ShowCard(1));
+        Node(reference,"VictoriaBlueElfEvolution2Image","FireMageMagic2Image",Ready(2),new Vector2(200,-175),()=>ShowCard(2));
+        if(Ice||hero.FirePhysicalConfigured){
+            Node(reference,"VictoriaBlueElfEvolution1Image","FireMagePhysical1Image",Ready(3),new Vector2(-200,-25),()=>ShowCard(3));
+            Node(reference,"VictoriaBlueElfEvolution2Image","FireMagePhysical2Image",Ready(4),new Vector2(-200,-175),()=>ShowCard(4));
         }
         var backRef=reference!=null?reference.Find("BackButton"):null;
         if(backRef!=null){
@@ -141,15 +152,15 @@ public sealed class FireMageEvolutionController : MonoBehaviour
         }else{
             var b=CastleUITheme.NewButton(R(tree.transform,"BackButton",-.17f,.94f,.16f,.065f),"Назад",Back);
         }
-        for(int i=0;i<artworks.Length;i++)artworks[i]=FireMageSetup.LoadEvolutionCard(i+1);
-        if(artworks[0]==null||artworks[1]==null)Debug.LogWarning("Fire Mage: добавь обе новые иллюстрации Card.png в Assets/Resources/FireMage.");
+        for(int i=0;i<artworks.Length;i++)artworks[i]=Ice?FrostArt.Card(i+1):FireMageSetup.LoadEvolutionCard(i+1);
+        foreach(var s in artworks)if(s==null)Debug.LogWarning(hero.heroName+" — отсутствует иллюстрация эволюции.");
         modal.SetActive(false);
     }
-    bool Owned(int stage)=>stage==1?hero.fireMagic1Purchased:stage==2?hero.fireMagic2Purchased:stage==3?hero.firePhysical1Purchased:hero.firePhysical2Purchased;
-    bool Available(int stage)=>stage==1||stage==3||(stage==2&&hero.fireMagic1Purchased)||(stage==4&&hero.firePhysical1Purchased);
-    int Cost(int stage)=>stage==1?10:stage==4?40:20;
-    Sprite Ready(int stage)=>stage==1?hero.fireMagicReady1:stage==2?hero.fireMagicReady2:stage==3?hero.firePhysicalReady1:hero.firePhysicalReady2;
-    string FormName(int stage)=>stage==1?"Пиромант":stage==2?"Владыка пепла":stage==3?"Пламенный жнец":"Владыка драконьего пламени";
+    bool Owned(int stage)=>Ice?hero.Ice.Owns(stage):stage==1?hero.fireMagic1Purchased:stage==2?hero.fireMagic2Purchased:stage==3?hero.firePhysical1Purchased:hero.firePhysical2Purchased;
+    bool Available(int stage)=>Ice?hero.Ice.CanBuy(stage):stage==1||stage==3||(stage==2&&hero.fireMagic1Purchased)||(stage==4&&hero.firePhysical1Purchased);
+    int Cost(int stage)=>Ice?IceBalance.For(stage).Cost:stage==1?10:stage==4?40:20;
+    Sprite Ready(int stage)=>Ice?FrostArt.Form(stage):stage==1?hero.fireMagicReady1:stage==2?hero.fireMagicReady2:stage==3?hero.firePhysicalReady1:hero.firePhysicalReady2;
+    string FormName(int stage)=>Ice?IceBalance.For(stage).Name:stage==1?"Пиромант":stage==2?"Владыка пепла":stage==3?"Пламенный жнец":"Владыка драконьего пламени";
     void ClearCard()
     {
         if(card==null)return;
@@ -158,7 +169,7 @@ public sealed class FireMageEvolutionController : MonoBehaviour
     void ShowTree(){ClearCard();BaseEvolutionCard.Hide(tree);tree.SetActive(true);RefreshTree();}
     void RefreshTree()
     {
-        int stage=hero.fireActiveEvolution;
+        int stage=Current;
         common.color=junction.color=stage>0?Gold:Dim;
         rightHorizontal.color=rightVertical.color=stage==1||stage==2?Gold:Dim;
         rightSecond.color=stage==2?Gold:Dim;
@@ -175,15 +186,64 @@ public sealed class FireMageEvolutionController : MonoBehaviour
         fit.aspectRatio=artwork!=null?artwork.rect.width/artwork.rect.height:1.5f;
         var p=art.transform;
         if(artwork==null)Portrait(p,"FallbackHero",.02f,.035f,.55f,.93f,Ready(stage));
+        if(Ice)
+        {
+            var frame=EvolutionCardArt.SharedFrame();
+            if(frame!=null)Box(p,"ReferenceFrame",.575f,0,.425f,1,Color.white,frame);
+            else Box(p,"ReferenceFrame",.578f,.035f,.417f,.93f,Color.white,CastleUITheme.Frame());
+        }
         var title=T(p,"Title",.617f,.875f,.325f,.074f,"Эволюция "+(stage==1||stage==3?"I":"II"),37,WarmGold);
         title.fontStyle=FontStyles.Bold;
-        T(p,"Name",.614f,.830f,.344f,.048f,FormName(stage),23,Ember);
+        T(p,"Name",.614f,.830f,.344f,.048f,FormName(stage),23,Ice?FrostBlue:Ember);
         var reference=ReferenceCard(stage);
         ArtButton(p,"CloseButton",CloseCrop,reference,"×",ShowTree);
         // Both branches use the same frame, preview and real button art.
-        float previewBottom=stage==4 ? .708f:.657f;
+        float previewBottom=stage==4 && !Ice ? .708f:.657f;
         Framed(p,"Preview",.62f,previewBottom,.335f,.821f-previewBottom);
         Portrait(p,"PreviewHero",.655f,previewBottom+.005f,.265f,.811f-previewBottom,Ready(stage));
+        if(Ice) IceStats(p,stage);
+        else FireStats(p,stage);
+        bool owned=Owned(stage),active=Current==stage;
+        var buy=ArtButton(p,"BuyButton",ActionCrop,reference,"",Toggle);
+        string caption=owned?(active?"СНЯТЬ":"НАДЕТЬ"):!Available(stage)?"Требуется I":"";
+        EvolutionButtonFace.ApplyStandardAction(buy,reference,ActionCrop,caption,!owned&&Available(stage)?Cost(stage):(int?)null,panel);
+        buy.interactable=owned||(Available(stage)&&PlayerProgress.Instance!=null&&PlayerProgress.Instance.emeralds>=Cost(stage));
+        if(!buy.interactable&&buy.targetGraphic!=null)buy.targetGraphic.color=new Color(.7f,.7f,.7f,1);
+    }
+    static string N(float n)=>n.ToString("0.##").Replace('.',',');
+    void IceStats(Transform p,int stage)
+    {
+        var b=IceBalance.For(stage);
+        string cold="×"+N(1+b.ColdBonus);
+        string freeze=N(b.Freeze)+" с";
+        string damage=N(hero.Ice.DamageFor(stage));
+        string slow="−"+N(IceBalance.Slow*100)+"%";
+        Stat(p,"Cooldown",.494f,"КД / мана",N(b.Cooldown)+" с  /  "+b.Mana);
+        if(b.Strip)
+        {
+            Stat(p,"Damage",.602f,"Урон ульты",damage);
+            Stat(p,"Freeze",.548f,"Заморозка",freeze);
+            Detail(p,"Strip",.338f,.144f,"Ледяная полоса",
+                "Вся длина дороги. Затем на "+N(b.PostChill)+" с\n"+slow+" к скорости атак и движения",FrostArt.Fx(4));
+            Detail(p,"Synergy",.191f,.144f,"Герои льда",
+                "По замороженным и охлаждённым\nУрон "+cold+" · крит "+Pct(b.CritBonus),FrostArt.Fx(2));
+        }
+        else
+        {
+            // On both tiers show total stats (not an extra bonus over tier I).
+            // The cold multiplier is stated only in the effect description.
+            Stat(p,"AttackDamage",.602f,"Урон",Pct(b.AttackBonus));
+            Stat(p,"AttackSpeed",.548f,"Скорость атаки",Pct(b.SpeedBonus));
+            string area=b.Second?"\nСплэш: "+N(IceBalance.SplashFraction*100)+"% урона.":"";
+            Detail(p,"Salvo",.338f,.144f,b.Second?"Сосульки ×"+b.Shots:"Ледяные шары ×"+b.Shots,
+                "Скорость атак и движения "+slow+" · "+N(IceBalance.ChillSeconds)+" с.\n"+
+                "Урон по целям с морозом: "+cold+area,FrostArt.Fx(b.Second?1:0));
+            Detail(p,"Spell",.191f,.144f,IceMageCombat.SpellKey,
+                damage+" маг. урона · радиус +"+N(IceBalance.ExtraRadius)+"\nЗаморозка на "+freeze,FrostArt.Fx(3));
+        }
+    }
+    void FireStats(Transform p,int stage)
+    {
         var magic=hero.FireMagic;
         float damage=magic!=null?magic.UltimateDamageFor(stage):200+10*(hero.heroLevel-1);
         float cd=magic!=null?magic.CooldownFor(stage):stage==1?13:stage==3?15:10;
@@ -214,12 +274,6 @@ public sealed class FireMageEvolutionController : MonoBehaviour
             Detail(p,"Dragon",.312f,.112f,"Дыхание дракона",damage.ToString("0.##")+" + 5% макс. HP · весь путь.\nГорение и метка 5 с: ×6 урон атак.\nУльта: "+Pct(FireMageCombat.DragonCritBonus)+" шанс крита.",magic!=null?magic.dragonSprite:null);
             Detail(p,"Road",.191f,.115f,"Выжженная дорога","Каждый участок горит 3 с.\n100 + 1% макс. HP/с + горение.\nВсе источники обновляются.",magic!=null?magic.DragonScorchIcon:null);
         }
-        bool owned=Owned(stage),active=hero.fireActiveEvolution==stage;
-        var buy=ArtButton(p,"BuyButton",ActionCrop,reference,"",Toggle);
-        string caption=owned?(active?"СНЯТЬ":"НАДЕТЬ"):!Available(stage)?"Требуется I":"";
-        EvolutionButtonFace.ApplyStandardAction(buy,reference,ActionCrop,caption,!owned&&Available(stage)?Cost(stage):(int?)null,panel);
-        buy.interactable=owned||(Available(stage)&&PlayerProgress.Instance!=null&&PlayerProgress.Instance.emeralds>=Cost(stage));
-        if(!buy.interactable&&buy.targetGraphic!=null)buy.targetGraphic.color=new Color(.7f,.7f,.7f,1);
     }
     static string Pct(float value)=>"+"+(value*100).ToString("0.##")+"%";
     static RectTransform Framed(Transform p,string n,float x,float y,float w,float h)
@@ -243,6 +297,12 @@ public sealed class FireMageEvolutionController : MonoBehaviour
     void Toggle()
     {
         int stage=selectedStage;
+        if(Ice){
+            hero.Ice.Toggle(stage);
+            var data=FindAnyObjectByType<SaveSystem>();if(data!=null)data.Save();
+            ShowCard(stage);
+            return;
+        }
         if(!Owned(stage)){
             if(!Available(stage)||PlayerProgress.Instance==null||!PlayerProgress.Instance.SpendEmeralds(Cost(stage)))return;
             if(stage==1)hero.fireMagic1Purchased=true;else if(stage==2)hero.fireMagic2Purchased=true;else if(stage==3)hero.firePhysical1Purchased=true;else hero.firePhysical2Purchased=true;

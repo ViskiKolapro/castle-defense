@@ -12,9 +12,10 @@ public sealed class ThunderStatusVisual : MonoBehaviour
     readonly Vector3[][] orbPoints={new Vector3[14],new Vector3[14],new Vector3[11]};
     readonly Vector3[][] shellPoints={new Vector3[16],new Vector3[16],new Vector3[11],new Vector3[11]};
     float seed;
+    System.Action<Vector3,float> orbDraw;
     public static void Ensure(Enemy enemy)
     { if(enemy!=null&&enemy.GetComponent<ThunderStatusVisual>()==null)enemy.gameObject.AddComponent<ThunderStatusVisual>(); }
-    void Awake(){enemy=GetComponent<Enemy>();body=GetComponent<SpriteRenderer>();seed=(++effectSequence % 10000)*.031f;}
+    void Awake(){enemy=GetComponent<Enemy>();body=GetComponent<SpriteRenderer>();seed=(++effectSequence % 10000)*.031f;orbDraw=DrawOrb;}
     void Setup()
     {
         if(body==null||ThunderFx.LineMaterial==null)return;
@@ -23,10 +24,10 @@ public sealed class ThunderStatusVisual : MonoBehaviour
         shellRoot=new GameObject("ShockElectricShell").transform;shellRoot.SetParent(transform,false);
         var light=new GameObject("OrbSoftCore");light.transform.SetParent(orbRoot,false);
         orbLight=light.AddComponent<SpriteRenderer>();orbLight.sprite=ThunderFx.Orb;orbLight.sharedMaterial=body.sharedMaterial;
-        orbLight.sortingLayerID=layer;orbLight.sortingOrder=order;
+        orbLight.sortingLayerID=layer;orbLight.sortingOrder=55;
         for(int i=0;i<3;i++){
-            orbGlow[i]=ThunderFx.Stroke(orbRoot,"OrbGlow_"+i,layer,order+1);
-            orbCore[i]=ThunderFx.Stroke(orbRoot,"OrbLightning_"+i,layer,order+2);
+            orbGlow[i]=ThunderFx.Stroke(orbRoot,"OrbGlow_"+i,layer,56);
+            orbCore[i]=ThunderFx.Stroke(orbRoot,"OrbLightning_"+i,layer,57);
         }
         for(int i=0;i<4;i++){
             shellGlow[i]=ThunderFx.Stroke(shellRoot,"ShellGlow_"+i,layer,order);
@@ -47,18 +48,19 @@ public sealed class ThunderStatusVisual : MonoBehaviour
         if(orbRoot==null)Setup();
         if(orbRoot==null||shellRoot==null)return;
         orbRoot.gameObject.SetActive(electro);shellRoot.gameObject.SetActive(shock);
-        var b=body.bounds;float t=Time.time;
-        if(electro)DrawOrb(b,t);
+        var b=enemy.DisplayBounds;float t=Time.time;
+        if(electro){
+            // The line renderers use world-space points, so the HUD renders
+            // the animated orb at its assigned anchor after all status updates.
+            float oldR=Mathf.Max(.045f,Mathf.Min(body.bounds.size.x,body.bounds.size.y)*.22f);
+            enemy.StatusHud.Custom(orbRoot,enemy.StatusHud.Small(oldR*3f),40,orbDraw);
+        }
         if(shock)DrawShell(b,t);
     }
-    void DrawOrb(Bounds b,float t)
+    void DrawOrb(Vector3 center,float size)
     {
-        float r=Mathf.Max(.045f,Mathf.Min(b.size.x,b.size.y)*.22f);
-        Vector3 center=b.center+Vector3.up*(b.extents.y+r*1.65f);
-        if(enemy.healthBarFill!=null&&enemy.healthBarFill.parent!=null){
-            var p=enemy.healthBarFill.parent.TransformPoint(new Vector3(0,.85f,-.1f));
-            center.y=Mathf.Max(center.y,p.y+r*2.2f);
-        }
+        float r=size/3f;
+        float t=Time.time;
         orbLight.transform.position=center;
         var s=orbLight.transform.parent.lossyScale;
         orbLight.transform.localScale=new Vector3(r*3f/Mathf.Max(.001f,Mathf.Abs(s.x)),r*3f/Mathf.Max(.001f,Mathf.Abs(s.y)),1f);

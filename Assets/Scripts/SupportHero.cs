@@ -33,10 +33,17 @@ public sealed class SupportHero : MonoBehaviour
     public static int Discount(int price)=>gold!=null&&gold.Active&&gold.stage>=1?Mathf.Max(1,(int)Math.Round(price*(1d-UpgradeDiscount),MidpointRounding.AwayFromZero)):price;
     public static int ExtraEnemies=>xp!=null&&xp.Active?ExtraEnemiesForStage(xp.stage):0;
     public static bool RollBoss()=>xp!=null&&xp.Active&&xp.stage==2&&UnityEngine.Random.value<ExtraBossChance;
-    public static bool ConsumeBoss(){
-        if(gold==null||gold.pendingBoss<=0)return false;
-        gold.pendingBoss=0;
-        return true;
+    public static bool BossPending => gold!=null && gold.pendingBoss>0;
+    public static void ConfirmBossSpawn(){
+        if(!BossPending)return;
+        gold.pendingBoss--;
+        gold.SaveProgress();
+    }
+    void SaveProgress(){
+        if(PlayerProgress.Instance!=null)PlayerProgress.Instance.GetComponent<SaveSystem>()?.Save();
+    }
+    public static void CountGoldCast(ref int casts,ref int queued){
+        if(++casts>=CastsPerBoss){casts=0;queued++;}
     }
     public static int Reward(int amount,bool money,bool marked){
         var s=Find(money);
@@ -65,12 +72,13 @@ public sealed class SupportHero : MonoBehaviour
         foreach(var e in enemies)if(OnMap(e,cam))count++;
         if(count<(auto?10:1)||!castle.SpendMana(ManaCost))return false;
         readyAt=Time.time+Cooldown;
+        if(IsGold)CountGoldCast(ref casts,ref pendingBoss);
+        // Commit the paid cast before creating optional effect objects.
+        SaveProgress();
         foreach(var e in enemies)if(OnMap(e,cam)){
             if(IsGold)e.goldMarked=true;else e.xpMarked=true;
-            SupportMarkVisual.Show(e,IsGold);
         }
-        if(IsGold){casts++;if(casts>=CastsPerBoss){casts=0;pendingBoss=1;}}
-        if(PlayerProgress.Instance!=null)PlayerProgress.Instance.GetComponent<SaveSystem>()?.Save();
+        foreach(var e in enemies)if(OnMap(e,cam))SupportMarkVisual.Show(e,IsGold);
         return true;
     }
     static bool OnMap(Enemy e,Camera cam){

@@ -21,6 +21,9 @@ public sealed class BattleResultsUI : MonoBehaviour
     Coroutine animation;
     WaveBattleStats.Report selected;
     bool autoBattle, menuBlocked, initialized;
+    bool autoNextPending;
+    bool PendingAutoWave => autoNextPending&&autoBattle&&game!=null&&
+        game.currentState==GameStateManager.GameState.Menu;
     int tab=-1;
     float nextMenuCheck,nextAutoUltimateCheck;
     int autoCursor;
@@ -239,6 +242,7 @@ public sealed class BattleResultsUI : MonoBehaviour
         bool autoActive=game.currentState==GameStateManager.GameState.Battle&&autoBattle;
         if(autoActive)AutoUltimates();
         else SetManaHint("");
+        RefreshPlayLabel();
         if(!initialized||toolbar==null||speedButton==null||statsButton==null)return;
         bool menu=game.currentState==GameStateManager.GameState.Menu;
         bool battle=game.currentState==GameStateManager.GameState.Battle;
@@ -250,7 +254,6 @@ public sealed class BattleResultsUI : MonoBehaviour
         statsButton.gameObject.SetActive(menu&&(IsStatsOpen||!menuBlocked));
         // Keep the icon clickable on top of the stats overlay; second click closes it.
         if(IsStatsOpen)toolbar.SetAsLastSibling();
-        RefreshPlayLabel();
     }
     void SetManaHint(string value)
     {
@@ -294,7 +297,7 @@ public sealed class BattleResultsUI : MonoBehaviour
         if(castle!=null)
         foreach(var hero in heroes){
             if(hero==null||!hero.isPurchased||!hero.isInstalled)continue;
-            float cost=hero.IsSupport&&hero.Support!=null&&hero.Support.stage==2?hero.Support.ManaCost:hero.IsFireMage&&hero.FireMagic!=null?hero.FireMagic.ManaFor(hero.fireActiveEvolution):
+            float cost=hero.IsIceMage&&hero.Ice!=null?hero.Ice.Stats.Mana:hero.IsSupport&&hero.Support!=null&&hero.Support.stage==2?hero.Support.ManaCost:hero.IsFireMage&&hero.FireMagic!=null?hero.FireMagic.ManaFor(hero.fireActiveEvolution):
                 hero.IsThunder?(hero.crossbowActiveEvolution==3?250f:500f):0f;
             if(cost>0){paid++;if(castle.currentMana<cost)unaffordable++;}
         }
@@ -304,9 +307,10 @@ public sealed class BattleResultsUI : MonoBehaviour
     {
         if(playText==null||game==null)return;
         bool battle=game.currentState==GameStateManager.GameState.Battle;
-        string label=battle?(autoBattle?"ВЫКЛ":"АВТО"):"В БОЙ";
+        bool cancel=PendingAutoWave;
+        string label=cancel?"ОТМЕНА":battle?(autoBattle?"ВЫКЛ":"АВТО"):"В БОЙ";
         if(playText.text!=label)playText.text=label;
-        playText.color=battle&&autoBattle?CastleUITheme.Red:CastleUITheme.Ivory;
+        playText.color=cancel||(battle&&autoBattle)?CastleUITheme.Red:CastleUITheme.Ivory;
     }
     void ToggleSpeed()
     {
@@ -318,11 +322,21 @@ public sealed class BattleResultsUI : MonoBehaviour
     public void ToggleAuto()
     {
         if(game.currentState!=GameStateManager.GameState.Battle)return;
-        autoBattle=!autoBattle;nextAutoUltimateCheck=0f;if(!autoBattle)SetManaHint("");RefreshPlayLabel();
+        autoBattle=!autoBattle;autoNextPending=false;nextAutoUltimateCheck=0f;
+        if(!autoBattle)SetManaHint("");RefreshPlayLabel();
     }
-    public void StopAuto(){autoBattle=false;SetManaHint("");RefreshPlayLabel();}
+    public bool TryCancelPendingAuto()
+    {
+        if(!PendingAutoWave)return false;
+        StopAuto();
+        // Leave the victory animation alone. Its continuation cannot start
+        // another wave once both auto flags have been cleared.
+        return true;
+    }
+    public void StopAuto(){autoBattle=false;autoNextPending=false;SetManaHint("");RefreshPlayLabel();}
     public void BeforeBattle()
     {
+        autoNextPending=false;
         nextAutoUltimateCheck=0f;autoCursor=0;autoErrors.Clear();SetManaHint("");
         if(animation!=null)StopCoroutine(animation);animation=null;
         if(banner!=null)banner.gameObject.SetActive(false);
@@ -333,6 +347,8 @@ public sealed class BattleResultsUI : MonoBehaviour
         if(!initialized||banner==null||bannerTitle==null||bannerDetail==null){StopAuto();return;}
         if(animation!=null)StopCoroutine(animation);
         if(!victory)StopAuto();
+        autoNextPending=victory&&autoBattle&&game.currentState==GameStateManager.GameState.Menu;
+        RefreshPlayLabel();
         bannerTitle.text=victory?"ПОБЕДА":"ПОРАЖЕНИЕ";
         bannerTitle.color=victory?CastleUITheme.Gold:CastleUITheme.Red;
         bannerDetail.text=victory?"Волна "+wave+" завершена  →  "+(wave+1):"Волна "+wave+"   •   Посмотри статистику боя";
@@ -354,7 +370,14 @@ public sealed class BattleResultsUI : MonoBehaviour
         t=0;
         while(t<.3f){t+=Time.unscaledDeltaTime;banner.anchoredPosition=new Vector2(0,Mathf.Lerp(0,banner.rect.height*1.65f,Mathf.Clamp01(t/.3f)));yield return null;}
         banner.gameObject.SetActive(false);animation=null;
-        if(victory&&autoBattle&&game.currentState==GameStateManager.GameState.Menu&&!WorldInputGuard.IsBlocked())game.StartBattle();
+        if(victory&&PendingAutoWave&&!WorldInputGuard.IsBlocked())
+        {
+            // Consume the inter-wave request BEFORE invoking the original
+            // StartBattle method; otherwise its cancel-button branch would
+            // mistake this automatic launch for a user click.
+            autoNextPending=false;
+            game.StartBattle();
+        }
         else if(game.currentState==GameStateManager.GameState.Menu)StopAuto();
     }
     void ToggleStats()
@@ -410,9 +433,16 @@ public sealed class BattleResultsUI : MonoBehaviour
         else if(tab==3)
         {
             rows.Add(Tuple.Create("Золото",selected.Gold.ToString("N0"),-1d,CastleUITheme.Icon(false)));
+            rows.Add(Tuple.Create("Из них: ульта Казначея",selected.HasActiveSupportRewards?
+                "+"+selected.TreasurerActiveGold.ToString("N0"):"—",-1d,CastleUITheme.Icon(false)));
             rows.Add(Tuple.Create("Изумруды",selected.Emeralds.ToString("N0"),-1d,CastleUITheme.Icon(true)));
             rows.Add(Tuple.Create("Опыт",selected.Experience.ToString("N0"),-1d,xpSprite));
+            rows.Add(Tuple.Create("Из них: ульта Хранителя",selected.HasActiveSupportRewards?
+                "+"+selected.LorekeeperActiveExperience.ToString("N0"):"—",-1d,xpSprite));
             rows.Add(Tuple.Create("Убито врагов",selected.Kills.ToString(),-1d,(Sprite)null));
+            if(selected.BossesFromWave>0)rows.Add(Tuple.Create("Босс волны",selected.BossesFromWave.ToString(),-1d,(Sprite)null));
+            if(selected.BossesFromGold>0)rows.Add(Tuple.Create("Босс Казначея",selected.BossesFromGold.ToString(),-1d,CastleUITheme.Icon(false)));
+            if(selected.BossesFromXp>0)rows.Add(Tuple.Create("Босс Хранителя",selected.BossesFromXp.ToString(),-1d,xpSprite));
             rows.Add(Tuple.Create("Урон по замку",Num(selected.CastleDamage),-1d,(Sprite)null));
             rows.Add(Tuple.Create("Время боя",TimeSpan.FromSeconds(selected.Duration).ToString(@"mm\:ss"),-1d,(Sprite)null));
         }
@@ -453,6 +483,8 @@ public sealed class BattleResultsUI : MonoBehaviour
     Sprite EffectIcon(string key)
     {
         if(string.IsNullOrEmpty(key))return bonusSprite;
+        if(key==IceMageCombat.SpellKey)return FrostArt.Fx(2);
+        if(key==IceMageCombat.SplashKey)return FrostArt.Fx(5);
         if(key=="Цепная молния")return lightningSprite;
         if(key=="Кровотечение")return bleedSprite;
         if(key.StartsWith("Горение",StringComparison.Ordinal)||key.StartsWith("Горящая земля",StringComparison.Ordinal)||key=="Дыхание дракона"){
@@ -487,7 +519,9 @@ public sealed class BattleResultsUI : MonoBehaviour
                 if(saved!=null)form=saved.Evolution;
             }
             Sprite sprite=null;
-            if(h.IsFireMage)sprite=form==1?h.fireMagicReady1:form==2?h.fireMagicReady2:form==3?h.firePhysicalReady1:form==4?h.firePhysicalReady2:null;
+            if(h.IsIceMage)sprite=FrostArt.Form(Mathf.Clamp(form,0,4));
+            else if(h.IsSupport&&h.Support!=null)sprite=h.Support.forms[Mathf.Clamp(form,0,2)];
+            else if(h.IsFireMage)sprite=form==1?h.fireMagicReady1:form==2?h.fireMagicReady2:form==3?h.firePhysicalReady1:form==4?h.firePhysicalReady2:null;
             else if(h.IsCrossbowman)sprite=form==1?h.crossbowReady1:form==2?h.crossbowReady2:form==3?h.crossbowThunderReady1:form==4?h.crossbowThunderReady2:null;
             else if(h.heroName=="Victoria")sprite=form==1?h.victoriaRedEvolution1ReadySprite:form==2?h.victoriaRedEvolution2ReadySprite:form==3?h.victoriaBlueEvolution1ReadySprite:form==4?h.victoriaBlueEvolution2ReadySprite:null;
             else if(h.heroName=="Bow Master")sprite=form==1?h.evolution1ReadySprite:form==2?h.evolution2ReadySprite:null;

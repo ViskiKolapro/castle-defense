@@ -238,7 +238,7 @@ public sealed class FireMageCombat : MonoBehaviour
         point.z=owner.transform.position.z;
         var ground=live[bestIndex].GetComponent<SpriteRenderer>();
         int layer=ground!=null?ground.sortingLayerID:(body!=null?body.sortingLayerID:0);
-        int order=ground!=null?Mathf.Max(-32768,ground.sortingOrder-1):19;
+        int order=RoadDepth.GroundOrder;
         float width=meteorWidth*(IsMagicStage(stage)?1.55f:1f);
         float top=Mathf.Max(point.y+5f,point.y+width);
         if(cam!=null&&cam.orthographic)top=Mathf.Max(top,cam.transform.position.y+cam.orthographicSize+width);
@@ -384,31 +384,12 @@ public sealed class FireMageCombat : MonoBehaviour
     }
     void PositionStatusIcons(Burning b)
     {
-        if(b.enemy==null)return;
-        var sr=b.enemy.GetComponent<SpriteRenderer>();
-        float width=sr!=null?Mathf.Max(.01f,sr.bounds.size.x):1f;
-        Vector3 anchor=sr!=null?new Vector3(sr.bounds.center.x,sr.bounds.max.y,b.enemy.transform.position.z):b.enemy.transform.position+Vector3.up*.6f;
-        if(b.enemy.healthBarFill!=null&&b.enemy.healthBarFill.parent!=null){
-            var hp=b.enemy.healthBarFill.parent;
-            anchor=hp.TransformPoint(new Vector3(0f,.85f,-.1f));
-            width=Mathf.Max(.01f,Mathf.Abs(hp.lossyScale.x)*1.1f);
-        }
-        float size=Mathf.Clamp(width*.21f,.12f,.43f);
-        int count=b.stacks.Count+(b.markVisual!=null?1:0),index=0;
-        const int columns=5;
-        void Position(GameObject go)
-        {
-            if(go==null)return;
-            int col=index%columns,row=index/columns;
-            int rowCount=Mathf.Min(columns,count-row*columns);
-            go.transform.position=anchor+Vector3.up*(width*.17f+size*(1.0f+row*.95f))
-                +Vector3.right*((col-(rowCount-1)*.5f)*size*.95f);
-            var icon=go.GetComponent<SpriteRenderer>();
-            float scale=size/Mathf.Max(.001f,icon.sprite.bounds.size.x);
-            go.transform.localScale=new Vector3(scale,scale,1f);index++;
-        }
-        if(b.markVisual!=null)Position(b.markVisual);
-        foreach(var stack in b.stacks)Position(stack.visual);
+        if(b.enemy==null||b.enemy.IsDead)return;
+        var hud=b.enemy.StatusHud;
+        float size=hud.Small(Mathf.Clamp(hud.LegacyWidth*.21f,.12f,.43f));
+        if(b.markVisual!=null)hud.Icon(b.markVisual.GetComponent<SpriteRenderer>(),size,49);
+        foreach(var stack in b.stacks)
+            if(stack.visual!=null)hud.Icon(stack.visual.GetComponent<SpriteRenderer>(),size,50);
     }
     void KillVisual(GameObject visual)
     {
@@ -507,7 +488,7 @@ public sealed class FireMageCombat : MonoBehaviour
         float centerY=wave!=null?wave.roadCenterY:0f,half=Mathf.Max(.1f,wave!=null?wave.roadHeight*.5f:2f);
         right=Mathf.Max(left+.5f,right);
         var enemyBody=reference!=null?reference.GetComponent<SpriteRenderer>():null;
-        int order=enemyBody!=null?enemyBody.sortingOrder-1:19;
+        int order=RoadDepth.GroundOrder;
         int layer=enemyBody!=null?enemyBody.sortingLayerID:body!=null?body.sortingLayerID:0;
         float z=owner.transform.position.z;
         float height=centerY+half+.52f;
@@ -754,7 +735,11 @@ public sealed class FireMageCombat : MonoBehaviour
                 Vector3 pos=f.impactPoint+new Vector3(Mathf.Cos(angle)*f.radius.x*spread,Mathf.Sin(angle)*f.radius.y*spread+.12f,0f);
                 var flame=Visual("FireMageGroundFlame",meteorSprite,pos,f.radius.x*.24f,f.groundOrder);
                 var flameRenderer=flame.GetComponent<SpriteRenderer>();flameRenderer.sortingLayerID=f.groundLayer;flameRenderer.color=new Color(1f,.82f,.58f,.7f);
-                flame.transform.SetParent(group.transform,true);
+                // Same ground-depth sorting even if the shader is unavailable.
+                var anchor=FireMageGroundFireVfx.DepthAnchor(group.transform,
+                    pos-new Vector3(0f,.12f,0f),f.groundLayer,FireMageGroundFireVfx.FindRoad());
+                flameRenderer.sortingOrder=0;
+                flame.transform.SetParent(anchor,true);
                 mark.flames[j]=flame;
             }
         }

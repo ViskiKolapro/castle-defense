@@ -62,6 +62,7 @@ public class VictoriaEvolutionController : MonoBehaviour
         blue2Buy = FindButton(blue2Info, "VictoriaBlueElfEvolution2BuyButton");
         for (int i=0;i<6;i++) { lines[i]=FindImage(tree,"EvolutionLine"+(i+1)); if(lines[i]!=null) lines[i].raycastTarget=false; }
 
+        ConnectLines();
         Hook(back, CloseTree); Hook(red1Node, ()=>OpenInfo(red1Info)); Hook(red2Node, OpenRed2); Hook(blue1Node, ()=>OpenInfo(blue1Info)); Hook(blue2Node, OpenBlue2);
         Hook(red1Close, ReturnToTree); Hook(red2Close, ReturnToTree); Hook(blue1Close, ReturnToTree); Hook(blue2Close, ReturnToTree);
         Hook(red1Buy, ToggleRed1); Hook(red2Buy, ToggleRed2); Hook(blue1Buy, ToggleBlue1); Hook(blue2Buy, ToggleBlue2);
@@ -71,6 +72,43 @@ public class VictoriaEvolutionController : MonoBehaviour
         EnsureBlocker(); Refresh();
     }
 
+    // Keep the original tree and its button anchors. Connect all six strips
+    // behind their sprites. The horizontal strip overlaps both joint corners.
+    void ConnectLines()
+    {
+        var root=FindImage(tree,"VictoriaBaseImage");
+        if(root==null||red1Node==null||red2Node==null||blue1Node==null||blue2Node==null)return;
+        var a=root.rectTransform;
+        var l1=(RectTransform)red1Node.transform; var l2=(RectTransform)red2Node.transform;
+        var r1=(RectTransform)blue1Node.transform; var r2=(RectTransform)blue2Node.transform;
+        if(a.parent!=tree.transform||l1.parent!=a.parent||r1.parent!=a.parent||l2.parent!=a.parent||r2.parent!=a.parent)return;
+        float joint=Mathf.Lerp(a.anchoredPosition.y,r1.anchoredPosition.y,.52f);
+        float x=a.anchoredPosition.x, left=l2.anchoredPosition.x;
+        for(int i=0;i<6;i++)
+        {
+            if(lines[i]==null){
+                var go=new GameObject("EvolutionLine"+(i+1),typeof(RectTransform),typeof(Image));
+                go.transform.SetParent(tree.transform,false);
+                lines[i]=go.GetComponent<Image>();
+                go.transform.SetAsFirstSibling();
+            }
+            lines[i].gameObject.SetActive(true);lines[i].enabled=true;lines[i].raycastTarget=false;
+        }
+        PlaceLine(0,x,a.anchoredPosition.y-a.rect.height*.5f+2,x,joint);
+        PlaceLine(1,left,joint,x,joint);
+        PlaceLine(2,left,joint,left,l1.anchoredPosition.y+l1.rect.height*.5f-2);
+        PlaceLine(3,left,l1.anchoredPosition.y-l1.rect.height*.5f+2,left,l2.anchoredPosition.y+l2.rect.height*.5f-2);
+        PlaceLine(4,x,joint,x,r1.anchoredPosition.y+r1.rect.height*.5f-2);
+        PlaceLine(5,x,r1.anchoredPosition.y-r1.rect.height*.5f+2,x,r2.anchoredPosition.y+r2.rect.height*.5f-2);
+    }
+    void PlaceLine(int index,float x0,float y0,float x1,float y1)
+    {
+        var r=lines[index].rectTransform;
+        r.anchorMin=r.anchorMax=r.pivot=new Vector2(.5f,.5f);
+        r.localRotation=Quaternion.identity;
+        r.anchoredPosition=new Vector2((x0+x1)*.5f,(y0+y1)*.5f);
+        r.sizeDelta=new Vector2(Mathf.Abs(x1-x0)+6,Mathf.Abs(y1-y0)+6);
+    }
     public void ResetPanelsForPlay()
     {
         if(tree!=null) tree.SetActive(false); if(red1Info!=null) red1Info.SetActive(false); if(red2Info!=null) red2Info.SetActive(false); if(blue1Info!=null) blue1Info.SetActive(false); if(blue2Info!=null) blue2Info.SetActive(false);

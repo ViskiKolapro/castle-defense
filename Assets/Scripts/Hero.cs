@@ -96,7 +96,11 @@ public class Hero : MonoBehaviour
     public bool IsFireMage => heroName == "Fire Mage";
     public bool IsSupport => heroName=="Treasurer"||heroName=="Lorekeeper";
     public SupportHero Support => GetComponent<SupportHero>();
-    public bool UsesEmeraldPurchase => IsFireMage||IsSupport;
+    public bool IsIceMage => heroName == IceMageSetup.Name;
+    public IceMageCombat Ice => GetComponent<IceMageCombat>();
+    [Tooltip("Урон по замороженным и охлаждённым целям усиливает установленный Криомант.")]
+    public bool frostAligned;
+    public bool UsesEmeraldPurchase => IsFireMage||IsSupport||IsIceMage;
     public FireMageCombat FireMagic => GetComponent<FireMageCombat>();
     public bool IsCrossbowman => heroName == "Crossbowman";
     public bool IsPiercing => IsCrossbowman && (crossbowActiveEvolution == 1 || crossbowActiveEvolution == 2);
@@ -201,13 +205,14 @@ public class Hero : MonoBehaviour
     // Additive damage-buff layer. Percent bonuses in this layer are summed first,
     // then applied to the hero's normal level-scaled base damage.
     // Victoria Evolution I/II/Blue I currently each provide +100% base damage.
-    public float AdditiveDamageBonusPercent => IsFirePhysical ? FireMageCombat.PhysicalDamageBonus : IsPiercing ? 1.5f : IsThunder ? 1f : IsVictoria && victoriaActiveEvolution != 0 ? 1f : 0f;
+    public float AdditiveDamageBonusPercent => IsIceMage && Ice!=null ? Ice.Stats.AttackBonus : IsFirePhysical ? FireMageCombat.PhysicalDamageBonus : IsPiercing ? 1.5f : IsThunder ? 1f : IsVictoria && victoriaActiveEvolution != 0 ? 1f : 0f;
 
     public float EffectiveAttackCooldown
     {
         get
         {
             float value = attackCooldown / VictoriaAttackSpeedMultiplier / (IsPiercing ? 2.5f : IsThunder ? (1f + (crossbowActiveEvolution == 4 ? 1f : 0.5f) + (ThunderOverloaded ? 1f : 0f)) : 1f);
+            if(IsIceMage && Ice!=null)value/=1f+Ice.Stats.SpeedBonus;
             if(IsFirePhysical)value/=1f+FireMageCombat.PhysicalAttackSpeedBonus;
             if(FireDragonBuff)value/=1f+FireMageCombat.DragonAttackSpeedBonus;
             if (ultimateActive) value /= (1f + Mathf.Max(0f, ultimateAttackSpeedBonus));
@@ -376,6 +381,7 @@ public class Hero : MonoBehaviour
     void Shoot(Enemy target)
     {
         if (target == null) return;
+        if (IsIceMage) { Ice?.Fire(target); return; }
         if (IsFireMage) { FireMagic?.Fire(target); return; }
         GameObject shotPrefab = projectilePrefab;
         if (shotPrefab == null || firePoint == null)
@@ -410,7 +416,7 @@ public class Hero : MonoBehaviour
             }
             return;
         }
-        float shotDamage = RollAttackDamage(out bool critical);
+        float shotDamage = RollAttackDamage(out bool critical, target);
         if (target.IsBoss)
             shotDamage *= Mathf.Max(1f, bossDamageMultiplier);
         // Dodge/block are rolled NOW, before the arrow is launched. The exact
@@ -445,14 +451,16 @@ public class Hero : MonoBehaviour
         projectile.SetTarget(target, shotDamage, projectileSpeed, this, outcome);
     }
 
-    float RollAttackDamage(out bool critical)
+    float RollAttackDamage(out bool critical, Enemy frostTarget = null)
     {
         critical = false;
         if (combatType == CombatUnitType.Siege)
             return EffectiveDamage;
 
         float baseDamage = EffectiveDamage;
-        critical = Random.value < EffectiveCritChance;
+        float chance = EffectiveCritChance;
+        if(frostAligned) IceMageCombat.ApplyFrostBonus(this,frostTarget,ref baseDamage,ref chance);
+        critical = Random.value < chance;
         return critical ? baseDamage * Mathf.Max(1f, critMultiplier) : baseDamage;
     }
 
@@ -524,8 +532,9 @@ public class Hero : MonoBehaviour
         if (!installed)
         {
             if (thunderCombat != null) thunderCombat.ResetCombat();
+            if (IsIceMage) Ice?.ResetCombat();
             if (IsFireMage) FireMagic?.ResetCombat();
-        if(IsSupport)Support?.ResetCombat();
+            if (IsSupport) Support?.ResetCombat();
             StopAllCoroutines();
             ultimateRoutine = null;
             ultimateVisualRoutine = null;
@@ -693,6 +702,7 @@ public class Hero : MonoBehaviour
     public bool TryActivateUltimate()
     {
         if(IsSupport)return Support!=null&&Support.TryUltimate(false);
+        if (IsIceMage) return Ice!=null && Ice.TryUltimate();
         if (IsFireMage) return FireMagic != null && FireMagic.TryUltimate();
         if (Application.isPlaying && IsThunder) return ThunderRuntime.TryUltimate();
         if (!Application.isPlaying || !isPurchased || !isInstalled ||
@@ -783,6 +793,7 @@ public class Hero : MonoBehaviour
         if (!Application.isPlaying) return;
 
         if (thunderCombat != null) thunderCombat.ResetCombat();
+        if (IsIceMage) Ice?.ResetCombat();
         if (IsFireMage) FireMagic?.ResetCombat();
         if(IsSupport)Support?.ResetCombat();
         StopAllCoroutines();
@@ -810,6 +821,7 @@ public class Hero : MonoBehaviour
     {
         if (!Application.isPlaying) return;
         if (IsCrossbowman && thunderCombat != null) thunderCombat.ResetCombat();
+        if (IsIceMage) { Ice?.ResetCombat(); return; }
         if (IsFireMage) { FireMagic?.ResetCombat(); return; }
         if(IsSupport){Support?.ResetCombat();return;}
         if (!IsBowMaster()) return;
@@ -826,6 +838,7 @@ public class Hero : MonoBehaviour
 
     public void RefreshCombatHud()
     {
+        if (IsIceMage) Ice?.RefreshBar();
         if (IsFireMage) FireMagic?.RefreshBar();
         if(IsSupport)Support?.RefreshBar();
         if (IsThunder) ThunderRuntime.RefreshBar();

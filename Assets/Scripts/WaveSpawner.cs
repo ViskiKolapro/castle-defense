@@ -21,6 +21,9 @@ public class WaveSpawner : MonoBehaviour
 
     [Tooltip("Полная высота дороги. Поставь примерно равной высоте замка.")]
     public float roadHeight = 4f;
+    [Tooltip("Невидимые параллельные полосы. Враг может плавно сменить полосу.")]
+    [Range(3,15)] public int roadLaneCount = 7;
+    private int nextBossAppearance;
 
     [Tooltip("Насколько далеко за правым краем камеры рождаются враги.")]
     public float spawnOutsideScreen = 1f;
@@ -64,7 +67,7 @@ public class WaveSpawner : MonoBehaviour
 
     private int enemiesAlive;
     private Enemy activeBoss;
-    private bool goldBossSpawned,spawnPhaseDone;
+    private bool goldBossSpawned,spawnPhaseDone,failedGoldSpawn;
     private readonly System.Collections.Generic.List<Enemy> bosses=new System.Collections.Generic.List<Enemy>();
 
     private float fullWaveBarWidth;
@@ -100,6 +103,8 @@ public class WaveSpawner : MonoBehaviour
 
     void Start()
     {
+        RoadDepth.ConfigureCamera();
+        EnemyVisual.Warmup();
         currentWave = Mathf.Max(1, currentWave);
         if (lastCompletedWave < currentWave - 1)
             lastCompletedWave = currentWave - 1;
@@ -185,6 +190,10 @@ public class WaveSpawner : MonoBehaviour
             yield return new WaitForSeconds(timeBetweenWaves);
 
         if (!battleStarted) yield break;
+        activeBoss=null;
+        nextBossAppearance=Mathf.Max(0,currentWave/Mathf.Max(1,bossEveryWaves)-1);
+        bosses.Clear();
+        goldBossSpawned=failedGoldSpawn=spawnPhaseDone=false;
         IsWaveActive = true;
         WaveBattleStats.Begin(currentWave);
         UpdateWaveText();
@@ -237,21 +246,19 @@ public class WaveSpawner : MonoBehaviour
         // даже если обычные враги ещё живы.
         if (IsBossWave(currentWave))
         {
-            SpawnBoss();
+            SpawnBoss(WaveBattleStats.BossSource.Wave);
             SpawnBossEscort(currentWave);
         }
 
-        if(xpBoss)SpawnBoss();
+        if(xpBoss)SpawnBoss(WaveBattleStats.BossSource.Lorekeeper);
         spawnPhaseDone=true;
-        TrySpawnGoldBoss();
-        // A fifth Treasury cast during the final combat phase must also create a boss.
-        while (enemiesAlive > 0)
+        // Check even when the last enemy died during the same frame as cast five.
+        while(battleStarted)
         {
             TrySpawnGoldBoss();
+            if(enemiesAlive<=0)break;
             yield return null;
         }
-        TrySpawnGoldBoss();
-        while(enemiesAlive>0)yield return null;
 
         IsWaveActive = false;
         lastCompletedWave = currentWave;
@@ -409,8 +416,10 @@ public class WaveSpawner : MonoBehaviour
         if(options.Count>0)SpawnEnemy(options[Random.Range(0,options.Count)]);
     }
     void TrySpawnGoldBoss(){
-        if(!spawnPhaseDone||goldBossSpawned||!SupportHero.ConsumeBoss())return;
-        goldBossSpawned=true;SpawnBoss();
+        if(!spawnPhaseDone||goldBossSpawned||failedGoldSpawn||!SupportHero.BossPending)return;
+        if(!SpawnBoss(WaveBattleStats.BossSource.Treasurer)){failedGoldSpawn=true;return;}
+        goldBossSpawned=true;
+        SupportHero.ConfirmBossSpawn();
     }
     void SpawnEnemyForWave(int wave)
     {
@@ -458,11 +467,7 @@ public class WaveSpawner : MonoBehaviour
             spawnX = rightEdge + spawnOutsideScreen;
         }
 
-        float halfRoad = Mathf.Max(0f, roadHeight * 0.5f);
-        float spawnY = Random.Range(
-            roadCenterY - halfRoad,
-            roadCenterY + halfRoad
-        );
+        float spawnY=RoadDepth.LaneY(this,Random.Range(0,RoadDepth.LaneCount(this)));
 
         float spawnZ = spawnPoint != null ? spawnPoint.position.z : 0f;
         return new Vector3(spawnX, spawnY, spawnZ);
@@ -486,7 +491,10 @@ public class WaveSpawner : MonoBehaviour
         if (enemy != null)
         {
             enemy.SetWaveSpawner(this);
-            enemy.SetLaneTarget(spawnPosition.y);
+            EnemyAppearance kind=prefab==TankPrefab?EnemyAppearance.Tank:
+                prefab==FastPrefab?EnemyAppearance.Fast:EnemyAppearance.Normal;
+            enemy.SetAppearance(kind,this);
+            enemy.PlaceInLane(spawnPosition.y);
             enemy.ApplyWaveScaling(
                 currentWave,
                 enemyHealthGrowth,
@@ -517,14 +525,26 @@ public class WaveSpawner : MonoBehaviour
             SpawnEnemyForWave(wave);
     }
 
-    void SpawnBoss()
+    bool SpawnBoss(WaveBattleStats.BossSource source)
     {
-        GameObject prefab = bossPrefab != null ? bossPrefab : GetNormalPrefab();
-
-        if (prefab == null)
-            return;
-
-        Vector3 spawnPosition = GetEnemySpawnPosition();
+        GameObject prefab=bossPrefab;
+        if(prefab==null||prefab.GetComponent<Enemy>()==null)prefab=GetNormalPrefab();
+        if(prefab==null||prefab.GetComponent<Enemy>()==null)
+        {
+            Debug.LogError("Не найден префаб босса с Enemy. Источник — "+source);
+            return false;
+        }
+        Vector3 spawnPosition=GetEnemySpawnPosition();
+        float lane=bosses.Count==0?0f:bosses.Count%2==1 ? .25f:-.25f;
+        spawnPosition.y=RoadDepth.Snap(this,roadCenterY+lane*Mathf.Max(0f,roadHeight));
+        var camera=Camera.main;
+        if(camera!=null&&camera.orthographic)
+        {
+            var sr=prefab.GetComponent<SpriteRenderer>();
+            float half=sr!=null&&sr.sprite!=null?sr.sprite.bounds.extents.x*Mathf.Abs(prefab.transform.localScale.x*bossScaleMultiplier):.55f;
+            float width=camera.orthographicSize*camera.aspect;
+            spawnPosition.x=camera.transform.position.x+width-Mathf.Clamp(half+.1f,.15f,width*.4f);
+        }
 
         GameObject bossObject = Instantiate(
             prefab,
@@ -533,13 +553,18 @@ public class WaveSpawner : MonoBehaviour
         );
 
         bossObject.transform.localScale *= bossScaleMultiplier;
+        if(!bossObject.activeSelf)bossObject.SetActive(true);
 
         Enemy boss = bossObject.GetComponent<Enemy>();
 
         if (boss != null)
         {
             boss.SetWaveSpawner(this);
-            boss.SetLaneTarget(spawnPosition.y);
+            // Both forms use the very same prefab, attributes, rewards and scaling.
+            // Alternate across waves and simultaneous extra bosses without consuming combat RNG.
+            EnemyAppearance kind=(nextBossAppearance++&1)==0?EnemyAppearance.BossA:EnemyAppearance.BossB;
+            boss.SetAppearance(kind,this);
+            boss.PlaceInLane(spawnPosition.y);
             // Боссовые коэффициенты растут в 5 раз сильнее обычных.
             // Например 1.035 -> 1.175 (+17.5% вместо +3.5%).
             float bossHealthGrowth = 1f + (enemyHealthGrowth - 1f) * bossScalingPower;
@@ -582,8 +607,13 @@ public class WaveSpawner : MonoBehaviour
 
             // После окончания таймера та же полоса становится HP босса.
             SetWaveBarColor(bossWaveColor);
-            SetWaveBar(1f);
+            UpdateBossHealth(boss.currentHealth,boss.maxHealth);
+            WaveBattleStats.BossSpawned(source);
+            Debug.Log("Босс появился. Волна "+currentWave+" · "+source,boss);
+            return true;
         }
+        Destroy(bossObject);
+        return false;
     }
 
     public void EnemyDied(Enemy enemy)

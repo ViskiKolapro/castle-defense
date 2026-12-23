@@ -20,7 +20,13 @@ public static class EvolutionCardArt
         new Vector2(1144,890),new Vector2(1158,872),new Vector2(1178,857),new Vector2(1197,869),
         new Vector2(1210,890),new Vector2(1194,909),new Vector2(1178,925),new Vector2(1158,909)
     };
-    public static Sprite Frame(Sprite source)
+    public static Sprite SharedFrame()
+    {
+        if(cleanFrame!=null)return cleanFrame;
+        if(frameSource==null)frameSource=FireMageSetup.LoadEvolutionCard(1);
+        return Frame(frameSource);
+    }
+    static Sprite Frame(Sprite source)
     {
         if(source==null)return null;
         if(cleanFrame!=null&&frameSource==source)return cleanFrame;

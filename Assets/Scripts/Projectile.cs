@@ -309,7 +309,7 @@ public class Projectile : MonoBehaviour
                     ConsiderEnemySorting(prefab);
         }
 
-        int order = groundSortingKnown ? Mathf.Max(-32768, groundEnemyOrder - 1) : sortingOrder - 1;
+        int order = Mathf.Min(RoadDepth.GroundOrder, groundSortingKnown ? Mathf.Max(-32768, groundEnemyOrder - 1) : sortingOrder - 1);
         SpriteRenderer main = GetComponent<SpriteRenderer>();
         if (main == null && arrowSprites.Length > 0) main = arrowSprites[0];
         int mainOrder = main != null ? main.sortingOrder : sortingOrder;

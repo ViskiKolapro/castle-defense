@@ -55,12 +55,12 @@ public static class SupportHeroSetup
         EnsureButton(panel,h);
         Debug.Log("SupportHeroes: "+name+" registered.");
     }
-    static void EnsureInRoster(HeroSlotManager slots,Hero h){
+    internal static void EnsureInRoster(HeroSlotManager slots,Hero h){
         var all=slots.additionalHeroes??Array.Empty<Hero>();
         if(Array.IndexOf(all,h)>=0)return;
         Array.Resize(ref all,all.Length+1);all[all.Length-1]=h;slots.additionalHeroes=all;
     }
-    static void EnsureButton(HeroPanelController panel,Hero h){
+    internal static void EnsureButton(HeroPanelController panel,Hero h){
         var scroll=panel.heroListPanel.GetComponentInChildren<ScrollRect>(true);
         if(scroll==null||scroll.content==null){Debug.LogError("SupportHeroes: HeroListPanel ScrollRect or Content not assigned.");return;}
         var old=scroll.content.Find(h.heroName+"ListButton");
@@ -71,32 +71,65 @@ public static class SupportHeroSetup
         var l=rect.gameObject.AddComponent<LayoutElement>();l.preferredHeight=55;rect.SetAsLastSibling();
         LayoutRebuilder.MarkLayoutForRebuild(scroll.content);
     }
-    // Keep six current heroes above the bottom edge. As more are added, preserve
-    // a comfortable row height and scroll vertically, rather than hiding entries.
+    // Keep the original 55-unit hero rows and the fixed scene viewport.
+    // The content, not the buttons or outer panel, grows as heroes are added.
     public static void Reflow(HeroPanelController panel){
         if(panel==null||panel.heroListPanel==null)return;
         var scroll=panel.heroListPanel.GetComponentInChildren<ScrollRect>(true);
         if(scroll==null||scroll.content==null)return;
-        var c=scroll.content;var group=c.GetComponent<VerticalLayoutGroup>();
-        if(group==null)return;
-        var view=scroll.viewport!=null?scroll.viewport:panel.heroListPanel.transform as RectTransform;
+        var c=scroll.content;
+        var group=c.GetComponent<VerticalLayoutGroup>();
+        if(group==null)group=c.gameObject.AddComponent<VerticalLayoutGroup>();
+        var fitter=c.GetComponent<ContentSizeFitter>();
+        if(fitter==null)fitter=c.gameObject.AddComponent<ContentSizeFitter>();
+
+        // Match the original scene: 55 high, 5 between rows, full width.
+        const float rowHeight=55f;
+        c.anchorMin=new Vector2(0,1);
+        c.anchorMax=new Vector2(1,1);
+        c.pivot=new Vector2(0,1);
+        c.sizeDelta=new Vector2(0,c.sizeDelta.y);
+        group.spacing=5f;
+        group.childAlignment=TextAnchor.UpperCenter;
+        group.childControlWidth=true;
+        group.childForceExpandWidth=true;
+        group.childControlHeight=true;
+        group.childForceExpandHeight=false;
+        group.childScaleHeight=false;
+        fitter.horizontalFit=ContentSizeFitter.FitMode.Unconstrained;
+        fitter.verticalFit=ContentSizeFitter.FitMode.PreferredSize;
+        fitter.enabled=true;
+
         var names=new[]{"TreasurerListButton","LorekeeperListButton"};
         foreach(var name in names){var b=c.Find(name);if(b!=null)b.SetAsLastSibling();}
-        int count=0;
-        foreach(Transform t in c)if(t.gameObject.activeSelf&&t.GetComponent<Button>()!=null)count++;
-        if(count==0)return;
-        float available=view!=null?view.rect.height:360f;
-        float height=Mathf.Clamp((available-group.padding.vertical-group.spacing*(count-1)-4)/count,46f,55f);
         foreach(Transform t in c){
-            var r=t as RectTransform;if(r==null||t.GetComponent<Button>()==null)continue;
-            r.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,height);
-            var le=t.GetComponent<LayoutElement>();if(le!=null){le.preferredHeight=height;le.minHeight=height;}
+            var r=t as RectTransform;
+            if(r==null||t.GetComponent<Button>()==null)continue;
+            var le=t.GetComponent<LayoutElement>();
+            if(le==null)le=t.gameObject.AddComponent<LayoutElement>();
+            le.ignoreLayout=false;
+            le.minHeight=le.preferredHeight=rowHeight;
+            le.flexibleHeight=0f;
+            r.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,rowHeight);
         }
-        scroll.vertical=true;scroll.horizontal=false;scroll.scrollSensitivity=30;
+
+        // Retain the original viewport and masking; never show rows outside it.
+        var view=scroll.viewport;
+        if(view!=null&&view.GetComponent<Mask>()==null&&view.GetComponent<RectMask2D>()==null)
+            view.gameObject.AddComponent<RectMask2D>();
+        scroll.vertical=true;
+        scroll.horizontal=false;
+        scroll.movementType=ScrollRect.MovementType.Clamped;
+        scroll.inertia=false;
+        scroll.elasticity=0f;
+        scroll.scrollSensitivity=30f;
+        scroll.StopMovement();
+        c.anchoredPosition=Vector2.zero;
         if(panel.heroListPanel.activeInHierarchy){
             Canvas.ForceUpdateCanvases();
             LayoutRebuilder.ForceRebuildLayoutImmediate(c);
-            scroll.verticalNormalizedPosition=1;
+            scroll.verticalNormalizedPosition=1f;
+            scroll.StopMovement();
         }else LayoutRebuilder.MarkLayoutForRebuild(c);
     }
     static Texture2D LoadTexture(string name,string suffix){

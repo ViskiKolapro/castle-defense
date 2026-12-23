@@ -242,7 +242,7 @@ public static class CastleUITheme
             foreach(var b in h.heroListPanel.GetComponentsInChildren<Button>(true))
             {
                 StyleButton(b);
-                Hero listed=b.name=="BowMasterListButton"?h.bowMaster:b.name=="VictoriaListButton"?h.victoria:b.name=="CrossbowmanListButton"?h.crossbowman:b.name=="FireMageListButton"?h.fireMage:SupportHeroSetup.FindByButton(b.name);
+                Hero listed=b.name=="BowMasterListButton"?h.bowMaster:b.name=="VictoriaListButton"?h.victoria:b.name=="CrossbowmanListButton"?h.crossbowman:b.name=="FireMageListButton"?h.fireMage:b.name==IceMageSetup.Name+"ListButton"?h.iceMage:SupportHeroSetup.FindByButton(b.name);
                 if(listed==null)continue;
                 var r=Rect(b.transform,"ListPortrait",new Vector2(0,0),new Vector2(.19f,1),new Vector2(8,3),new Vector2(-3,-3));
                 var image=ImageAt(r,Color.white,UIPortraitTrim.Visible(listed.readySprite!=null?listed.readySprite:listed.BaseReady));image.preserveAspect=true;image.type=Image.Type.Simple;
@@ -275,12 +275,12 @@ public static class CastleUITheme
         var block=Rect(panel.transform,"HeroStatRows",new Vector2(.51f,.40f),new Vector2(.96f,.72f),Vector2.zero,Vector2.zero);
         block.gameObject.SetActive(!empty && hero!=null);
         if(empty||hero==null)return;
-        string[] names={hero.IsFireMage?"Маг. урон":"Урон","Интервал атаки"};
+        string[] names={(hero.IsFireMage||hero.IsIceMage)?"Маг. урон":"Урон","Интервал атаки"};
         string[] values={Mathf.RoundToInt(hero.EffectiveDamage).ToString(),hero.EffectiveAttackCooldown.ToString("0.##")+" с"};
         bool supportOnly=hero.IsSupport&&hero.Support!=null;
         if(supportOnly){names[0]=hero.Support.IsGold?"Бонус золота":"Бонус опыта";values[0]="+"+(hero.Support.Bonus*100).ToString("0.##")+"%";}
         bool countBoss=supportOnly&&hero.Support.IsGold&&hero.Support.owned2;
-        if(countBoss){names[1]="Призыв босса";values[1]=hero.Support.casts+"/"+SupportHero.CastsPerBoss;}
+        if(countBoss){names[1]="Призыв босса";values[1]=hero.Support.pendingBoss>0?"Готов":hero.Support.casts+"/"+SupportHero.CastsPerBoss;}
         for(int i=0;i<2;i++)
         {
             float y=.54f-i*.49f;

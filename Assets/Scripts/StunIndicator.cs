@@ -18,17 +18,9 @@ public class StunIndicator : MonoBehaviour
         if (root == null || body == null) return;
         total = Mathf.Max(total, remaining);
         root.gameObject.SetActive(true);
-        Bounds bb = body.bounds;
-        float width = bb.size.x;
-        Vector3 anchor = new Vector3(bb.center.x, bb.max.y, transform.position.z);
-        if (enemy.healthBarFill != null && enemy.healthBarFill.parent != null)
-        {
-            var bar = enemy.healthBarFill.parent;
-            anchor = bar.TransformPoint(new Vector3(0, 0.85f, -0.1f));
-            width = Mathf.Abs(bar.lossyScale.x) * 1.1f;
-        }
-        float size = Mathf.Max(0.01f, width * enemy.bleedingIconWidth);
-        SetWorld(icon.transform, anchor + Vector3.up * (width * enemy.bleedingIconGap + size * 0.5f) + Vector3.right * (bleeding ? size * 0.55f : 0), size);
+        Bounds bb = enemy.DisplayBounds;
+        float size=enemy.StatusHud.Small(enemy.StatusHud.LegacyWidth*enemy.bleedingIconWidth);
+        enemy.StatusHud.Icon(icon,size,20);
         icon.sprite = frames[Mathf.Clamp(Mathf.CeilToInt(remaining / Mathf.Max(0.001f, total) * steps), 0, steps)];
         for (int i = 0; i < orbit.Length; i++)
         {
