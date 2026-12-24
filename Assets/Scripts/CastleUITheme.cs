@@ -122,7 +122,7 @@ public static class CastleUITheme
             amount.margin=Vector4.zero;
         }
         icon.gameObject.SetActive(true);
-        var img=ImageAt(icon,Color.white,emerald?(EvolutionCardArt.Gem()??Icon(true)):Icon(false));
+        var img=ImageAt(icon,Color.white,Icon(emerald));
         img.preserveAspect=true;img.raycastTarget=false;
     }
     public static void Panel(GameObject g)
@@ -162,7 +162,13 @@ public static class CastleUITheme
     }
     public static Sprite Icon(bool emerald)
     {
-        if(emerald && gem!=null)return gem;if(!emerald && coin!=null)return coin;
+        if(emerald)
+        {
+            var art=EvolutionCardArt.Gem();
+            if(art)return art;
+            if(gem)return gem;
+        }
+        else if(coin)return coin;
         const int n=48;var tex=new Texture2D(n,n,TextureFormat.RGBA32,false);
         for(int y=0;y<n;y++)for(int x=0;x<n;x++)
         {
@@ -189,7 +195,7 @@ public static class CastleUITheme
         if(text==null)return;var parent=text.transform.parent as RectTransform;if(parent==null)return;
         Panel(parent.gameObject);
         var r=Rect(parent,"CurrencyIcon",new Vector2(0,.5f),new Vector2(0,.5f),new Vector2(5,-10),new Vector2(25,10));
-        ImageAt(r,Color.white,Icon(emerald));r.SetAsLastSibling();
+        ImageAt(r,Color.white,Icon(emerald)).preserveAspect=true;r.SetAsLastSibling();
         Place(text.rectTransform,Vector2.zero,Vector2.one,new Vector2(28,0),new Vector2(-4,0));
         StyleText(text,22,emerald?Green:Gold,TextAlignmentOptions.Right);
     }

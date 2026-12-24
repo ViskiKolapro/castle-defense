@@ -66,6 +66,7 @@ public class PlayerProgress : MonoBehaviour
 
     void Update()
     {
+        if(pendingRewards)return;
         // Useful for development: if currency/XP is changed directly in the
         // Inspector during Play, refresh the HUD immediately.
         if (gold != lastInspectorGold || emeralds != lastInspectorEmeralds ||
@@ -84,19 +85,21 @@ public class PlayerProgress : MonoBehaviour
         lastInspectorExperience = currentExperience;
     }
 
+    bool pendingRewards;
+    void LateUpdate(){if(pendingRewards)UpdateUI();}
     public void AddGold(int amount)
     {
         long added = System.Math.Min(System.Math.Max(0, amount), long.MaxValue - System.Math.Max(0L,gold));
         gold += added;
         WaveBattleStats.Reward(added, 0, 0);
-        UpdateUI();
+        pendingRewards=true;
     }
 
     public void AddEmeralds(int amount)
     {
         emeralds += Mathf.Max(0, amount);
         WaveBattleStats.Reward(0, 0, Mathf.Max(0,amount));
-        UpdateUI();
+        pendingRewards=true;
     }
 
     public void AddExperience(int amount)
@@ -111,7 +114,7 @@ public class PlayerProgress : MonoBehaviour
             level++;
         }
 
-        UpdateUI();
+        pendingRewards=true;
     }
 
     public bool SpendGold(int amount)
@@ -138,6 +141,7 @@ public class PlayerProgress : MonoBehaviour
 
     void UpdateUI()
     {
+        pendingRewards=false;CacheInspectorValues();
         // Только числа, без подписей.
         if (goldText != null)
             goldText.text = CastleUITheme.Compact(gold);

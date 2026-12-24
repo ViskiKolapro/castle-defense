@@ -19,6 +19,14 @@ public class CityArcherSlotClick : MonoBehaviour
         baseScale = transform.localScale;
     }
 
+    void OnDisable()
+    {
+        if(clickAnimation==null)return;
+        StopCoroutine(clickAnimation);
+        transform.localScale=baseScale;
+        clickAnimation=null;
+    }
+
     void OnMouseDown()
     {
         if (WorldInputGuard.IsBlocked()) return;
@@ -29,6 +37,7 @@ public class CityArcherSlotClick : MonoBehaviour
 
         if (clickAnimation != null)
             StopCoroutine(clickAnimation);
+        else baseScale=transform.localScale;
         clickAnimation = StartCoroutine(ClickPulse());
 
         manager.OpenSquad(squadIndex);

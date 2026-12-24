@@ -5,11 +5,43 @@ using UnityEngine;
 public sealed class ThunderArcVisual : MonoBehaviour
 {
     static int effectSequence;
+    static readonly System.Collections.Generic.Stack<ThunderArcVisual> pool=new System.Collections.Generic.Stack<ThunderArcVisual>(32);
+    public static int Created {get;private set;}
+    public static int Reused {get;private set;}
+    bool simple,visible;
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetArcs(){pool.Clear();effectSequence=Created=Reused=0;}
+    internal static void Play(Enemy from,Enemy to,int stage,bool spirit)
+    {
+        ThunderArcVisual arc=null;
+        while(pool.Count>0&&!arc)arc=pool.Pop();
+        if(!arc)
+        {
+            arc=new GameObject("WhiteThunderBounce").AddComponent<ThunderArcVisual>();
+            Created++;
+        }
+        else {arc.gameObject.SetActive(true);Reused++;}
+        arc.Setup(from,to,stage,spirit);
+    }
+    void Release()
+    {
+        initialized=false;source=target=null;
+        gameObject.SetActive(false);
+        if(pool.Count<48)pool.Push(this);
+        else Destroy(gameObject);
+    }
+    LineRenderer Prepare(LineRenderer line,string id,int layer,int order)
+    {
+        if(!line)return ThunderFx.Stroke(transform,id,layer,order);
+        line.sortingLayerID=layer;line.sortingOrder=order;
+        return line;
+    }
     Enemy source,target;
     Vector3 a,b;
     LineRenderer core,halo;
     readonly LineRenderer[] branchCore=new LineRenderer[2], branchHalo=new LineRenderer[2];
     Vector3[] points;
+    readonly Vector3[][] strokeBuffers=new Vector3[33][];
     readonly Vector3[][] branches={new Vector3[6],new Vector3[5]};
     float born,delay,life,width,seed,scale;
     bool initialized;
@@ -17,37 +49,46 @@ public sealed class ThunderArcVisual : MonoBehaviour
     {
         source=from;target=to;a=ThunderFx.EnemyCenter(from);b=ThunderFx.EnemyCenter(to);
         born=Time.time;delay=stage==1?0f:.055f;life=stage==1?.29f:.23f;
-        var sr=to.GetComponent<SpriteRenderer>();
+        var sr=to.BodySprite;
         int layer=sr!=null?sr.sortingLayerID:0;
         int order=sr!=null?Mathf.Max(45,sr.sortingOrder+8):45;
         scale=sr!=null?Mathf.Clamp(sr.bounds.size.y,.4f,1.6f):1f;
         width=(stage==1?.056f:.034f)*scale*(spirit?1.08f:1f);
         seed=(++effectSequence % 10000)*.0317f;
-        int n=Mathf.Clamp(Mathf.CeilToInt(Vector3.Distance(a,b)*7f)+7,10,32);
-        points=new Vector3[n];
-        halo=ThunderFx.Stroke(transform,"WhiteBloom",layer,order);
-        core=ThunderFx.Stroke(transform,"WhiteCore",layer,order+1);
-        for(int i=0;i<2;i++){
-            branchHalo[i]=ThunderFx.Stroke(transform,"BranchBloom",layer,order);
-            branchCore[i]=ThunderFx.Stroke(transform,"BranchCore",layer,order+1);
+        simple=Time.timeScale>=2.5f;
+        int n=simple?12:Mathf.Clamp(Mathf.CeilToInt(Vector3.Distance(a,b)*7f)+7,10,32);
+        points=strokeBuffers[n]??(strokeBuffers[n]=new Vector3[n]);
+        halo=Prepare(halo,"WhiteBloom",layer,order);
+        core=Prepare(core,"WhiteCore",layer,order+1);
+        if(!simple)for(int i=0;i<2;i++)
+        {
+            branchHalo[i]=Prepare(branchHalo[i],"BranchBloom",layer,order);
+            branchCore[i]=Prepare(branchCore[i],"BranchCore",layer,order+1);
         }
-        initialized=true;SetVisible(delay==0f);
-        if(delay==0f)Render(0f);
+        initialized=true;
+        SetVisible(delay==0f);
+        if(visible)Render(0f);
     }
     void SetVisible(bool on)
     {
-        if(core!=null)core.enabled=on;if(halo!=null)halo.enabled=on;
-        for(int i=0;i<2;i++){if(branchCore[i]!=null)branchCore[i].enabled=on;if(branchHalo[i]!=null)branchHalo[i].enabled=on;}
+        visible=on;
+        core.enabled=halo.enabled=on;
+        for(int i=0;i<2;i++)
+        {
+            if(branchCore[i])branchCore[i].enabled=on&&!simple;
+            if(branchHalo[i])branchHalo[i].enabled=on&&!simple;
+        }
     }
     void LateUpdate()
     {
         if(!initialized)return;
         float t=Time.time-born-delay;
         if(t<0f)return;
-        if(t>=life){Destroy(gameObject);return;}
+        if(t>=life){Release();return;}
         if(source!=null)a=ThunderFx.EnemyCenter(source);
         if(target!=null)b=ThunderFx.EnemyCenter(target);
-        SetVisible(true);Render(t);
+        if(!visible)SetVisible(true);
+        Render(t);
     }
     float Noise(float k,float time)
     {
@@ -69,8 +110,10 @@ public sealed class ThunderArcVisual : MonoBehaviour
         float fade=Mathf.Clamp01((life-t)/Mathf.Max(.06f,life*.6f));
         float flicker=.84f+.16f*Mathf.Abs(Mathf.Sin(t*100f+seed));
         float opacity=fade*flicker;
+        CastleWorld.Flash(a,b,opacity*(width>.045f?.83f:.56f));
         ThunderFx.Draw(halo,points,width*3.6f,new Color(1,1,1,.32f*opacity),new Color(1,1,1,.20f*opacity));
         ThunderFx.Draw(core,points,width,new Color(1,1,1,opacity),new Color(1,1,1,.9f*opacity));
+        if(simple)return;
         for(int k=0;k<2;k++){
             Vector3[] branch=branches[k];
             int at=Mathf.Clamp(Mathf.RoundToInt((points.Length-1)*(k==0?.35f:.67f)),1,points.Length-2);

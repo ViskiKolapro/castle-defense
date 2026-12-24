@@ -95,13 +95,16 @@ public class Hero : MonoBehaviour
     }
     public bool IsFireMage => heroName == "Fire Mage";
     public bool IsSupport => heroName=="Treasurer"||heroName=="Lorekeeper";
-    public SupportHero Support => GetComponent<SupportHero>();
+    SupportHero cachedSupport;
+    public SupportHero Support => cachedSupport?cachedSupport:(cachedSupport=GetComponent<SupportHero>());
     public bool IsIceMage => heroName == IceMageSetup.Name;
-    public IceMageCombat Ice => GetComponent<IceMageCombat>();
+    IceMageCombat cachedIce;
+    public IceMageCombat Ice => cachedIce?cachedIce:(cachedIce=GetComponent<IceMageCombat>());
     [Tooltip("Урон по замороженным и охлаждённым целям усиливает установленный Криомант.")]
     public bool frostAligned;
     public bool UsesEmeraldPurchase => IsFireMage||IsSupport||IsIceMage;
-    public FireMageCombat FireMagic => GetComponent<FireMageCombat>();
+    FireMageCombat cachedFireMagic;
+    public FireMageCombat FireMagic => cachedFireMagic?cachedFireMagic:(cachedFireMagic=GetComponent<FireMageCombat>());
     public bool IsCrossbowman => heroName == "Crossbowman";
     public bool IsPiercing => IsCrossbowman && (crossbowActiveEvolution == 1 || crossbowActiveEvolution == 2);
     public bool IsThunder => IsCrossbowman && crossbowActiveEvolution >= 3;
@@ -177,6 +180,40 @@ public class Hero : MonoBehaviour
     private Enemy currentTarget;
     private bool hasShotAtCurrentTarget;
     private bool isAttacking;
+    HeroMotion motion;
+    bool motionUnavailable;
+    // Hold the actual equipped Aim art even between targets. No changes to FirePoint.
+    bool SustainedAim => aimSprite && (IsVictoria || IsCrossbowman || IsBowMaster());
+    void PoseHero()
+    {
+        if(!Application.isPlaying)return;
+        if(!ForestKeep.Active||!isPurchased||!isInstalled||!spriteRenderer||!spriteRenderer.enabled||!spriteRenderer.sprite)
+        {motion?.Hide();return;}
+        var game=GameStateManager.Instance;
+        bool holding=game && game.currentState==GameStateManager.GameState.Battle && SustainedAim;
+        if(holding && spriteRenderer.sprite!=aimSprite)spriteRenderer.sprite=aimSprite;
+        else if(game && game.currentState==GameStateManager.GameState.Menu && SustainedAim &&
+                readySprite && spriteRenderer.sprite!=readySprite)spriteRenderer.sprite=readySprite;
+        if(motionUnavailable)return;
+        try
+        {
+            if(motion==null)motion=new HeroMotion(this,spriteRenderer);
+            motion.Tick(isAttacking || holding);
+        }
+        catch(System.Exception ex)
+        {
+            motionUnavailable=true;
+            motion?.Dispose();motion=null;
+            spriteRenderer.forceRenderingOff=false;
+            Debug.LogWarning("Test08 · "+heroName+" — сохранена исходная поза. "+ex.Message,this);
+        }
+    }
+    internal void PlayCastPose(){motion?.Cast();}
+    public void PreviewIdleGesture(){motion?.Preview();}
+    internal static int RosterRevision {get;private set;}
+    void OnDisable(){RosterRevision++;motion?.Hide();}
+    void OnDestroy(){motion?.Dispose();motion=null;}
+
     private SpriteRenderer spriteRenderer;
 
     public int CurrentUpgradeCost
@@ -247,6 +284,7 @@ public class Hero : MonoBehaviour
 
     void OnEnable()
     {
+        RosterRevision++;
         ApplyReadySpriteInEditor();
     }
 
@@ -296,7 +334,8 @@ public class Hero : MonoBehaviour
         if (attackTimer > 0f)
             return;
 
-        if (currentTarget == null || currentTarget.IsDead)
+        if (DefendsGate) currentTarget=EnemyRoster.Defend();
+        else if (currentTarget == null || currentTarget.IsDead)
             SelectRandomTarget(false);
 
         if (!IsPiercing && currentTarget != null && hasShotAtCurrentTarget && currentTarget.IsExpectedDead)
@@ -316,7 +355,8 @@ public class Hero : MonoBehaviour
         isAttacking = true;
 
         // Если спрайты не назначены, герой продолжит работать как раньше — без анимации.
-        if (spriteRenderer != null && aimSprite != null)
+        bool hold=ForestKeep.Active && GameStateManager.Instance && SustainedAim;
+        if (spriteRenderer != null && aimSprite != null && spriteRenderer.sprite!=aimSprite)
             spriteRenderer.sprite = aimSprite;
 
         // Визуальная анимация не должна замедлять реальную скорострельность.
@@ -330,7 +370,12 @@ public class Hero : MonoBehaviour
             yield return new WaitForSeconds(effectiveDrawTime);
 
         // За время натяжения цель могла умереть. Тогда ищем новую живую цель.
-        if (target == null || target.IsDead || (!IsPiercing && hasShotAtCurrentTarget && target.IsExpectedDead))
+        if(DefendsGate)
+        {
+            target=currentTarget=EnemyRoster.Defend();
+            if(!target)attackTimer=0;
+        }
+        else if (target == null || target.IsDead || (!IsPiercing && hasShotAtCurrentTarget && target.IsExpectedDead))
         {
             SelectRandomTarget(!IsPiercing);
             target = currentTarget;
@@ -338,44 +383,31 @@ public class Hero : MonoBehaviour
 
         if (target != null && !target.IsDead)
         {
+            motion?.Shoot();
             Shoot(target);
             currentTarget = target;
             hasShotAtCurrentTarget = true;
         }
 
-        if (spriteRenderer != null && releaseSprite != null)
+        if (!hold && spriteRenderer != null && releaseSprite != null)
             spriteRenderer.sprite = releaseSprite;
 
         if (effectiveReleaseTime > 0f)
             yield return new WaitForSeconds(effectiveReleaseTime);
 
-        if (spriteRenderer != null && readySprite != null)
+        if (!hold && spriteRenderer != null && readySprite != null)
             spriteRenderer.sprite = readySprite;
 
         isAttacking = false;
     }
 
+    // Keep the original line, chain and splash targeting rules.
+    bool DefendsGate => !IsPiercing && !IsThunder && !(IsFireMage && fireActiveEvolution==4)
+        && !(IsIceMage && TryGetComponent<IceMageCombat>(out var mage) && mage.Stage==4);
     void SelectRandomTarget(bool avoidExpectedDead)
     {
-        Enemy[] enemies = FindObjectsByType<Enemy>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
-        List<Enemy> candidates = new List<Enemy>();
-
-        foreach (Enemy enemy in enemies)
-        {
-            if (enemy == null || enemy.IsDead) continue;
-            if (avoidExpectedDead && enemy.IsExpectedDead) continue;
-            candidates.Add(enemy);
-        }
-
-        if (candidates.Count == 0)
-        {
-            currentTarget = null;
-            hasShotAtCurrentTarget = false;
-            return;
-        }
-
-        currentTarget = candidates[Random.Range(0, candidates.Count)];
-        hasShotAtCurrentTarget = false;
+        currentTarget=EnemyRoster.Pick(avoidExpectedDead);
+        hasShotAtCurrentTarget=false;
     }
 
     void Shoot(Enemy target)
@@ -407,7 +439,7 @@ public class Hero : MonoBehaviour
             {
                 float angle = aim + (upgraded ? (i - 1) * crossbowSpreadAngle : 0f);
                 Vector2 direction = new Vector2(Mathf.Cos(angle * Mathf.Deg2Rad), Mathf.Sin(angle * Mathf.Deg2Rad));
-                GameObject bolt = Instantiate(shotPrefab, firePoint.position, Quaternion.identity);
+                GameObject bolt = Projectile.Rent(shotPrefab,firePoint.position,Quaternion.identity,upgraded?2:1);
                 if (!bolt.activeSelf) bolt.SetActive(true);
                 Projectile flight = bolt.GetComponent<Projectile>();
                 if (flight == null) flight = bolt.AddComponent<Projectile>();
@@ -427,7 +459,7 @@ public class Hero : MonoBehaviour
         if (critical && shotDamage > 0f) outcome |= CombatHitFlags.Critical;
         target.ReserveIncomingDamage(shotDamage);
 
-        GameObject arrow = Instantiate(shotPrefab, firePoint.position, Quaternion.identity);
+        GameObject arrow = Projectile.Rent(shotPrefab,firePoint.position,Quaternion.identity,0);
         if (!arrow.activeSelf) arrow.SetActive(true);
         Projectile projectile = arrow.GetComponent<Projectile>();
 
@@ -470,7 +502,7 @@ public class Hero : MonoBehaviour
 
         float hpVamp = victoriaActiveEvolution == 1 ? 0.08f : victoriaActiveEvolution == 2 ? 0.20f : victoriaActiveEvolution == 3 ? 0.05f : victoriaActiveEvolution == 4 ? 0.08f : 0f;
         float manaVamp = victoriaActiveEvolution == 3 ? 0.05f : victoriaActiveEvolution == 4 ? 0.08f : 0f;
-        Castle castle = FindAnyObjectByType<Castle>();
+        Castle castle = global::Castle.BattleCastle;
         if (castle != null)
         {
             if (hpVamp > 0f) castle.AddHealth(actualDamage * hpVamp);
@@ -516,6 +548,7 @@ public class Hero : MonoBehaviour
 
     public void SetInstalled(bool installed)
     {
+        RosterRevision++;
         isInstalled = installed;
 
         if (spriteRenderer == null)
@@ -531,6 +564,7 @@ public class Hero : MonoBehaviour
 
         if (!installed)
         {
+            motion?.Reset();motion?.Hide();
             if (thunderCombat != null) thunderCombat.ResetCombat();
             if (IsIceMage) Ice?.ResetCombat();
             if (IsFireMage) FireMagic?.ResetCombat();
@@ -702,9 +736,13 @@ public class Hero : MonoBehaviour
     public bool TryActivateUltimate()
     {
         if(IsSupport)return Support!=null&&Support.TryUltimate(false);
-        if (IsIceMage) return Ice!=null && Ice.TryUltimate();
-        if (IsFireMage) return FireMagic != null && FireMagic.TryUltimate();
-        if (Application.isPlaying && IsThunder) return ThunderRuntime.TryUltimate();
+        if(IsIceMage||IsFireMage||(Application.isPlaying&&IsThunder))
+        {
+            bool success=IsIceMage ? Ice!=null && Ice.TryUltimate() :
+                IsFireMage ? FireMagic!=null && FireMagic.TryUltimate() : ThunderRuntime.TryUltimate();
+            if(success)PlayCastPose();
+            return success;
+        }
         if (!Application.isPlaying || !isPurchased || !isInstalled ||
             !evolution1Purchased || !ultimateUnlocked || ultimateActive || ultimateCooldownRemaining > 0f)
             return false;
@@ -718,6 +756,7 @@ public class Hero : MonoBehaviour
             if (game.waveSpawner != null && !game.waveSpawner.IsWaveActive) return false;
         }
 
+        PlayCastPose();
         ultimateRoutine = StartCoroutine(UltimateRoutine());
         return true;
     }
@@ -792,6 +831,7 @@ public class Hero : MonoBehaviour
     {
         if (!Application.isPlaying) return;
 
+        motion?.Reset();
         if (thunderCombat != null) thunderCombat.ResetCombat();
         if (IsIceMage) Ice?.ResetCombat();
         if (IsFireMage) FireMagic?.ResetCombat();
@@ -947,6 +987,7 @@ public class Hero : MonoBehaviour
         if(!IsBowMaster())return false;
         EnsureUltimateBar();
         if(ultimateBarRect==null||ultimateBarFill==null)return false;
+        if(ForestKeep.Active){template=ultimateBarRect;return true;}
         if(!ultimateBarOffsetCaptured)FollowUltimateBar();
         if(!ultimateBarOffsetCaptured)return false;
         template=ultimateBarRect;slotOffset=ultimateBarLocalOffset;
@@ -956,6 +997,7 @@ public class Hero : MonoBehaviour
     void FollowUltimateBar()
     {
         if (ultimateBarRect == null) return;
+        if(ForestKeep.PinBar(this,ultimateBarRect,ultimateBarFill,ultimateBarCanvas))return;
         if (!ultimateBarOffsetCaptured)
         {
             // The existing UI was configured over slot 1. Use that slot as the
@@ -981,6 +1023,7 @@ public class Hero : MonoBehaviour
 
     void LateUpdate()
     {
+        PoseHero();
         // Slots and loaded progress can reposition the hero in the same frame.
         if (Application.isPlaying && IsBowMaster() &&
             ultimateBarRoot != null && ultimateBarRoot.activeInHierarchy)

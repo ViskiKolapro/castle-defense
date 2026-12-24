@@ -119,6 +119,9 @@ public sealed class FireMageCombat : MonoBehaviour
         public GameObject markVisual;
         public readonly List<BurnStack> stacks=new List<BurnStack>();
     }
+    readonly Dictionary<Enemy,Burning> byEnemy=new Dictionary<Enemy,Burning>(128);
+    readonly List<Vector3> centers=new List<Vector3>(128);
+    readonly List<Enemy> live=new List<Enemy>(128);
     readonly List<Burning> burning=new List<Burning>();
     readonly List<Scorch> scorches=new List<Scorch>();
     readonly List<Flight> flights=new List<Flight>();
@@ -136,7 +139,7 @@ public sealed class FireMageCombat : MonoBehaviour
     }
     static Vector3 Center(Enemy e)
     {
-        var sr=e.GetComponent<SpriteRenderer>();
+        var sr=e.BodySprite;
         return sr!=null?sr.bounds.center:e.transform.position;
     }
     GameObject Visual(string label,Sprite sprite,Vector3 pos,float width,int order)
@@ -206,11 +209,10 @@ public sealed class FireMageCombat : MonoBehaviour
         if(!BattleActive||cooldownRemaining>0f||meteorSprite==null)return false;
         int stage=Stage;
         float mana=ManaFor(stage);
-        var castle=FindAnyObjectByType<Castle>();
+        var castle=global::Castle.BattleCastle;
         if(castle==null||castle.currentMana<mana||(stage==4&&dragonSprite==null))return false;
-        var enemies=FindObjectsByType<Enemy>(FindObjectsInactive.Exclude,FindObjectsSortMode.None);
-        var centers=new List<Vector3>();
-        var live=new List<Enemy>();
+        var enemies=EnemyRoster.All;
+        centers.Clear();live.Clear();
         foreach(var e in enemies)if(e!=null&&!e.IsDead&&e.gameObject.activeInHierarchy){centers.Add(Center(e));live.Add(e);}
         if(centers.Count==0)return false;
         if(stage==4){
@@ -266,10 +268,10 @@ public sealed class FireMageCombat : MonoBehaviour
             minY=wave.roadCenterY-half+margin;
             maxY=wave.roadCenterY+half-margin;
         }
-        var castle=FindAnyObjectByType<Castle>();
+        var castle=global::Castle.BattleCastle;
         if(castle!=null){
             var sr=castle.GetComponent<SpriteRenderer>();
-            minX=(sr!=null&&sr.sprite!=null?sr.bounds.max.x:castle.transform.position.x)
+            minX=ForestKeep.SpellEdge(sr!=null&&sr.sprite!=null?sr.bounds.max.x:castle.transform.position.x)
                 +(shard?radius.x*.35f:0f);
         }
         if(cam!=null&&cam.orthographic){
@@ -313,6 +315,7 @@ public sealed class FireMageCombat : MonoBehaviour
         direction.Normalize();
         f.obj.transform.rotation=Quaternion.Euler(0,0,Mathf.Atan2(direction.y,direction.x)*Mathf.Rad2Deg+90f);
         f.obj.transform.position=head-direction*f.heightFraction;
+        CastleWorld.Meteor(head,f.impactPoint,t,f.shard);
     }
     void Scatter(Flight main)
     {
@@ -330,8 +333,10 @@ public sealed class FireMageCombat : MonoBehaviour
     }
     Burning StatusFor(Enemy enemy)
     {
-        var entry=burning.Find(b=>b.enemy==enemy);
-        if(entry==null){entry=new Burning{enemy=enemy};burning.Add(entry);}
+        if(!byEnemy.TryGetValue(enemy,out var entry))
+        {
+            entry=new Burning{enemy=enemy};burning.Add(entry);byEnemy.Add(enemy,entry);
+        }
         return entry;
     }
     void ApplyBurn(Enemy enemy,int source,int stage,int shardIndex=-1)
@@ -339,7 +344,9 @@ public sealed class FireMageCombat : MonoBehaviour
         if(enemy==null||enemy.IsDead||stage==0)return;
         bool physical=stage>=3;
         var entry=StatusFor(enemy);
-        var stack=entry.stacks.Find(b=>b.id==source);
+        BurnStack stack=null;
+        for(int i=0;i<entry.stacks.Count;i++)
+            if(entry.stacks[i].id==source){stack=entry.stacks[i];break;}
         if(stack==null){
             string effect=source==AttackBurn?"Горение: атаки":source==DragonBurn?"Горение: дракон":
                 source==DragonGroundBurn?"Горение: земля дракона":
@@ -379,8 +386,7 @@ public sealed class FireMageCombat : MonoBehaviour
     }
     bool IsMarked(Enemy enemy)
     {
-        var b=burning.Find(x=>x.enemy==enemy);
-        return b!=null&&b.markedUntil>Time.time;
+        return enemy && byEnemy.TryGetValue(enemy,out var b) && b.markedUntil>Time.time;
     }
     void PositionStatusIcons(Burning b)
     {
@@ -397,6 +403,7 @@ public sealed class FireMageCombat : MonoBehaviour
     }
     void RemoveBurn(Burning b)
     {
+        if(!object.ReferenceEquals(b.enemy,null))byEnemy.Remove(b.enemy);
         if(b.enemy!=null)b.enemy.fireBurnSlow=0;
         KillVisual(b.markVisual);
         foreach(var stack in b.stacks)KillVisual(stack.visual);
@@ -426,6 +433,7 @@ public sealed class FireMageCombat : MonoBehaviour
             }
             if(b.enemy==null||b.enemy.IsDead){RemoveBurn(b);burning.RemoveAt(i);continue;}
             b.enemy.fireBurnSlow=slow ? .10f:0f;
+            if(b.stacks.Count>0)CastleWorld.Ember(b.enemy.transform.position);
             if(now>=b.markedUntil){KillVisual(b.markVisual);b.markVisual=null;}
             if(b.stacks.Count==0&&b.markedUntil<=now){RemoveBurn(b);burning.RemoveAt(i);}
             else PositionStatusIcons(b);
@@ -440,7 +448,7 @@ public sealed class FireMageCombat : MonoBehaviour
             float step=Mathf.Max(0f,Mathf.Min(Time.time,mark.endTime)-mark.lastTick);
             if(step<=0f)continue;
             mark.lastTick+=step;
-            if(enemies==null)enemies=FindObjectsByType<Enemy>(FindObjectsInactive.Exclude,FindObjectsSortMode.None);
+            if(enemies==null)enemies=EnemyRoster.All;
             foreach(var e in enemies){
                 if(e==null||e.IsDead)continue;
                 if(!InEllipse(Center(e),mark.point,mark.radius))continue;
@@ -466,7 +474,7 @@ public sealed class FireMageCombat : MonoBehaviour
         if(f.stage!=4)return true;
         // Half the unmarked shot damage; each splash victim gets its own mark multiplier.
         ImpactBurst(center,SplashRadius.x*2f,SplashRadius.y/SplashRadius.x);
-        foreach(var e in FindObjectsByType<Enemy>(FindObjectsInactive.Exclude,FindObjectsSortMode.None)){
+        foreach(var e in EnemyRoster.All){
             if(e==null||e==target||e.IsDead||!InEllipse(Center(e),center,SplashRadius))continue;
             ApplyBurn(e,AttackBurn,4);
             e.TakePreparedDamage(f.damage*.5f*(IsMarked(e)?6f:1f),owner.heroName);
@@ -481,7 +489,7 @@ public sealed class FireMageCombat : MonoBehaviour
         var wave=game!=null?game.waveSpawner:null;
         if(wave==null)wave=FindAnyObjectByType<WaveSpawner>();
         var castleBody=castle.GetComponent<SpriteRenderer>();
-        float left=castleBody!=null&&castleBody.sprite!=null?castleBody.bounds.max.x:castle.transform.position.x;
+        float left=ForestKeep.SpellEdge(castleBody!=null&&castleBody.sprite!=null?castleBody.bounds.max.x:castle.transform.position.x);
         Camera cam=Camera.main;
         float right=wave!=null&&wave.spawnPoint!=null?wave.spawnPoint.position.x:left+12f;
         if(cam!=null&&cam.orthographic)right=cam.transform.position.x+cam.orthographicSize*cam.aspect+(wave!=null?Mathf.Max(0f,wave.spawnOutsideScreen):0f);
@@ -495,6 +503,7 @@ public sealed class FireMageCombat : MonoBehaviour
         float width=Mathf.Max(.5f,dragonWidth);
         var obj=Visual("FireMageDragon",dragonSprite,new Vector3(left-width*.46f,height,z),width,39);
         obj.GetComponent<SpriteRenderer>().sortingLayerID=layer;
+        CastleWorld.Bind(obj.GetComponent<SpriteRenderer>(),CastleWorld.Kind.Dragon);
         var road=Rect.MinMaxRect(left,centerY-half,right,centerY+half);
         float start=Time.time, travel=Mathf.Max(.1f,dragonFlightTime);
         var vfxRoot=new GameObject("FireMageDragonAnimatedFire");
@@ -525,9 +534,10 @@ public sealed class FireMageCombat : MonoBehaviour
         Vector3 mouth=center+new Vector3(d.width*.485f,-d.width*.075f,0f);
         if(d.visual!=null)d.visual.SetBreath(mouth,front,appear*fade);
         // Sweep the whole road: one direct breath hit per enemy per cast.
-        foreach(var e in FindObjectsByType<Enemy>(FindObjectsInactive.Exclude,FindObjectsSortMode.None)){
+        foreach(var e in EnemyRoster.All){
             if(e==null||e.IsDead||d.hit.Contains(e))continue;
             Vector3 position=e.transform.position;
+            if(ForestKeep.Active)position.y=e.GroundFeetY;
             if(position.x<d.road.xMin-.1f||position.x>front+.02f||position.y<d.road.yMin||position.y>d.road.yMax)continue;
             d.hit.Add(e);ApplyMark(e);ApplyBurn(e,DragonBurn,4);
             e.TakePreparedDamage(UltimateDamageFor(4)+.05f*e.maxHealth,owner.heroName,false,"Дыхание дракона",owner.heroName);
@@ -552,10 +562,11 @@ public sealed class FireMageCombat : MonoBehaviour
             float from=road.lastTick;
             road.lastTick=until;
             if(until>from){
-                if(enemies==null)enemies=FindObjectsByType<Enemy>(FindObjectsInactive.Exclude,FindObjectsSortMode.None);
+                if(enemies==null)enemies=EnemyRoster.All;
                 foreach(var e in enemies){
                     if(e==null||e.IsDead)continue;
                     var pos=e.transform.position;
+                    if(ForestKeep.Active)pos.y=e.GroundFeetY;
                     if(pos.x<road.area.xMin||pos.x>road.area.xMax||pos.y<road.area.yMin||pos.y>road.area.yMax)continue;
                     float ignite=road.IgnitionAt(pos.x);
                     // Clip the damage interval to the actual local ignition window.
@@ -600,6 +611,7 @@ public sealed class FireMageCombat : MonoBehaviour
             }else{
                 f.obj.transform.position=Vector3.MoveTowards(f.obj.transform.position,f.point,f.speed*dt);
                 f.obj.transform.Rotate(0,0,rotationSpeed*dt);
+                CastleWorld.Missile(f.obj.transform.position,CastleWorld.Shot.Fire);
                 if((f.obj.transform.position-f.point).sqrMagnitude>.000001f)continue;
             }
             // Remove from list BEFORE damage. A kill may synchronously finish the
@@ -614,7 +626,7 @@ public sealed class FireMageCombat : MonoBehaviour
                 if(f.stage==2&&!f.shard)f.groundDeadline=Time.time+3f;
                 LeaveScorch(f);
                 if(f.stage==2&&!f.shard)Scatter(f);
-                var enemies=FindObjectsByType<Enemy>(FindObjectsInactive.Exclude,FindObjectsSortMode.None);
+                var enemies=EnemyRoster.All;
                 foreach(var e in enemies)
                 {
                     if(epoch!=currentEpoch||!BattleActive)break;
@@ -726,6 +738,7 @@ public sealed class FireMageCombat : MonoBehaviour
             // The existing renderer still belongs to the gameplay patch and
             // remains available to its lifecycle logic, but is not drawn.
             if(living)renderer.enabled=false;
+            else FireMageGroundFireVfx.ClipSprite(renderer);
         }
         if(f.stage==2&&!living){
             mark.flames=new GameObject[f.shard?2:5];
@@ -738,6 +751,7 @@ public sealed class FireMageCombat : MonoBehaviour
                 // Same ground-depth sorting even if the shader is unavailable.
                 var anchor=FireMageGroundFireVfx.DepthAnchor(group.transform,
                     pos-new Vector3(0f,.12f,0f),f.groundLayer,FireMageGroundFireVfx.FindRoad());
+                FireMageGroundFireVfx.ClipSprite(flameRenderer);
                 flameRenderer.sortingOrder=0;
                 flame.transform.SetParent(anchor,true);
                 mark.flames[j]=flame;
@@ -776,7 +790,7 @@ public sealed class FireMageCombat : MonoBehaviour
         foreach(var mark in scorches)RemoveScorch(mark);
         scorches.Clear();
         foreach(var b in burning)RemoveBurn(b);
-        burning.Clear();
+        burning.Clear();byEnemy.Clear();live.Clear();centers.Clear();
         // One owner for every temporary sprite, even if an exception happened
         // before it was inserted into a flight/scorch list.
         if(effectsRoot!=null){effectsRoot.SetActive(false);Destroy(effectsRoot);effectsRoot=null;}
@@ -814,6 +828,7 @@ public sealed class FireMageCombat : MonoBehaviour
         if(!EnsureBar())return;
         bar.gameObject.SetActive(true);
         barFill.fillAmount=1f-Mathf.Clamp01(cooldownRemaining/EffectiveUltimateCooldown);
+        if(ForestKeep.PinBar(owner,bar,barFill,barCanvas))return;
         if(!(bar.parent is RectTransform parent)||Camera.main==null)return;
         var cam=Camera.main;
         Canvas canvas=barCanvas!=null?barCanvas.rootCanvas:null;

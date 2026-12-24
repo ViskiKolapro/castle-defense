@@ -58,6 +58,7 @@ public sealed class FireMageDragonVfx : MonoBehaviour
         var sr=go.AddComponent<SpriteRenderer>();sr.sprite=sprite;
         sr.sortingLayerID=layer;sr.sortingOrder=Mathf.Clamp(order,-32768,32767);
         if(material!=null)sr.sharedMaterial=material;
+        FireMageGroundFireVfx.ClipSprite(sr);
         sr.enabled=false;return sr;
     }
     static void Size(SpriteRenderer sr,float w,float h)

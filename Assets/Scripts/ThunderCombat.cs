@@ -24,7 +24,7 @@ public sealed class ThunderCombat : MonoBehaviour
     public bool TryUltimate()
     {
         if(owner==null || !owner.IsThunder || !owner.isPurchased || !owner.isInstalled || !BattleActive || Time.time<cooldownEnd) return false;
-        var castle=FindAnyObjectByType<Castle>();
+        var castle=global::Castle.BattleCastle;
         if(castle==null || !castle.SpendMana(owner.crossbowActiveEvolution==3?250:500)) return false;
         bool second=owner.crossbowActiveEvolution==4;
         cooldownLength=second?30f:15f; cooldownEnd=Time.time+cooldownLength;
@@ -73,6 +73,7 @@ public sealed class ThunderCombat : MonoBehaviour
     }
     void FollowBar()
     {
+        if(ForestKeep.PinBar(owner,bar,barFill,barCanvas))return;
         if(bar==null||!(bar.parent is RectTransform parent)||Camera.main==null)return;
         Camera cam=Camera.main;
         Canvas canvas=barCanvas!=null?barCanvas.rootCanvas:null;
@@ -118,6 +119,15 @@ public sealed class ThunderCombat : MonoBehaviour
         var waves=FindAnyObjectByType<WaveSpawner>();
         float height=heroBody!=null?heroBody.bounds.size.y:.8f;
         float width=heroBody!=null?heroBody.bounds.size.x:.8f;
+        if(ForestKeep.Active)
+        {
+            var twin=Resources.Load<Sprite>("ForestKeep/Watch/Cross4");
+            if(twin)
+            {
+                float size=TowerMiniature.Scale(twin,ForestKeep.SlotEdge);
+                height=twin.bounds.size.y*size;width=twin.bounds.size.x*size;
+            }
+        }
         float right=castleBody!=null?castleBody.bounds.max.x:castle.transform.position.x;
         float center=waves!=null?waves.roadCenterY:castle.transform.position.y;
         float half=waves!=null?waves.roadHeight*.5f:1.5f;
@@ -135,10 +145,7 @@ public sealed class ThunderCombat : MonoBehaviour
     {
         // Same selection rule as Hero: retain the current target until invalid,
         // then choose a random living target, avoiding reserved lethal hits.
-        var candidates=new List<Enemy>();
-        foreach(var e in FindObjectsByType<Enemy>(FindObjectsInactive.Exclude,FindObjectsSortMode.None))
-            if(e!=null&&!e.IsDead&&(!avoidExpectedDead||!e.IsExpectedDead))candidates.Add(e);
-        return candidates.Count>0?candidates[Random.Range(0,candidates.Count)]:null;
+        return EnemyRoster.Pick(avoidExpectedDead);
     }
     public void Fire(Vector3 fallbackOrigin,Enemy primary,bool spirit)
     {
@@ -151,13 +158,11 @@ public sealed class ThunderCombat : MonoBehaviour
         if(owner==null || !owner.IsThunder || owner.projectilePrefab==null || primary==null || primary.IsDead) return;
         bool upgraded=owner.crossbowActiveEvolution==4;
         float current=owner.EffectiveDamage*(spirit?.5f:1f);
-        var candidates=new List<Enemy>();
-        foreach(var e in FindObjectsByType<Enemy>(FindObjectsInactive.Exclude,FindObjectsSortMode.None))
-            if(e!=null && !e.IsDead && e!=primary) candidates.Add(e);
-        candidates.Sort((a,b)=>((Vector2)(a.transform.position-primary.transform.position)).sqrMagnitude.CompareTo(((Vector2)(b.transform.position-primary.transform.position)).sqrMagnitude));
+        Enemy next=null,last=null;
+        if(upgraded)EnemyRoster.Closest(primary,primary.transform.position,0,out next,out last);
         int count=upgraded?3:1;
         for(int i=0;i<count;i++) {
-            Enemy target=i==0?primary:i-1<candidates.Count?candidates[i-1]:primary;
+            Enemy target=i==0?primary:i==1 && next?next:i==2 && last?last:primary;
             bool crit=owner.combatType!=CombatUnitType.Siege && Random.value<owner.EffectiveCritChance;
             float raw=current*(crit?Mathf.Max(1f,owner.critMultiplier):1f);
             float prepared=target.PrepareIncomingDamage(raw,spirit,!spirit,out CombatHitFlags flags);
@@ -166,7 +171,7 @@ public sealed class ThunderCombat : MonoBehaviour
             Vector3 start=ShotOrigin(shooter,fallbackOrigin,upgraded,i,spirit);
             Vector2 direction=(Vector2)(ThunderFx.EnemyCenter(target)-start);
             float angle=direction.sqrMagnitude>.000001f?Mathf.Atan2(direction.y,direction.x)*Mathf.Rad2Deg:0f;
-            var go=Instantiate(owner.projectilePrefab,start,Quaternion.Euler(0,0,angle));
+            var go=Projectile.Rent(owner.projectilePrefab,start,Quaternion.Euler(0,0,angle),spirit?4:3);
             if(!go.activeSelf)go.SetActive(true);
             var p=go.GetComponent<Projectile>(); if(p==null)p=go.AddComponent<Projectile>();
             p.SetThunder(target,prepared,current,owner.projectileSpeed,flags,upgraded,spirit,owner.thunderChainRadius,
@@ -184,6 +189,7 @@ public sealed class ThunderCombat : MonoBehaviour
         float x=triple?(spirit?.84f:.83f):.84f;
         float y=triple?(spirit?.657f:.65f):.61f;
         if(triple)y+=(1-index)*(spirit?.031f:.031f);
+        if(spirit && sprite.name=="Cross4"){x=.867f;y=.5f+(1-index)*.031f;}
         Vector2 q=new Vector2(sprite.rect.width*x,sprite.rect.height*y)-sprite.pivot;
         if(sr.flipX)q.x=-q.x;if(sr.flipY)q.y=-q.y;
         return sr.transform.TransformPoint(new Vector3(q.x/sprite.pixelsPerUnit,q.y/sprite.pixelsPerUnit,0f));
@@ -197,23 +203,17 @@ public sealed class ThunderCombat : MonoBehaviour
         }
         // Snapshot alive candidates at each stage. No global visited collection:
         // a later branch may return to the first target or converge on another.
-        var frontier=new List<Enemy>{initial};
+        Enemy branchA=null,branchB=null;
         float magic=.3f*ownerDamage+300f;
         for(int stage=1;stage<=2;stage++) {
-            var next=new List<Enemy>();
-            foreach(var source in frontier) {
-                if(source==null)continue;
-                Vector3 from=source.transform.position;
-                var targets=new List<Enemy>();
-                foreach(var target in FindObjectsByType<Enemy>(FindObjectsInactive.Exclude,FindObjectsSortMode.None)) {
-                    if(target==null || target==source || target.IsDead)continue;
-                    if(radius>0 && Vector2.Distance(from,target.transform.position)>radius)continue;
-                    targets.Add(target);
-                }
-                targets.Sort((a,b)=>((Vector2)(a.transform.position-from)).sqrMagnitude.CompareTo(((Vector2)(b.transform.position-from)).sqrMagnitude));
-                int n=Mathf.Min(2,targets.Count);
-                for(int i=0;i<n;i++) {
-                    var t=targets[i]; if(t==null || t.IsDead)continue;
+            int count=stage==1?1:2;
+            for(int j=0;j<count;j++) {
+                var source=stage==1?initial:(j==0?branchA:branchB);
+                if(!source)continue;
+                EnemyRoster.Closest(source,source.transform.position,radius,out var first,out var second);
+                for(int i=0;i<2;i++) {
+                    var t=i==0?first:second;
+                    if(!t||t.IsDead)continue;
                     ThunderFx.ChainArc(source,t,stage,spirit);
                     // Magic never rolls a physical dodge, miss, crit or block.
                     t.TakePreparedDamage(magic,statsSource,spirit,"Цепная молния",statsOwner);
@@ -221,11 +221,10 @@ public sealed class ThunderCombat : MonoBehaviour
                         t.ApplyElectro(stage==1?.5f:.25f);
                         if(upgraded) { float strength=Mathf.Pow(.6f,stage); t.ApplyShock(.9f*strength,.5f*strength,3f); }
                     }
-                    next.Add(t);
+                    if(stage==1){if(i==0)branchA=t;else branchB=t;}
                 }
             }
-            frontier=next;
-            if(frontier.Count==0)break;
+
         }
     }
 }

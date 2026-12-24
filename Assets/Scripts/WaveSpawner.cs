@@ -179,8 +179,7 @@ public class WaveSpawner : MonoBehaviour
         foreach (Projectile projectile in projectiles)
         {
             if (projectile == null) continue;
-            projectile.gameObject.SetActive(false);
-            Destroy(projectile.gameObject);
+            projectile.Recycle();
         }
     }
 
@@ -542,6 +541,7 @@ public class WaveSpawner : MonoBehaviour
         {
             var sr=prefab.GetComponent<SpriteRenderer>();
             float half=sr!=null&&sr.sprite!=null?sr.sprite.bounds.extents.x*Mathf.Abs(prefab.transform.localScale.x*bossScaleMultiplier):.55f;
+            if(ForestKeep.Active)half=Mathf.Max(half,EnemyVisual.OldTank(roadHeight)*4f*.49f);
             float width=camera.orthographicSize*camera.aspect;
             spawnPosition.x=camera.transform.position.x+width-Mathf.Clamp(half+.1f,.15f,width*.4f);
         }
@@ -620,7 +620,7 @@ public class WaveSpawner : MonoBehaviour
     {
         enemiesAlive = Mathf.Max(0, enemiesAlive - 1);
 
-        if(enemy.IsBoss){bosses.Remove(enemy);activeBoss=bosses.Count>0?bosses[0]:null;UpdateBossHealth(0,1);}
+        if(enemy.IsBoss){if(bosses.Remove(enemy)&&bosses.Count==0)bossNoticeEnd=Time.unscaledTime+2.8f;activeBoss=bosses.Count>0?bosses[0]:null;UpdateBossHealth(0,1);}
     }
 
     public void UpdateBossHealth(float currentHealth, float maxHealth)
@@ -660,8 +660,13 @@ public class WaveSpawner : MonoBehaviour
             waveBarImage.color = color;
     }
 
+    public float ProgressShown {get;private set;}=1f;
+    public int LivingBossCount=>bosses.Count;
+    float bossNoticeEnd;
+    public bool BossJustDefeated=>Time.unscaledTime<bossNoticeEnd;
     void SetWaveBar(float normalized)
     {
+        ProgressShown=Mathf.Clamp01(normalized);
         EnsureWaveBarGeometry();
         if (waveBarFill == null || !waveBarGeometryCaptured)
             return;

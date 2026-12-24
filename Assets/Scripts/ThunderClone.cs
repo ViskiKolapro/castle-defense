@@ -7,11 +7,31 @@ public sealed class ThunderClone : MonoBehaviour
     Hero owner; ThunderCombat combat; SpriteRenderer body, glow;
     float expires, nextShot, shootAt, readyAt; Enemy target; bool pending;
     bool hasShot;
+    Sprite pearl;
+    Material spectral;
+    float lastKick=-10f,hoverPhase;
+    void OnDestroy(){if(spectral)Destroy(spectral);}
+    void MakePearl(SpriteRenderer sr)
+    {
+        var p=new MaterialPropertyBlock();
+        sr.GetPropertyBlock(p);p.SetFloat("_CDKind",6f);
+        sr.sharedMaterial=spectral;sr.SetPropertyBlock(p);
+    }
     SortingGroup roadGroup; Transform groundPivot; WaveSpawner road;
     public void Setup(ThunderCombat runtime,Hero hero,SpriteRenderer source,float height)
     {
         owner=hero; combat=runtime; expires=Time.time+15f;
+        var shader=Resources.Load<Shader>("CastleWorld/WorldSprite");
+        if(shader&&shader.isSupported)pearl=Resources.Load<Sprite>("ForestKeep/Watch/Cross4");
         Vector3 scale=owner.transform.lossyScale;
+        if(pearl)
+        {
+            float size=ForestKeep.Active?TowerMiniature.Scale(pearl,ForestKeep.SlotEdge):height/pearl.bounds.size.y;
+            scale=new Vector3(size,size,1);
+            height=pearl.bounds.size.y*size;
+            spectral=new Material(shader){name="Spirit · pearl",hideFlags=HideFlags.DontSave};
+            hoverPhase=transform.position.y*3.26f;
+        }
         transform.localScale=new Vector3(Mathf.Abs(scale.x),Mathf.Abs(scale.y),1);
         // Use the same ground-foot sorting convention as enemies. Glow and
         // spirit remain a single depth unit; projectile muzzle stays unchanged.
@@ -26,10 +46,12 @@ public sealed class ThunderClone : MonoBehaviour
         var visual=new GameObject("SpiritBody");
         visual.transform.SetParent(groundPivot,false);
         visual.transform.localPosition=new Vector3(0,localHeight*.5f,0);
-        body=visual.AddComponent<SpriteRenderer>();body.sprite=hero.crossbowCloneReady;
+        body=visual.AddComponent<SpriteRenderer>();body.sprite=pearl?pearl:hero.crossbowCloneReady;
         if(source!=null){body.sharedMaterial=source.sharedMaterial;body.sortingLayerID=source.sortingLayerID;}
         body.sortingOrder=0;body.spriteSortPoint=SpriteSortPoint.Pivot;
         glow=ThunderFx.AddGlow(body,owner.thunderCloneGlow,true);
+        if(pearl){MakePearl(body);MakePearl(glow);}
+        CastleWorld.Bind(body,CastleWorld.Kind.Spirit,groundPivot);
         nextShot=Time.time;
     }
     void Update()
@@ -48,6 +70,7 @@ public sealed class ThunderClone : MonoBehaviour
                 // Like Hero: fire only after Draw/Aim, never from the Ready pose.
                 SetSprite(owner.crossbowCloneAim);
                 combat.FireFromAim(body,transform.position,target,true);
+                if(Time.time-lastKick>.17f)lastKick=Time.time;
                 hasShot=true;
             }
             pending=false;
@@ -65,7 +88,16 @@ public sealed class ThunderClone : MonoBehaviour
     }
     void LateUpdate()
     {
+        if(pearl && body)
+        {
+            float t=Mathf.Clamp01((Time.time-lastKick)/.19f);
+            float kick=Mathf.Sin(Mathf.PI*t)*(1-t);
+            float hover=.03f+.018f*Mathf.Sin(3.1f*Time.time+hoverPhase);
+            body.transform.SetLocalPositionAndRotation(
+                pearl.bounds.size.y*new Vector3(-.056f*kick,.5f+hover,0),
+                Quaternion.Euler(0,0,3.3f*kick));
+        }
         if(groundPivot!=null&&roadGroup!=null)roadGroup.sortingOrder=RoadDepth.Order(groundPivot.position.y,road);
     }
-    void SetSprite(Sprite s) { if(body!=null)body.sprite=s; if(glow!=null)glow.sprite=s; }
+    void SetSprite(Sprite s) { if(pearl)return; if(body!=null)body.sprite=s; if(glow!=null)glow.sprite=s; }
 }

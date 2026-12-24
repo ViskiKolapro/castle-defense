@@ -14,6 +14,7 @@ public class EmptyHeroSlotClick : MonoBehaviour
 
     void OnMouseDown()
     {
+        if(clickAnimation==null)baseScale=transform.localScale;
         if (WorldInputGuard.IsBlocked()) return;
         if (GameStateManager.Instance != null &&
             GameStateManager.Instance.currentState == GameStateManager.GameState.Battle)

@@ -176,7 +176,7 @@ public class CityArcherManager : MonoBehaviour
                     t = go.transform;
                     t.SetParent(transform, false);
                 }
-                t.position = new Vector3(left + col * formationSpacing.x, bottom + row * formationSpacing.y, castle.position.z);
+                t.position = new Vector3(left + col * formationSpacing.x, ForestKeep.ArcherRowY(row,bottom + row * formationSpacing.y), castle.position.z);
                 unitPositions[index] = t;
                 formationPreviewVisuals[index] = SetupFormationPreview(t);
             }
@@ -229,6 +229,19 @@ public class CityArcherManager : MonoBehaviour
         // Visual slot order is opposite to squad data order in the current scene.
         // Swap only the click binding; do not move either square.
         click.squadIndex = 1 - index;
+        if (ForestKeep.Active)
+        {
+            // The square marks one squad. The two rows remain a single click target.
+            float edge=ForestKeep.SlotEdge;
+            t.localScale=new Vector3(edge,edge,1);
+            col.size=controlSlotSize/edge;
+            Vector3 clickCenter=t.position;
+            t.position=ForestKeep.SquadMarkerAt(index,clickCenter);
+            col.offset=(Vector2)t.InverseTransformPoint(clickCenter);
+            sr.sprite=ForestKeep.MenuSquare();
+            sr.enabled=true;
+            sr.color=Color.white;
+        }
         return sr;
     }
 
@@ -239,6 +252,7 @@ public class CityArcherManager : MonoBehaviour
             if (controlSlotVisuals[i] == null) continue;
             bool show = !Application.isPlaying || (IsUnlocked && GameStateManager.Instance != null && GameStateManager.Instance.currentState == GameStateManager.GameState.Menu);
             controlSlotVisuals[i].gameObject.SetActive(show);
+            if(ForestKeep.Active)controlSlotVisuals[i].enabled=show;
         }
     }
 
@@ -272,6 +286,7 @@ public class CityArcherManager : MonoBehaviour
                     if (fp != null) combat.firePoint = fp;
                 }
                 spawnedUnits[index] = unit;
+                if(Application.isPlaying)CastleWorld.Bind(unit.GetComponent<SpriteRenderer>(),CastleWorld.Kind.Archer);
             }
             else if (!shouldExist && spawnedUnits[index] != null)
             {
@@ -281,7 +296,10 @@ public class CityArcherManager : MonoBehaviour
             }
 
             if (spawnedUnits[index] != null && unitPositions[index] != null)
+            {
                 spawnedUnits[index].transform.position = unitPositions[index].position;
+                ForestKeep.PlaceArcher(spawnedUnits[index]);
+            }
         }
     }
 

@@ -5,6 +5,18 @@ using System.Collections.Generic;
 // Scaled battle time drives flight, fade and thaw even at 3x.
 public sealed class FrostEffects
 {
+    // One equipped ice mage. Publish the ground mark in road coordinates;
+    // new fire patches also see it when the order of the casts is reversed.
+    static readonly int SealRect=Shader.PropertyToID("_KeepSealRect");
+    static readonly int SealTime=Shader.PropertyToID("_KeepSealTime");
+    static FrostEffects currentSeal;
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetSeal()
+    {
+        currentSeal=null;
+        Shader.SetGlobalVector(SealTime,Vector4.zero);
+        Shader.SetGlobalVector(SealRect,Vector4.zero);
+    }
     readonly SpriteRenderer owner;
     GameObject root;
     readonly Stack<SpriteRenderer> free=new Stack<SpriteRenderer>();
@@ -63,43 +75,68 @@ public sealed class FrostEffects
     }
     public void Burst(Vector3 p,float size)
     {
-        Fade(Acquire(5,p,size,size,39),.24f,.97f,.68f,Vector3.zero,0,20);
+        Fade(Acquire(5,p,size,size*IceBalance.GroundAspect,39),.24f,.97f,.68f,Vector3.zero);
         for(int i=0;i<4;i++)
         {
             float angle=i*90f+28f;
-            var v=new Vector3(Mathf.Cos(angle*Mathf.Deg2Rad),Mathf.Sin(angle*Mathf.Deg2Rad)*.75f,0);
+            var v=new Vector3(Mathf.Cos(angle*Mathf.Deg2Rad),Mathf.Sin(angle*Mathf.Deg2Rad)*IceBalance.GroundAspect,0);
             Fade(Acquire(1,p,size*.26f,size*.11f,38),.26f,.95f,-.15f,v*size*.64f,angle,25);
         }
+    }
+    static Sprite oval,lane;
+    static Sprite GroundMark(bool strip)
+    {
+        Sprite existing=strip?lane:oval;
+        if(existing)return existing;
+        const int w=512,h=256;
+        var pixels=new Color32[w*h];
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++)
+        {
+            float u=(2*x+1f)/w-1,v=(2*y+1f)/h-1;
+            float d=strip?Mathf.Max(Mathf.Abs(v),Mathf.Abs(u)):Mathf.Sqrt(u*u+v*v);
+            if(d>1)continue;
+            float edge=Mathf.Exp(-Mathf.Pow((1-d)*47,2));
+            float inner=Mathf.Exp(-Mathf.Pow((.91f-d)*98,2));
+            float frost=.5f+.5f*Mathf.Cos(52*u+4*Mathf.Sin(19*v))*Mathf.Sin(36*v-15*u);
+            float light=Mathf.Clamp01(.92f*edge+.53f*inner+.16f*frost);
+            pixels[y*w+x]=new Color(.17f+.83f*light,.68f+.32f*light,1,.20f+.19f*d+.61f*light);
+        }
+        var tex=new Texture2D(w,h,TextureFormat.RGBA32,false){wrapMode=TextureWrapMode.Clamp};
+        tex.SetPixels32(pixels);tex.Apply(false,true);
+        var result=Sprite.Create(tex,new Rect(0,0,w,h),new Vector2(.5f,.5f),100,0,SpriteMeshType.FullRect);
+        if(strip)lane=result;else oval=result;
+        return result;
     }
     public void Field(Vector2 center,Vector2 size,bool strip,float seconds,int layer,int order)
     {
         Vector3 pos=new Vector3(center.x,center.y,owner!=null?owner.transform.position.z:0f);
-        int cells=strip?Mathf.Max(3,Mathf.CeilToInt(size.x/(size.y*1.15f))):1;
+        currentSeal=this;
+        Shader.SetGlobalVector(SealRect,new Vector4(center.x,center.y,
+            2f/Mathf.Max(.001f,size.x),2f/Mathf.Max(.001f,size.y)));
+        Shader.SetGlobalVector(SealTime,new Vector4(Time.time,1f/Mathf.Max(.001f,seconds),strip?1f:0f,1f));
+        var rim=Acquire(4,pos,size.x,size.y,order);
+        rim.sortingLayerID=layer;
+        rim.sprite=GroundMark(strip);
+        var dims=rim.sprite.bounds.size;
+        rim.transform.localScale=new Vector3(size.x/dims.x,size.y/dims.y,1);
+        Fade(rim,seconds,1,0,Vector3.zero,0,0,.87f);
+        int cells=strip?Mathf.Max(2,Mathf.CeilToInt(size.x/(size.y*2f))):1;
         float dx=size.x/cells;
         for(int i=0;i<cells;i++)
         {
-            Vector3 spot=pos+Vector3.right*((i+.5f)*dx-size.x*.5f);
-            float width=strip?Mathf.Min(dx*1.5f,dx*(1+Mathf.Min(i,cells-i-1))):size.x;
-            var rune=Acquire(4,spot,width,size.y,order);
+            var spot=pos+Vector3.right*((i+.5f)*dx-size.x*.5f);
+            var rune=Acquire(4,spot,dx*.96f,Mathf.Min(dx*IceBalance.GroundAspect,size.y)*.96f,order+1);
             rune.sortingLayerID=layer;
-            Fade(rune,seconds,strip ? .53f:.82f,.13f,Vector3.zero,0,0,.76f);
-            if(strip&&i>0)
+            Fade(rune,seconds,.91f,.15f,Vector3.zero,0,0,.88f);
+            for(int k=0;k<12;k++)
             {
-                var bridge=Acquire(5,spot-Vector3.right*dx*.5f,dx*1.55f,size.y*.94f,order);
-                bridge.sortingLayerID=layer;
-                Fade(bridge,seconds,.62f,.19f,Vector3.zero,0,0,.71f);
-            }
-            int count=strip?5:10;
-            for(int k=0;k<count;k++)
-            {
-                float a=2*Mathf.PI*(k+.31f*i)/count;
-                var v=new Vector3(dx*Mathf.Cos(a)*.39f,size.y*Mathf.Sin(a)*.36f,0);
-                float scale=.10f+.07f*Mathf.Abs(Mathf.Sin(3.7f*i+2.2f*k));
+                float a=2*Mathf.PI*(k+.31f*i)/12;
+                var v=new Vector3(dx*Mathf.Cos(a)*.455f,size.y*Mathf.Sin(a)*.455f,0);
+                float scale=.085f+.075f*Mathf.Abs(Mathf.Sin(3.7f*i+2.2f*k));
                 var glint=Acquire(2,spot+v,scale,scale,order+2);
                 glint.sortingLayerID=layer;
-                Fade(glint,seconds*(.54f+.44f*scale/.17f),.94f,.40f,Vector3.up*(scale*1.7f),a*57.3f,84f,.28f);
+                Fade(glint,seconds*(.53f+2.7f*scale),.94f,.40f,Vector3.up*(scale*1.5f),a*57.3f,84f,.28f);
             }
-            if(!strip||i%2==0)Burst(spot,strip ? .73f:1.2f);
         }
     }
     public void Tick()
@@ -115,15 +152,18 @@ public sealed class FrostEffects
             t.localScale=p.scale*grow;
             t.SetPositionAndRotation(p.start+p.drift*(2*f-f*f),Quaternion.Euler(0,0,p.angle+p.spin*f));
             p.sr.color=new Color(1,1,1,p.opacity*fade);
+            if(p.sr.sprite!=null&&p.sr.sprite==FrostArt.Fx(4))CastleWorld.ColdField(p.start,p.sr.bounds.size,p.opacity*fade);
         }
     }
     public void Clear()
     {
+        if(currentSeal==this)ResetSeal();
         live.Clear();
         foreach(var sr in all)Release(sr);
     }
     public void Dispose()
     {
+        if(currentSeal==this)ResetSeal();
         live.Clear();free.Clear();all.Clear();
         if(root!=null)Object.Destroy(root);
     }

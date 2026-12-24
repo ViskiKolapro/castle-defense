@@ -7,8 +7,11 @@ using UnityEngine;
 public static class UIPortraitTrim
 {
     static readonly Dictionary<Sprite,Sprite> cache=new Dictionary<Sprite,Sprite>();
+    static readonly Dictionary<Sprite,Vector3> ground=new Dictionary<Sprite,Vector3>();
+    // Bottom offset and horizontal extents of the opaque boot pixels in the trimmed sprite.
+    public static Vector3 BootLine(Sprite sprite)=>sprite && ground.TryGetValue(sprite,out var v)?v:new Vector3(.024f,.24f,.56f);
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void Reset(){cache.Clear();}
+    static void Reset(){cache.Clear();ground.Clear();}
     public static Sprite Visible(Sprite source)
     {
         if(source==null)return null;
@@ -68,12 +71,17 @@ public static class UIPortraitTrim
             minX=Mathf.Min(minX,xx);maxX=Mathf.Max(maxX,xx);minY=Mathf.Min(minY,yy);maxY=Mathf.Max(maxY,yy);
         }
         if(maxX<minX||maxY<minY)return source;
+        int sole=minY,lo=maxX,hi=minX;
+        for(int row=sole;row<=Mathf.Min(maxY,sole+Mathf.Max(1,(maxY-sole)/20));row++)
+            for(int col=minX;col<=maxX;col++)if(pixels[row*w+col].a>=50){lo=Mathf.Min(lo,col);hi=Mathf.Max(hi,col);}
+        if(hi<=lo){lo=minX;hi=maxX;}
         // Keep a small symmetric padding around the visible sprite.
         int margin=Mathf.Max(1,Mathf.RoundToInt(Mathf.Max(maxX-minX+1,maxY-minY+1)*.025f));
         minX=Mathf.Max(0,minX-margin);minY=Mathf.Max(0,minY-margin);
         maxX=Mathf.Min(w-1,maxX+margin);maxY=Mathf.Min(h-1,maxY+margin);
         int cw=maxX-minX+1,ch=maxY-minY+1;
-        if(cw==w&&ch==h)return source;
+        Vector3 footprint=new Vector3((sole-minY)/(float)ch,(lo-minX)/(float)cw,(hi+1-minX)/(float)cw);
+        if(cw==w&&ch==h){ground[source]=footprint;return source;}
         var cropped=new Color32[cw*ch];
         for(int j=0;j<ch;j++)Array.Copy(pixels,(minY+j)*w+minX,cropped,j*cw,cw);
         var output=new Texture2D(cw,ch,TextureFormat.RGBA32,false);
@@ -81,6 +89,7 @@ public static class UIPortraitTrim
         output.SetPixels32(cropped);output.Apply(false,true);
         var sprite=Sprite.Create(output,new Rect(0,0,cw,ch),new Vector2(.5f,.5f),100f,0,SpriteMeshType.FullRect);
         sprite.name=source.name+"_UIVisible";
+        ground[sprite]=footprint;
         return sprite;
     }
 }

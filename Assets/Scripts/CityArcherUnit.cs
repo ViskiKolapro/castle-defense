@@ -24,6 +24,20 @@ public class CityArcherUnit : MonoBehaviour
     private bool isAttacking;
     private SpriteRenderer spriteRenderer;
 
+    ArcherSkin rig;
+    public bool Rigged=>rig!=null;
+    public void PrepareRig(SpriteRenderer source)
+    {
+        if(!Application.isPlaying || rig!=null)return;
+        var pose=ArcherSkin.Guard;
+        if(!pose)pose=UIPortraitTrim.Visible(aimSprite?aimSprite:readySprite);
+        if(!pose)return;
+        rig=ArcherSkin.Create(source,pose);
+        if(rig!=null)source.sprite=pose;
+    }
+    void LateUpdate(){if(Application.isPlaying)rig?.Tick();}
+
+    void OnDestroy(){rig?.Dispose();}
     void Awake() => ApplyReadySprite();
     void OnEnable() => ApplyReadySprite();
     void OnValidate() => ApplyReadySprite();
@@ -33,6 +47,7 @@ public class CityArcherUnit : MonoBehaviour
         if (spriteRenderer == null)
             spriteRenderer = GetComponent<SpriteRenderer>();
 
+        if(rig!=null)return;
         if (spriteRenderer != null && readySprite != null && (!Application.isPlaying || !isAttacking))
             spriteRenderer.sprite = readySprite;
     }
@@ -54,7 +69,7 @@ public class CityArcherUnit : MonoBehaviour
         if (attackTimer > 0f)
             return;
 
-        Enemy target = FindRandomTarget();
+        Enemy target = EnemyRoster.Defend();
         if (target == null)
             return;
 
@@ -67,7 +82,7 @@ public class CityArcherUnit : MonoBehaviour
     {
         isAttacking = true;
 
-        if (spriteRenderer != null && aimSprite != null)
+        if (rig==null && spriteRenderer != null && aimSprite != null)
             spriteRenderer.sprite = aimSprite;
 
         // Анимация укладывается внутрь cooldown и не снижает фактическую скорострельность.
@@ -76,19 +91,23 @@ public class CityArcherUnit : MonoBehaviour
         float remainingForRelease = Mathf.Max(0f, totalCadence - effectiveDrawTime);
         float effectiveReleaseTime = Mathf.Min(Mathf.Max(0f, releaseTime), remainingForRelease);
 
+        rig?.Draw(effectiveDrawTime,Mathf.Min(.29f,remainingForRelease));
         if (effectiveDrawTime > 0f)
             yield return new WaitForSeconds(effectiveDrawTime);
 
-        if (target == null || target.IsDead || target.IsExpectedDead)
-            target = FindRandomTarget();
+        target=EnemyRoster.Defend();
 
         if (target != null && !target.IsDead)
+        {
+            rig?.Release();
             Shoot(target);
+        }
+        else {attackTimer=0;rig?.Rest();}
 
         if (effectiveReleaseTime > 0f)
             yield return new WaitForSeconds(effectiveReleaseTime);
 
-        if (spriteRenderer != null && readySprite != null)
+        if (rig==null && spriteRenderer != null && readySprite != null)
             spriteRenderer.sprite = readySprite;
 
         isAttacking = false;
@@ -98,33 +117,15 @@ public class CityArcherUnit : MonoBehaviour
     {
         if (!Application.isPlaying) return;
 
+        rig?.Rest();
         StopAllCoroutines();
         isAttacking = false;
         attackTimer = 0f;
 
         if (spriteRenderer == null)
             spriteRenderer = GetComponent<SpriteRenderer>();
-        if (spriteRenderer != null && readySprite != null)
+        if (rig==null && spriteRenderer != null && readySprite != null)
             spriteRenderer.sprite = readySprite;
-    }
-
-    Enemy FindRandomTarget()
-    {
-        Enemy[] enemies = FindObjectsByType<Enemy>(FindObjectsSortMode.None);
-        List<Enemy> alive = new List<Enemy>();
-
-        foreach (Enemy enemy in enemies)
-            if (enemy != null && !enemy.IsDead && !enemy.IsExpectedDead)
-                alive.Add(enemy);
-
-        if (alive.Count == 0)
-        {
-            foreach (Enemy enemy in enemies)
-                if (enemy != null && !enemy.IsDead)
-                    alive.Add(enemy);
-        }
-
-        return alive.Count == 0 ? null : alive[Random.Range(0, alive.Count)];
     }
 
     void Shoot(Enemy target)
@@ -132,7 +133,7 @@ public class CityArcherUnit : MonoBehaviour
         if (target == null || projectilePrefab == null)
             return;
 
-        Vector3 spawnPosition = firePoint != null ? firePoint.position : transform.position;
+        Vector3 spawnPosition = rig!=null ? rig.ArrowOrigin : (firePoint != null ? firePoint.position : transform.position);
         float damage = squad.DamagePerArcher;
         bool critical = Random.value < Mathf.Clamp01(squad.critChance);
         if (critical)
@@ -142,11 +143,10 @@ public class CityArcherUnit : MonoBehaviour
         if (critical && damage > 0f) outcome |= CombatHitFlags.Critical;
         target.ReserveIncomingDamage(damage);
 
-        GameObject arrow = Instantiate(projectilePrefab, spawnPosition, Quaternion.identity);
+        GameObject arrow = Projectile.Rent(projectilePrefab,spawnPosition,Quaternion.identity,0);
         Projectile projectile = arrow.GetComponent<Projectile>();
         if (projectile != null)
             projectile.SetTarget(target, damage, squad.ProjectileSpeed, null, outcome, this);
-        else
-            target.ReleaseIncomingDamage(damage);
+        else {target.ReleaseIncomingDamage(damage);Destroy(arrow);}
     }
 }

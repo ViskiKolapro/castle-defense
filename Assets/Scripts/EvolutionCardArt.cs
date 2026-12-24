@@ -5,7 +5,8 @@ using UnityEngine;
 public static class EvolutionCardArt
 {
     static Sprite cleanFrame,originalGem;
-    static Sprite frameSource,gemSource;
+    static Sprite frameSource;
+    static float nextGemSearch;
     // Coordinates in the original 1536x1024 blank Fire Mage illustration, top-left origin.
     static readonly Vector2[] FrameOutline={
         new Vector2(884,88),new Vector2(895,56),new Vector2(931,42),new Vector2(952,51),
@@ -36,18 +37,99 @@ public static class EvolutionCardArt
     }
     public static Sprite Gem(HeroPanelController panel=null)
     {
-        Hero h=panel!=null?panel.crossbowman:null;
-        if(h==null){
-            foreach(var hero in Object.FindObjectsByType<Hero>(FindObjectsInactive.Include,FindObjectsSortMode.None))
-                if(hero!=null&&hero.IsCrossbowman&&hero.crossbowCard1!=null){h=hero;break;}
+        if(originalGem)return originalGem;
+        if(Time.realtimeSinceStartup<nextGemSearch)return null;
+        nextGemSearch=Time.realtimeSinceStartup+1f;
+        // The price is baked into Victoria's illustration even when she is owned.
+        // Look up the inactive info image, never the small node in the skill tree.
+        Sprite red=null,blue=null;
+        foreach(var image in Object.FindObjectsByType<UnityEngine.UI.Image>(FindObjectsInactive.Include,FindObjectsSortMode.None))
+        {
+            if(!image.sprite)continue;
+            if(image.name=="VictoriaRedEvolution1Image")red=image.sprite;
+            else if(image.name=="VictoriaBlueEvolution1Image")blue=image.sprite;
+            if(red&&blue)break;
         }
-        var source=h!=null?h.crossbowCard1:null;
-        if(source==null)return null;
-        if(originalGem!=null&&gemSource==source)return originalGem;
-        if(originalGem!=null){Object.Destroy(originalGem.texture);Object.Destroy(originalGem);}
-        gemSource=source;
-        originalGem=Cut(source,new Rect(1140f/1536f,94f/1024f,75f/1536f,77f/1024f),GemOutline);
+        if(red)originalGem=VictoriaGem(red);
+        if(!originalGem&&blue)originalGem=VictoriaGem(blue);
+        if(originalGem)return originalGem;
+        // Older scenes share their standard purchase art through the crossbow card.
+        Hero h=panel!=null?panel.crossbowman:null;
+        if(!h||!h.crossbowCard1)
+            foreach(var hero in Object.FindObjectsByType<Hero>(FindObjectsInactive.Include,FindObjectsSortMode.None))
+                if(hero&&hero.IsCrossbowman&&hero.crossbowCard1){h=hero;break;}
+        if(h&&h.crossbowCard1)
+        {
+            originalGem=Cut(h.crossbowCard1,new Rect(1140f/1536f,94f/1024f,75f/1536f,77f/1024f),GemOutline);
+            if(originalGem)originalGem.name="Emerald - Evolution price";
+        }
         return originalGem;
+    }
+    static Sprite VictoriaGem(Sprite source)
+    {
+        // Read only the price zone. Aqua facets distinguish the stone from the
+        // green button, its brass border, and the white number next to it.
+        var previous=RenderTexture.active;
+        RenderTexture rt=null;
+        Texture2D read=null,output=null;
+        try
+        {
+            var rect=source.textureRect;
+            if(rect.width<300||rect.height<200)return null;
+            const int w=288,h=174;
+            rt=RenderTexture.GetTemporary(w,h,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
+            Vector2 atlas=new Vector2(source.texture.width,source.texture.height);
+            var size=new Vector2(rect.width/atlas.x,rect.height/atlas.y);
+            var origin=new Vector2(rect.x/atlas.x,rect.y/atlas.y);
+            Graphics.Blit(source.texture,rt,Vector2.Scale(size,new Vector2(w/1536f,h/1024f)),
+                origin+Vector2.Scale(size,new Vector2(1024f/1536f,48f/1024f)));
+            RenderTexture.active=rt;
+            read=new Texture2D(w,h,TextureFormat.RGBA32,false);
+            read.ReadPixels(new Rect(0,0,w,h),0,0,false);
+            var pixels=read.GetPixels32();
+            var columns=new int[w];var rows=new int[h];
+            int left=0,right=w-1,bottom=0,top=h-1,count=0;
+            for(int y=6;y<h-6;y++)for(int x=24;x<w-20;x++)
+            {
+                var c=pixels[y*w+x];
+                if(c.a<128||c.g<125||c.b<75||c.g<c.r+48||c.b<c.r+24||c.b<c.g*.38f)continue;
+                columns[x]++;rows[y]++;count++;
+            }
+            // Ignore isolated colour fringes at the price digits and border.
+            while(left<w&&columns[left]<4)left++;
+            while(right>left&&columns[right]<4)right--;
+            while(bottom<h&&rows[bottom]<4)bottom++;
+            while(top>bottom&&rows[top]<4)top--;
+            int bw=right-left+1,bh=top-bottom+1;
+            if(count<120||bw<28||bh<28||bw>106||bh>106||bw<bh*.68f||bh<bw*.68f)return null;
+            const int side=80;
+            var dst=new Color32[side*side];
+            float cx=(left+right)*.5f,cy=(bottom+top)*.5f;
+            float radius=Mathf.Max(bw,bh)*.525f;
+            for(int y=0;y<side;y++)for(int x=0;x<side;x++)
+            {
+                float u=(x-39.5f)/37f,v=(y-39.5f)/37f;
+                if(!Inside(new Vector2(1177f+u*33f,891f-v*34f),GemOutline))continue;
+                int sx=Mathf.Clamp(Mathf.RoundToInt(cx+u*radius),0,w-1);
+                int sy=Mathf.Clamp(Mathf.RoundToInt(cy+v*radius),0,h-1);
+                dst[y*side+x]=pixels[sy*w+sx];
+            }
+            output=new Texture2D(side,side,TextureFormat.RGBA32,true);
+            output.wrapMode=TextureWrapMode.Clamp;output.filterMode=FilterMode.Trilinear;
+            output.SetPixels32(dst);output.Apply(true,true);
+            var result=Sprite.Create(output,new Rect(0,0,side,side),new Vector2(.5f,.5f),100,0,SpriteMeshType.FullRect);
+            result.name="Emerald - Victoria price";
+            output=null;
+            return result;
+        }
+        catch(System.Exception e){Debug.LogWarning("Victoria emerald: "+e.Message);return null;}
+        finally
+        {
+            RenderTexture.active=previous;
+            if(rt!=null)RenderTexture.ReleaseTemporary(rt);
+            if(read)Object.Destroy(read);
+            if(output)Object.Destroy(output);
+        }
     }
     static bool Inside(Vector2 point,Vector2[] poly)
     {

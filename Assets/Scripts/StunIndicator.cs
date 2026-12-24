@@ -13,15 +13,25 @@ public class StunIndicator : MonoBehaviour
     SpriteRenderer body;
     public void Show(float remaining, bool bleeding)
     {
-        if (remaining <= 0f) { if(root != null) root.gameObject.SetActive(false); total = 0; return; }
+        if (remaining <= 0f) { if(root && root.gameObject.activeSelf) root.gameObject.SetActive(false); total = 0; return; }
         if (root == null) Setup();
         if (root == null || body == null) return;
         total = Mathf.Max(total, remaining);
-        root.gameObject.SetActive(true);
-        Bounds bb = enemy.DisplayBounds;
+        if(!root.gameObject.activeSelf)root.gameObject.SetActive(true);
         float size=enemy.StatusHud.Small(enemy.StatusHud.LegacyWidth*enemy.bleedingIconWidth);
         enemy.StatusHud.Icon(icon,size,20);
         icon.sprite = frames[Mathf.Clamp(Mathf.CeilToInt(remaining / Mathf.Max(0.001f, total) * steps), 0, steps)];
+        // Keep the status icon and timer; skip the three orbiting stars at 3x.
+        bool fast=Time.timeScale>=2.5f;
+        if(fast)
+        {
+            if(orbit[0]&&orbit[0].enabled)foreach(var sr in orbit)sr.enabled=false;
+            return;
+        }
+        if(!orbit[0])for(int k=0;k<orbit.Length;k++)
+            orbit[k]=Make("OrbitStar",star,Mathf.Max(41,body.sortingOrder+3));
+        else if(!orbit[0].enabled)foreach(var sr in orbit)sr.enabled=true;
+        Bounds bb=enemy.DisplayBounds;
         for (int i = 0; i < orbit.Length; i++)
         {
             float a = Time.time * 15f + i * Mathf.PI * 2f / orbit.Length;
@@ -43,7 +53,6 @@ public class StunIndicator : MonoBehaviour
         root = new GameObject("StunStatus").transform; root.SetParent(transform, false);
         icon = Make("Icon", frames[steps], Mathf.Max(42, body.sortingOrder + 4));
         orbit = new SpriteRenderer[3];
-        for (int i = 0; i < orbit.Length; i++) orbit[i] = Make("OrbitStar", star, Mathf.Max(41, body.sortingOrder + 3));
     }
     SpriteRenderer Make(string name, Sprite sprite, int order)
     {

@@ -5,6 +5,20 @@ using UnityEngine.UI;
 [ExecuteAlways]
 public class Castle : MonoBehaviour
 {
+    // BattleScene has one castle. Resolve it once, including on a fresh scene load.
+    static Castle battleCastle;
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ClearBattleCache()=>battleCastle=null;
+    internal static Castle BattleCastle
+    {
+        get
+        {
+            if(!battleCastle||!battleCastle.gameObject.activeInHierarchy)
+                battleCastle=FindAnyObjectByType<Castle>();
+            return battleCastle;
+        }
+    }
+
     [Header("Castle Upgrade")]
     [Min(1)] public int castleLevel = 1;
     public float baseMaxHealth = 500f;
@@ -289,6 +303,18 @@ public class Castle : MonoBehaviour
         CastleUpgradeSlotClick click = upgradeSlotObject.GetComponent<CastleUpgradeSlotClick>();
         if (click == null) click = upgradeSlotObject.AddComponent<CastleUpgradeSlotClick>();
         click.castle = this;
+        if(Application.isPlaying && ForestKeep.Active)
+        {
+            // Only the underlying legacy tower renderer is meant to be hidden.
+            upgradeSlotRenderer.sprite=ForestKeep.MenuSquare();
+            upgradeSlotRenderer.color=Color.white;
+            upgradeSlotRenderer.enabled=true;
+            upgradeSlotRenderer.forceRenderingOff=false;
+            var box=upgradeSlotObject.GetComponent<BoxCollider2D>();
+            box.size=Vector2.one;box.offset=Vector2.zero;box.enabled=true;
+            var stone=GetComponent<SpriteRenderer>();
+            if(stone)upgradeSlotRenderer.sortingLayerID=stone.sortingLayerID;
+        }
     }
 
     Sprite CreateUpgradeSlotSprite()

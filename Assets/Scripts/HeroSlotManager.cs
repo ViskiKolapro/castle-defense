@@ -451,14 +451,30 @@ public class HeroSlotManager : MonoBehaviour
         float uniformScale = targetHeight / spriteHeight;
 
         hero.transform.localScale = new Vector3(uniformScale, uniformScale, 1f);
+        ForestKeep.SeatHero(renderer,hero.transform.position,targetHeight,cellWidth*ForestKeep.HeroWidth);
     }
 
-    Transform GetSlotTransform(int slotIndex)
+    public Transform GetSlotTransform(int slotIndex)
     {
         if (slotIndex < 1 || slotIndex > TotalSlots)
             return null;
 
-        return GetSlotsArray()[slotIndex - 1];
+        switch(slotIndex)
+        {
+            case 1:return slot1;
+            case 2:return slot2;
+            case 3:return slot3;
+            case 4:return slot4;
+            case 5:return slot5;
+            case 6:return slot6;
+            case 7:return slot7;
+            case 8:return slot8;
+            case 9:return slot9;
+            case 10:return slot10;
+            case 11:return slot11;
+            case 12:return slot12;
+            default:return null;
+        }
     }
 
     void RefreshSlots()
@@ -486,9 +502,14 @@ public class HeroSlotManager : MonoBehaviour
             // In battle the slot square stays as an invisible click area for ultimates.
             // Its renderer is hidden, so the player never sees the square.
             slotVisuals[i].gameObject.SetActive(shouldShow || (battle && occupied));
-            slotVisuals[i].enabled = shouldShow;
+            slotVisuals[i].enabled = shouldShow && !battle;
+            if (ForestKeep.Active) slotVisuals[i].color = Color.white;
 
             Collider2D col = slotVisuals[i].GetComponent<Collider2D>();
+            if(ForestKeep.Active && col is BoxCollider2D box)
+                box.size=battle && occupied
+                    ? new Vector2(Mathf.Min(cellWidth,slotSpacing.x),cellHeight)/ForestKeep.SlotEdge
+                    : Vector2.one;
             if (col != null)
                 col.enabled = Application.isPlaying &&
                     ((shouldShow && !occupied) || (battle && occupied));
@@ -513,13 +534,15 @@ public class HeroSlotManager : MonoBehaviour
 
         visual.transform.localPosition = Vector3.zero;
         visual.transform.localRotation = Quaternion.identity;
-        visual.transform.localScale = new Vector3(cellWidth * emptySlotFill, cellHeight * emptySlotFill, 1f);
+        visual.transform.localScale = ForestKeep.Active
+            ? new Vector3(ForestKeep.SlotEdge,ForestKeep.SlotEdge,1f)
+            : new Vector3(cellWidth * emptySlotFill, cellHeight * emptySlotFill, 1f);
 
         SpriteRenderer renderer = visual.GetComponent<SpriteRenderer>();
         if (renderer == null)
             renderer = visual.AddComponent<SpriteRenderer>();
 
-        renderer.sprite = CreateOutlinedSquareSprite();
+        renderer.sprite = ForestKeep.Active ? ForestKeep.MenuSquare() : CreateOutlinedSquareSprite();
         renderer.color = Color.white;
         renderer.sortingOrder = slotSortingOrder;
 

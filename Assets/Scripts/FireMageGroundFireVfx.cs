@@ -18,26 +18,42 @@ public sealed class FireMageGroundFireVfx : MonoBehaviour
         public float x,y,phase,seed,size;
         public bool smoke;
     }
-    static readonly int Mode=Shader.PropertyToID("_Mode"),Shape=Shader.PropertyToID("_Shape"),
+    static readonly int Wall=Shader.PropertyToID("_KeepWall"),Mode=Shader.PropertyToID("_Mode"),Shape=Shader.PropertyToID("_Shape"),
         Size=Shader.PropertyToID("_Size"),Timing=Shader.PropertyToID("_Timing"),
         Range=Shader.PropertyToID("_Range"),Seed=Shader.PropertyToID("_Seed"),Strength=Shader.PropertyToID("_Strength");
     readonly List<Surface> surfaces=new List<Surface>();
     readonly List<Particle> particles=new List<Particle>();
     // Shared GPU resources, warmed in loading instead of inside the first cast.
-    static Material sharedFireMaterial;
+    static Material sharedFireMaterial,edgeMaterial;
+    static MaterialPropertyBlock edgeProps;
+    public static void ClipSprite(SpriteRenderer sr)
+    {
+        if(!ForestKeep.Active||!sr)return;
+        if(!edgeMaterial)
+        {
+            var shader=Resources.Load<Shader>("CastleWorld/WorldSprite");
+            if(!shader||!shader.isSupported)return;
+            edgeMaterial=new Material(shader){name="Gate · cropped effects",hideFlags=HideFlags.DontSave};
+            edgeProps=new MaterialPropertyBlock();
+        }
+        sr.sharedMaterial=edgeMaterial;
+        sr.GetPropertyBlock(edgeProps);
+        edgeProps.SetVector(Wall,ForestKeep.FireBoundary);
+        edgeProps.SetFloat("_CDKind",-1);
+        sr.SetPropertyBlock(edgeProps);
+    }
     static Sprite sharedQuad;
     static bool warned;
     Material mat;
     Sprite quad;
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetShared(){sharedFireMaterial=null;sharedQuad=null;warned=false;}
+    static void ResetShared(){if(edgeMaterial)Destroy(edgeMaterial);edgeMaterial=null;edgeProps=null;sharedFireMaterial=null;sharedQuad=null;warned=false;}
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     static void WarmUpAtLoad(){EnsureShared();}
     static bool EnsureShared()
     {
         if(sharedFireMaterial!=null&&sharedQuad!=null)return true;
-        var shader=Resources.Load<Shader>("FireMage/FireMageGroundFire");
-        if(shader==null)shader=Shader.Find("CastleDefense/LivingGroundFire");
+        var shader=Resources.Load<Shader>("ForestKeep/KeepGroundFire");
         if(shader==null||!shader.isSupported){
             if(!warned){warned=true;Debug.LogWarning("Fire Mage: living fire shader unavailable; using sprite fallback.");}
             return false;
@@ -87,7 +103,8 @@ public sealed class FireMageGroundFireVfx : MonoBehaviour
                 float laneY=RoadDepth.LaneY(road,row);
                 if(laneY<area.yMin||laneY>area.yMax)continue;
                 float baseY=Mathf.Max(area.yMin+.015f,laneY-cell*.24f);
-                FlameRow(baseY,cell,18.1f+row*21.7f,flameStrength);
+                float seed=18.1f+row*21.7f;
+                FlameRow(baseY,cell*(.94f+.37f*Hash(seed)),seed,flameStrength*(.90f+.1f*Hash(seed+3)));
             }
             FlameRow(area.yMin+cell*.09f,cell*.68f,343.8f,flameStrength*.73f);
             FlameRow(area.yMax-cell*.18f,cell*.75f,407.3f,flameStrength*.69f);
@@ -109,7 +126,7 @@ public sealed class FireMageGroundFireVfx : MonoBehaviour
             if(ellipse){float a=Hash(seed+1)*Mathf.PI*2;float r=Mathf.Sqrt(Hash(seed+9))*.88f;x=.5f+Mathf.Cos(a)*r*.5f;y=.5f+Mathf.Sin(a)*r*.5f;}
             // Wisps and sparks float in front of bodies but never in front of the HUD.
             var sr=Renderer(isSmoke?"Rising smoke":"Flying ember",RoadDepth.FrontOrder+1);
-            var props=new MaterialPropertyBlock();props.SetFloat(Mode,isSmoke?3:2);props.SetFloat(Seed,seed);
+            var props=new MaterialPropertyBlock();props.SetVector(Wall,ForestKeep.FireBoundary);props.SetFloat(Mode,isSmoke?3:2);props.SetFloat(Seed,seed);
             sr.SetPropertyBlock(props);sr.enabled=false;
             particles.Add(new Particle{renderer=sr,x=x,y=y,phase=Hash(seed+4.5f),seed=seed,
                 size=isSmoke?Mathf.Clamp(cell*.65f,.20f,.60f):.035f+.055f*Hash(seed+6),smoke=isSmoke});
@@ -162,8 +179,8 @@ public sealed class FireMageGroundFireVfx : MonoBehaviour
         sr.transform.position=new Vector3(pos.x,pos.y,z);
         sr.transform.localScale=new Vector3(size.x,size.y,1);
         var props=new MaterialPropertyBlock();
-        props.SetFloat(Mode,mode);props.SetFloat(Shape,ellipse?1:0);
-        props.SetVector(Size,new Vector4(size.x,size.y,0,0));props.SetVector(Range,new Vector4(min,span,0,0));
+        props.SetVector(Wall,ForestKeep.FireBoundary);props.SetFloat(Mode,mode);props.SetFloat(Shape,ellipse?1:0);
+        props.SetVector(Size,new Vector4(size.x,size.y,0,0));props.SetVector(Range,new Vector4(min,span,area.yMin,area.height));
         props.SetFloat(Seed,seed);props.SetFloat(Strength,strength);
         surfaces.Add(new Surface{renderer=sr,props=props});
     }
@@ -172,6 +189,7 @@ public sealed class FireMageGroundFireVfx : MonoBehaviour
     {
         float now=Time.time;
         foreach(var s in surfaces){s.props.SetVector(Timing,new Vector4(start,travel,duration,now));s.renderer.SetPropertyBlock(s.props);}
+        CastleWorld.FireField(area,ellipse,now-start,travel,duration);
         foreach(var p in particles)
         {
             float age=now-(start+travel*p.x);float remaining=duration-age;

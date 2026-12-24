@@ -125,6 +125,11 @@ public sealed class EnemyStatusLayout : MonoBehaviour
         var e=Register(sprite.transform,size,priority);
         e.sprite=sprite;if(sprite.sortingOrder!=55)sprite.sortingOrder=55;
     }
+    internal void Forget(Transform root)
+    {
+        if(!byTarget.TryGetValue(root,out var e))return;
+        entries.Remove(e);byTarget.Remove(root);
+    }
     public void Root(Transform root,float size,float pop,int priority)
     {
         var e=Register(root,size,priority);

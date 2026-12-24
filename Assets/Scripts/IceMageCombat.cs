@@ -86,7 +86,12 @@ public sealed class IceMageCombat : MonoBehaviour
         public float start,duration,arc;
         public SpriteRenderer view;
         public IceBalance form;
-        public float damage,crit;
+        public float damage,crit,reserved;
+        public void ClearReservation()
+        {
+            if(target&&reserved>0)target.ReleaseIncomingDamage(reserved);
+            reserved=0;
+        }
     }
     readonly List<Bolt> flight=new List<Bolt>();
     readonly Stack<Bolt> spare=new Stack<Bolt>();
@@ -98,7 +103,7 @@ public sealed class IceMageCombat : MonoBehaviour
         return sr!=null&&sr.sprite!=null?sr.bounds.center:e.transform.position;
     }
     static bool Live(Enemy e)=>e!=null&&!e.IsDead&&e.isActiveAndEnabled;
-    static Enemy[] Enemies()=>Object.FindObjectsByType<Enemy>(FindObjectsInactive.Exclude,FindObjectsSortMode.None);
+    static Enemy[] Enemies()=>EnemyRoster.All;
     public void Fire(Enemy primary)
     {
         if(!Battle||!Live(primary))return;
@@ -111,7 +116,16 @@ public sealed class IceMageCombat : MonoBehaviour
         {
             var target=primary;
             if(i>0&&targets.Count>0){
-                int pick=Random.Range(0,targets.Count);
+                int pick;
+                if(form.Stage==4)pick=Random.Range(0,targets.Count);
+                else
+                {
+                    pick=-1;
+                    for(int j=0;j<targets.Count;j++)
+                        if(!targets[j].IsExpectedDead && (pick<0||EnemyRoster.Ahead(targets[j],targets[pick])))pick=j;
+                    // Keep the barrage shot count if there is no second free target.
+                    if(pick<0)pick=0;
+                }
                 target=targets[pick];targets.RemoveAt(pick);
             }
             bool shard=form.Stage==4;
@@ -121,6 +135,8 @@ public sealed class IceMageCombat : MonoBehaviour
             var shot=spare.Count>0?spare.Pop():new Bolt();
             shot.target=target;shot.origin=origin;shot.start=Time.time;shot.duration=Mathf.Max(.075f,t);
             shot.arc=spread;shot.view=sr;shot.form=form;shot.damage=hero.EffectiveDamage;shot.crit=hero.EffectiveCritChance;
+            shot.reserved=form.Stage==4?0:Mathf.Max(0,shot.damage);
+            if(shot.reserved>0)target.ReserveIncomingDamage(shot.reserved);
             flight.Add(shot);
         }
     }
@@ -134,7 +150,7 @@ public sealed class IceMageCombat : MonoBehaviour
             if(!Live(b.target))
             {
                 // Never leave a shot hanging if another tower kills its target.
-                fx.Release(b.view); flight.RemoveAt(i); b.target=null; spare.Push(b); continue;
+                b.ClearReservation();fx.Release(b.view); flight.RemoveAt(i); b.target=null; spare.Push(b); continue;
             }
             float t=Mathf.Clamp01((Time.time-b.start)/b.duration);
             Vector3 end=Center(b.target);
@@ -143,9 +159,10 @@ public sealed class IceMageCombat : MonoBehaviour
             var tangent=end-b.origin+Vector3.up*(4*(1-2*t)*b.arc);
             float angle=b.form.Stage==4?Mathf.Atan2(tangent.y,tangent.x)*Mathf.Rad2Deg:540*t;
             b.view.transform.SetPositionAndRotation(point,Quaternion.Euler(0,0,angle));
+            CastleWorld.Missile(point,CastleWorld.Shot.Frost,.34f+Mathf.Max(0,4*t*(1-t)*b.arc),b.view.sortingLayerID);
             if(t<1f){fx.Wake(point,angle,b.form.Stage==4);continue;}
             fx.Release(b.view);flight.RemoveAt(i);
-            Impact(b,end); b.target=null; spare.Push(b);
+            b.ClearReservation();Impact(b,end); b.target=null; spare.Push(b);
         }
     }
     void Impact(Bolt bolt,Vector3 point)
@@ -203,7 +220,7 @@ public sealed class IceMageCombat : MonoBehaviour
         var w=GameStateManager.Instance.waveSpawner;
         if(w==null)w=Object.FindAnyObjectByType<WaveSpawner>();
         var body=castle.GetComponent<SpriteRenderer>();
-        float left=body!=null&&body.sprite!=null?body.bounds.max.x:castle.transform.position.x;
+        float left=ForestKeep.SpellEdge(body!=null&&body.sprite!=null?body.bounds.max.x:castle.transform.position.x);
         var cam=Camera.main;
         float right=cam!=null&&cam.orthographic?cam.transform.position.x+cam.orthographicSize*cam.aspect:
             w!=null&&w.spawnPoint!=null?w.spawnPoint.position.x:left+12f;
@@ -228,7 +245,7 @@ public sealed class IceMageCombat : MonoBehaviour
     public bool TryUltimate()
     {
         if(!Battle||Time.time<readyAt)return false;
-        var castle=Object.FindAnyObjectByType<Castle>();
+        var castle=global::Castle.BattleCastle;
         var form=Stats;
         if(castle==null||castle.currentMana<form.Mana)return false;
         var road=Road(castle);
@@ -237,6 +254,7 @@ public sealed class IceMageCombat : MonoBehaviour
         {
             if(!Live(e))continue;
             var p=e.transform.position;
+            p.y=e.GroundFeetY;
             if(p.x<road.xMin||p.x>road.xMax||p.y<road.yMin-.001f||p.y>road.yMax+.001f)continue;
             targets.Add(e);centers.Add(p);
         }
@@ -247,7 +265,8 @@ public sealed class IceMageCombat : MonoBehaviour
         readyAt=Time.time+form.Cooldown;
         float damage=DamageFor(form.Stage);
         var reference=targets[0].GetComponent<SpriteRenderer>();
-        int groundOrder=reference!=null?reference.sortingOrder-1:18;
+        // Earth 19, seal 20..22, enemies and their ice shells 23..28.
+        int groundOrder=RoadDepth.BackOrder-3;
         int groundLayer=reference!=null?reference.sortingLayerID:0;
         for(int i=0;i<targets.Count;i++)
         {
@@ -262,7 +281,7 @@ public sealed class IceMageCombat : MonoBehaviour
     public void ResetCombat()
     {
         readyAt=0;
-        foreach(var shot in flight){shot.target=null;spare.Push(shot);}
+        foreach(var shot in flight){shot.ClearReservation();shot.target=null;spare.Push(shot);}
         flight.Clear();targets.Clear();centers.Clear();
         fx?.Clear();
         if(bar!=null)bar.gameObject.SetActive(false);
@@ -286,6 +305,7 @@ public sealed class IceMageCombat : MonoBehaviour
         }
         if(bar==null||barFill==null)return;
         bar.gameObject.SetActive(true);barFill.fillAmount=1-Mathf.Clamp01((readyAt-Time.time)/Stats.Cooldown);
+        if(ForestKeep.PinBar(hero,bar,barFill,barCanvas))return;
         if(!(bar.parent is RectTransform parent)||Camera.main==null)return;
         var cam=Camera.main;var c=barCanvas!=null?barCanvas.rootCanvas:null;
         var ui=c==null||c.renderMode==RenderMode.ScreenSpaceOverlay?null:c.worldCamera;

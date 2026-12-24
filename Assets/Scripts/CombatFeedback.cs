@@ -29,6 +29,24 @@ public sealed class CombatFeedback : MonoBehaviour
         public bool active;
     }
 
+    static readonly System.Collections.Generic.Stack<Signal>[] free={
+        new System.Collections.Generic.Stack<Signal>(),new System.Collections.Generic.Stack<Signal>(),
+        new System.Collections.Generic.Stack<Signal>(),new System.Collections.Generic.Stack<Signal>()};
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ClearPool(){foreach(var pool in free)pool.Clear();}
+    // An enemy hides all indicators on death. Detach before Unity destroys
+    // that enemy, unregistering the previous status layout first.
+    internal void ReleaseIndicators()
+    {
+        for(int i=0;i<signals.Length;i++)
+        {
+            var s=signals[i];
+            if(s==null||!s.root||free[i].Count>=48)continue;
+            if(TryGetComponent<EnemyStatusLayout>(out var layout))layout.Forget(s.root);
+            s.active=false;s.root.gameObject.SetActive(false);
+            s.root.SetParent(null,false);free[i].Push(s);signals[i]=null;
+        }
+    }
     readonly Signal[] signals = new Signal[4];
     SpriteRenderer body;
     Enemy enemy;
@@ -87,6 +105,25 @@ public sealed class CombatFeedback : MonoBehaviour
 
     Signal Create(int index)
     {
+        while(free[index].Count>0)
+        {
+            var recycled=free[index].Pop();
+            if(!recycled.root)continue;
+            recycled.root.SetParent(transform,false);
+            recycled.root.localPosition=Vector3.zero;
+            recycled.root.localRotation=Quaternion.identity;
+            if(body)
+            {
+                void Sort(SpriteRenderer r)
+                {
+                    if(!r)return;
+                    r.sortingLayerID=body.sortingLayerID;
+                    r.sortingOrder=Mathf.Clamp(Mathf.Max(58,body.sortingOrder+10),-32768,32767);
+                }
+                Sort(recycled.main);Sort(recycled.left);Sort(recycled.right);
+            }
+            return recycled;
+        }
         CombatFeedbackArt.Ensure();
         var root = new GameObject(index == 0 ? "BlockFeedback" : index == 1 ? "DodgeFeedback" : index == 2 ? "MissFeedback" : "CriticalFeedback").transform;
         root.SetParent(transform, false);

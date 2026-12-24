@@ -88,6 +88,10 @@ public class Enemy : MonoBehaviour
     private float bleedRemaining;
     private float stunRemaining;
     private bool attackingCastle;
+    // Actual distance left to this lane's stop point, including the unit's reach.
+    internal float WallGap {get;private set;}=float.PositiveInfinity;
+    internal int ThreatBand=>attackingCastle && !IsFrozen && stunRemaining<=0 && electroRemaining<=0
+        ?0:WallGap<=.015f?1:2;
     float electroRemaining;
     struct Shock { public float move, attack, remaining; }
     readonly System.Collections.Generic.List<Shock> shocks = new System.Collections.Generic.List<Shock>();
@@ -174,6 +178,10 @@ public class Enemy : MonoBehaviour
     [Header("Combat type balance")]
     [Tooltip("Apply the agreed odds for the selected CombatUnitType. Disable for individual prefab overrides.")]
     public bool useCombatTypeBalance = true;
+    SpriteRenderer cachedSprite,castleArt;
+    internal SpriteRenderer BodySprite=>cachedSprite?cachedSprite:(cachedSprite=GetComponent<SpriteRenderer>());
+    void OnEnable(){WallGap=float.PositiveInfinity;EnemyRoster.Add(this);}
+    void OnDisable(){EnemyRoster.Remove(this);}
     void Awake() { ApplyCombatTypeBalance(); currentHealth=maxHealth; }
     void OnValidate() { ApplyCombatTypeBalance(); }
     void ApplyCombatTypeBalance()
@@ -193,7 +201,7 @@ public class Enemy : MonoBehaviour
 
     void Start()
     {
-        castle = FindAnyObjectByType<Castle>();
+        castle = global::Castle.BattleCastle;
 
         CacheHealthBarVisuals();
         UpdateHealthBar();
@@ -220,7 +228,7 @@ public class Enemy : MonoBehaviour
         }
 
         if (castle == null)
-            castle = FindAnyObjectByType<Castle>();
+            castle = global::Castle.BattleCastle;
 
         if (castle == null)
             return;
@@ -238,16 +246,19 @@ public class Enemy : MonoBehaviour
         }
 
         float castleRightX = castle.transform.position.x;
-        SpriteRenderer castleRenderer = castle.GetComponent<SpriteRenderer>();
+        if(!castleArt)castleArt=castle.GetComponent<SpriteRenderer>();
+        SpriteRenderer castleRenderer=castleArt;
         if (castleRenderer != null && castleRenderer.sprite != null)
-            castleRightX = castleRenderer.bounds.max.x;
+            castleRightX = ForestKeep.Active?ForestKeep.ContactX(GroundFeetY,castleRightX):castleRenderer.bounds.max.x;
 
         // Retain each prefab's existing attack range and collision bounds.
         float enemyHalfWidth = 0f;
-        SpriteRenderer enemyRenderer = GetComponent<SpriteRenderer>();
+        SpriteRenderer enemyRenderer = BodySprite;
         if (enemyRenderer != null && enemyRenderer.sprite != null)
             enemyHalfWidth = enemyRenderer.bounds.extents.x;
 
+        if(appearance!=null && appearance.Ready && appearance.Heavy)
+            enemyHalfWidth=appearance.WallReach;
         float stopX = castleRightX + enemyHalfWidth + Mathf.Max(0f, castleStopGap);
         bool wasAttacking=attackingCastle;
         attackingCastle = transform.position.x <= stopX;
@@ -255,12 +266,15 @@ public class Enemy : MonoBehaviour
         Vector3 previous=transform.position;
         float speed=Mathf.Max(0f,moveSpeed*MovementMultiplier);
         float nextY=Mathf.MoveTowards(previous.y,targetY,speed*.75f*dt);
+        if (attackingCastle!=wasAttacking) EnemyRoster.Changed();
+        WallGap=0;
         if (!attackingCastle)
         {
             float nextX=Mathf.MoveTowards(previous.x,stopX,speed*dt);
             // A lane transition consumes the same speed budget as forward motion.
             Vector2 step=Vector2.ClampMagnitude(new Vector2(nextX-previous.x,nextY-previous.y),speed*dt);
             transform.position=previous+(Vector3)step;
+            WallGap=Mathf.Max(0f,previous.x+step.x-stopX);
             actualVelocity=dt>0f?step/dt:Vector2.zero;
             appearance?.Movement(step.sqrMagnitude>1e-8f,step.magnitude,false);
         }
@@ -317,11 +331,13 @@ public class Enemy : MonoBehaviour
             return;
 
         reservedIncomingDamage += Mathf.Max(0f, amount);
+        if(amount>0f)EnemyRoster.Reserved(this);
     }
 
     public void ReleaseIncomingDamage(float amount)
     {
         reservedIncomingDamage = Mathf.Max(0f, reservedIncomingDamage - Mathf.Max(0f, amount));
+        EnemyRoster.Changed();
     }
 
     public void TakeDamage(float damage)
@@ -337,6 +353,7 @@ public class Enemy : MonoBehaviour
 
         if(goldMarked&&string.IsNullOrEmpty(statsEffect)&&statsSource!="Fire Mage"&&statsSource!=IceMageSetup.Name)damage*=1f+SupportHero.MarkedPhysicalBonus;
         float before = currentHealth;
+        EnemyRoster.Changed();
         currentHealth -= damage;
         currentHealth = Mathf.Clamp(currentHealth, 0f, maxHealth);
         float actualDamage = Mathf.Max(0f, before - currentHealth);
@@ -693,6 +710,7 @@ public class Enemy : MonoBehaviour
             return;
 
         dead = true;
+        if(TryGetComponent<CombatFeedback>(out var feedback))feedback.ReleaseIndicators();
         // Hard-stop frost rendering before the visual corpse starts fading.
         if(frostVisual!=null)frostVisual.ClearOnDeath();
         WaveBattleStats.Kill();
@@ -717,7 +735,7 @@ public class Enemy : MonoBehaviour
                 System.Math.Max(0,actualXp-xpWithoutMark));
         }
 
-        Debug.Log(
+        if(isBoss) Debug.Log(
             (isBoss ? "Босс убит" : "Враг убит") +
             " | Золото: " + actualGold +
             " | Опыт: " + actualXp

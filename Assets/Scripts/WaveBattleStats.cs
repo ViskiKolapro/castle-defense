@@ -147,7 +147,9 @@ public static class WaveBattleStats
     }
     static void Add(List<DamageRow> rows,string key,double amount)
     {
-        var row=rows.Find(x=>x.Name==key);
+        DamageRow row=null;
+        for(int i=0;i<rows.Count;i++)
+            if(rows[i].Name==key){row=rows[i];break;}
         if(row==null){row=new DamageRow{Name=key};rows.Add(row);}
         row.Amount+=amount;
     }

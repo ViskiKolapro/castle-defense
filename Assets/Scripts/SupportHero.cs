@@ -66,11 +66,12 @@ public sealed class SupportHero : MonoBehaviour
     }
     public bool TryUltimate(bool auto){
         if(!Active||stage!=2||!Battle||Time.time<readyAt)return false;
-        var castle=FindAnyObjectByType<Castle>();if(castle==null||castle.currentMana<ManaCost)return false;
-        var enemies=FindObjectsByType<Enemy>(FindObjectsInactive.Exclude,FindObjectsSortMode.None);
+        var castle=global::Castle.BattleCastle;if(castle==null||castle.currentMana<ManaCost)return false;
+        var enemies=EnemyRoster.All;
         var cam=Camera.main;int count=0;
         foreach(var e in enemies)if(OnMap(e,cam))count++;
         if(count<(auto?10:1)||!castle.SpendMana(ManaCost))return false;
+        hero.PlayCastPose();
         readyAt=Time.time+Cooldown;
         if(IsGold)CountGoldCast(ref casts,ref pendingBoss);
         // Commit the paid cast before creating optional effect objects.
@@ -108,6 +109,7 @@ public sealed class SupportHero : MonoBehaviour
         }
         if(bar==null||barFill==null)return;
         bar.gameObject.SetActive(true);barFill.fillAmount=1-Mathf.Clamp01((readyAt-Time.time)/Cooldown);
+        if(ForestKeep.PinBar(hero,bar,barFill,barCanvas))return;
         if(!(bar.parent is RectTransform parent)||Camera.main==null)return;
         var cam=Camera.main;var c=barCanvas!=null?barCanvas.rootCanvas:null;
         var ui=c==null||c.renderMode==RenderMode.ScreenSpaceOverlay?null:c.worldCamera;

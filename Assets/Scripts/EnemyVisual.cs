@@ -7,13 +7,8 @@ public enum EnemyAppearance { Normal, Fast, Tank, BossA, BossB }
 // Only presentation. Combat, rewards and prefab collision geometry stay in Enemy.
 public sealed class EnemyVisual : MonoBehaviour
 {
-    sealed class Frames
-    {
-        public Sprite idle;
-        public readonly Sprite[] walk=new Sprite[8];
-        public Sprite windup, strike, recover, hit;
-    }
-    static readonly Dictionary<EnemyAppearance,Frames> cache=new Dictionary<EnemyAppearance,Frames>();
+    static readonly Dictionary<EnemyAppearance,Sprite> cache=new Dictionary<EnemyAppearance,Sprite>();
+    OrcRig rig;
     static Sprite shadowSprite;
     static uint spawnSequence;
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -23,7 +18,7 @@ public sealed class EnemyVisual : MonoBehaviour
     SortingGroup group;
     Transform feet, motion, figure;
     Vector3 shadowScale;
-    Frames frames;
+    Sprite art;
     WaveSpawner road;
     EnemyAppearance appearance;
     float height, originalHeight, stride, phase, distanceSinceTick, strikeAge=99f, strikeLength=.2f;
@@ -32,6 +27,9 @@ public sealed class EnemyVisual : MonoBehaviour
     float lastHit=-100f, dyingAt=-1f;
     bool moving, winding, frozen, ready;
     public bool Ready => ready;
+    public static float OldTank(float roadHeight)=>roadHeight*.23f*1.5f;
+    public bool Heavy => appearance==EnemyAppearance.Tank||appearance==EnemyAppearance.BossA||appearance==EnemyAppearance.BossB;
+    public float WallReach {get;private set;}
     public float Height => ready?height:0f;
     // Visual scale must not shift lane centres, collider origins or spell targets.
     public float FootOffset => ready?originalHeight*.5f:0f;
@@ -53,34 +51,14 @@ public sealed class EnemyVisual : MonoBehaviour
         result.name="Enemy_"+path;
         return result;
     }
-    static Frames Art(EnemyAppearance kind)
+    static Sprite Art(EnemyAppearance kind)
     {
-        if(cache.TryGetValue(kind,out var found))return found;
+        if(cache.TryGetValue(kind,out var existing))return existing;
         string name=kind.ToString();
-        var f=new Frames();
-        f.idle=Load(name,EnemyFramePivots.Get(name));
-        // Eight genuinely distinct walk drawings. The former three drawings
-        // remain as a safe fallback for an incomplete asset import.
-        var old=new Sprite[3];
-        for(int i=0;i<3;i++)
-        {
-            string path=name+"/Walk"+i;
-            old[i]=Load(path,EnemyFramePivots.Get(path))??f.idle;
-        }
-        int[] backup={0,0,1,1,2,2,1,1};
-        for(int i=0;i<f.walk.Length;i++)
-        {
-            string path=name+"/SmoothWalk"+i;
-            f.walk[i]=Load(path,EnemyFramePivots.Get(path))??old[backup[i]];
-        }
-        string wind=name+"/Windup",strike=name+"/Strike",hit=name+"/Hit",recover=name+"/Recover";
-        f.windup=Load(wind,EnemyFramePivots.Get(wind))??f.idle;
-        f.strike=Load(strike,EnemyFramePivots.Get(strike))??f.idle;
-        f.recover=Load(recover,EnemyFramePivots.Get(recover))??f.idle;
-        f.hit=Load(hit,EnemyFramePivots.Get(hit))??f.idle;
-        if(f.idle==null)Debug.LogWarning("Enemy art missing: Assets/Resources/Enemies/"+name+".png");
-        cache[kind]=f;
-        return f;
+        var sprite=Load(name,EnemyFramePivots.Get(name));
+        if(!sprite)Debug.LogWarning("Enemy art missing: Assets/Resources/Enemies/"+name+".png");
+        cache[kind]=sprite;
+        return sprite;
     }
     public static void Warmup()
     {
@@ -108,15 +86,17 @@ public sealed class EnemyVisual : MonoBehaviour
     public bool Setup(EnemyAppearance kind,WaveSpawner spawner)
     {
         if(ready)return true;
-        appearance=kind;road=spawner;frames=Art(kind);
+        appearance=kind;road=spawner;art=Art(kind);
         original=GetComponent<SpriteRenderer>();
-        if(original==null||frames.idle==null)return false;
+        if(original==null||art==null)return false;
         float h=Mathf.Max(.1f,road!=null?road.roadHeight:4f);
         // Readable sizes relative to actual road width, not the camera resolution.
         float ratio=kind==EnemyAppearance.Fast?.145f:kind==EnemyAppearance.Tank?.23f:
             (kind==EnemyAppearance.BossA||kind==EnemyAppearance.BossB)?.43f:.18f;
         originalHeight=h*ratio;
-        height=originalHeight*1.5f;
+        height=Heavy?OldTank(h)*(kind==EnemyAppearance.Tank?2:4):originalHeight*1.5f;
+        // Fixed attack reach from the rest pose, independent of the swing animation.
+        WallReach=height*Mathf.Max(.05f,(-art.bounds.min.x/art.bounds.size.y)-.075f);
         // Longer heavy steps and a quick, light goblin run. Phase follows actual
         // travelled distance, including chill, lane shifts and 3x battle speed.
         float nominalSpeed=Mathf.Max(.05f,GetComponent<Enemy>().moveSpeed);
@@ -148,7 +128,10 @@ public sealed class EnemyVisual : MonoBehaviour
         shadowScale=shade.transform.localScale;
         original.sortingOrder=RoadDepth.ReferenceOrder;
         original.forceRenderingOff=true; // The original renderer still provides stable bounds to combat code.
-        ready=true;Show(frames.idle);
+        ready=true;Show(art);
+        rig=OrcRig.Create(figure,render,kind);
+        if(rig==null)Debug.LogWarning("OrcSkin.shader недоступен. Используется исходный спрайт.",this);
+        CastleWorld.Bind(render,kind==EnemyAppearance.BossA||kind==EnemyAppearance.BossB ? CastleWorld.Kind.Boss : CastleWorld.Kind.Orc,feet);
         return true;
     }
 
@@ -181,7 +164,7 @@ public sealed class EnemyVisual : MonoBehaviour
         float sy=Mathf.Max(.0001f,Mathf.Abs(feet.lossyScale.y));
         // Each draw is anchored at the foot pivot. Fit all poses to a common
         // height, keeping their aspect ratio rather than stretching the character.
-        float scale=height*EnemyFramePivots.HeightRatio(sprite.name.Substring("Enemy_".Length))/Mathf.Max(.01f,sprite.bounds.size.y);
+        float scale=height/Mathf.Max(.01f,sprite.bounds.size.y);
         figure.localScale=new Vector3(scale/sx,scale/sy,1);
     }
     void LateUpdate()
@@ -198,6 +181,7 @@ public sealed class EnemyVisual : MonoBehaviour
             motion.localRotation=Quaternion.Euler(0,0,-68f*fall);
             motion.localScale=new Vector3(1f+.04f*fall,1f-.13f*fall,1f);
             render.color=new Color(1f,1f,1f,1f-Mathf.SmoothStep(0f,1f,u));
+            rig?.Colorize(render.color);
             if(shadow!=null)shadow.color=new Color(1f,1f,1f,1f-u);
             return;
         }
@@ -207,6 +191,7 @@ public sealed class EnemyVisual : MonoBehaviour
         {
             distanceSinceTick=0f;
             render.color=Color.Lerp(new Color(1f,.63f,.55f,1f),Color.white,Mathf.Clamp01(hit/.15f));
+            rig?.Colorize(render.color);
             return;
         }
         float unwrapped=phase+distanceSinceTick/Mathf.Max(.01f,stride);
@@ -220,47 +205,26 @@ public sealed class EnemyVisual : MonoBehaviour
         float wave=Mathf.Sin(phase*Mathf.PI*2f);
         float weight=.5f-.5f*Mathf.Cos(phase*Mathf.PI*4f);
         float breathing=Mathf.Sin(Time.time*(heavy?3.1f:4.1f)+phase*6.283f);
-        Sprite frame=frames.idle;
-        float lean=breathing*.45f,shift=0f,lift=0f,squash=1f+.009f*breathing;
-        float damp=17f;
-
-        if(strikeAge<strikeLength||strikeFresh)
+        float uStrike=Mathf.Clamp01(strikeAge/strikeLength);
+        float recovery=1f-Mathf.SmoothStep(0f,1f,uStrike);
+        float prepare=winding?Mathf.SmoothStep(0,1,windProgress):0;
+        // Windup starts coming down before the damage event, so the hand reaches
+        // the wall on the strike even when a frame spans several simulation ticks.
+        float down=winding?Mathf.SmoothStep(0,1,Mathf.InverseLerp(.67f,1f,windProgress)):0;
+        float impact=Mathf.Max(down,strikeFresh?1f:recovery);
+        strikeFresh=false;
+        float flinch=0;
+        if(hit<.23f)flinch=Mathf.Sin(Mathf.PI*Mathf.Pow(Mathf.Clamp01(hit/.23f),.64f))*(1-.7f*impact);
+        rig?.Animate(dt,phase,moving,stride/height,prepare*(1-down),impact,flinch);
+        // Never move the foot origin during a strike. The hips and spine absorb it.
+        float lean=0,shift=0,lift=0,squash=1,damp=19;
+        if(rig==null)
         {
-            float u=strikeFresh?0f:Mathf.Clamp01(strikeAge/strikeLength);
-            strikeFresh=false;
-            frame=u<.32f?frames.strike:u<.88f?frames.recover:frames.idle;
-            float impact=1f-Mathf.SmoothStep(0f,1f,u);
-            shift=-height*(heavy?.10f:.075f)*impact;
-            lean=(heavy?6f:4.8f)*impact;
-            squash=1f-.035f*impact;
-            damp=32f;
+            lean=(moving?wave*2:breathing*.48f)-4*prepare+6*impact-3*flinch;
+            shift=height*(.04f*prepare-.07f*impact+.04f*flinch);
+            lift=moving?.014f*height*weight:0;
+            squash=1+.008f*breathing;
         }
-        else if(winding)
-        {
-            float u=Mathf.SmoothStep(0f,1f,windProgress);
-            frame=windProgress>.12f?frames.windup:frames.idle;
-            shift=height*.037f*u;lean=-4f*u;squash=1f+.025f*u;
-            damp=25f;
-        }
-        else if(moving)
-        {
-            frame=frames.walk[Mathf.Clamp(Mathf.FloorToInt(phase*8f),0,7)];
-            lean=(fast?3.1f:heavy?1.1f:1.8f)*wave+(fast?1.4f:.3f);
-            shift=height*(heavy?.006f:.012f)*wave;
-            // Weight transfer without sliding the planted foot off the road.
-            lift=fast?height*.016f*weight:0f;
-            squash=1f+(fast?.035f:heavy?.012f:.023f)*(weight-.5f);
-        }
-        // Flinch returns continuously to whatever pose the mob is currently in.
-        if(hit<.23f&&strikeAge>=strikeLength&&!winding)
-        {
-            float u=Mathf.Clamp01(hit/.23f);
-            float recoil=Mathf.Sin(Mathf.PI*Mathf.Pow(u,.58f));
-            if(hit<.105f)frame=frames.hit;
-            shift+=height*.055f*recoil;lean-=4f*recoil;
-            squash-=.022f*recoil;damp=26f;
-        }
-        if(frame!=render.sprite)Show(frame);
         float smooth=1f-Mathf.Exp(-damp*dt);
         shiftNow=Mathf.Lerp(shiftNow,shift,smooth);
         liftNow=Mathf.Lerp(liftNow,lift,smooth);
@@ -271,6 +235,7 @@ public sealed class EnemyVisual : MonoBehaviour
         motion.localRotation=Quaternion.Euler(0,0,leanNow);
         motion.localScale=new Vector3(1f+(1f-squashNow)*.35f,squashNow,1);
         render.color=Color.Lerp(new Color(1f,.63f,.55f,1f),Color.white,Mathf.Clamp01(hit/.15f));
+        rig?.Colorize(render.color);
         if(shadow!=null)
         {
             float spread=moving?1f+.045f*(1f-weight):1f+.008f*breathing;

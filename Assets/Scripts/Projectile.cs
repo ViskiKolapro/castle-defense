@@ -1,8 +1,92 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 public class Projectile : MonoBehaviour
 {
+    // The same prefab may carry ordinary arrows and four different kinds
+    // of crossbow bolts. Never exchange their materials or child renderers.
+    static readonly Dictionary<(GameObject,int),Stack<Projectile>> bins=new Dictionary<(GameObject,int),Stack<Projectile>>();
+    Stack<Projectile> home;
+    bool asleep,artReady;
+    Color[] baseColors;
+    int[] drawOrders,drawLayers;
+    bool[] emissions;
+    static WaveSpawner wavesCache;
+    public static int Created{get;private set;}
+    public static int Reused{get;private set;}
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetPool(){bins.Clear();wavesCache=null;Created=Reused=0;}
+    public static GameObject Rent(GameObject prefab,Vector3 start,Quaternion rotation,int kind)
+    {
+        var key=(prefab,kind);
+        if(!bins.TryGetValue(key,out var bin))bins[key]=bin=new Stack<Projectile>();
+        while(bin.Count>0)
+        {
+            var p=bin.Pop();
+            if(!p)continue;
+            Reused++;
+            p.asleep=false;
+            p.transform.SetPositionAndRotation(start,rotation);
+            p.gameObject.SetActive(true);
+            p.RestoreArt();
+            return p.gameObject;
+        }
+        var go=Instantiate(prefab,start,rotation);
+        Created++;
+        if(go.TryGetComponent<Projectile>(out var flight))flight.home=bin;
+        // Legacy prefabs with a missing flight script retain the caller's fallback.
+        if(!go.activeSelf)go.SetActive(true);
+        return go;
+    }
+    void PrepareArt()
+    {
+        if(artReady)return;
+        arrowSprites=GetComponentsInChildren<SpriteRenderer>(true);
+        arrowTrails=GetComponentsInChildren<TrailRenderer>(true);
+        ApplyFlightSorting();
+        baseColors=new Color[arrowSprites.Length];
+        emissions=new bool[arrowTrails.Length];
+        int n=arrowSprites.Length+arrowTrails.Length;
+        drawOrders=new int[n];drawLayers=new int[n];
+        for(int i=0;i<n;i++)
+        {
+            Renderer r;
+            if(i<arrowSprites.Length){r=arrowSprites[i];baseColors[i]=arrowSprites[i].color;}
+            else {int k=i-arrowSprites.Length;r=arrowTrails[k];emissions[k]=arrowTrails[k].emitting;}
+            drawOrders[i]=r.sortingOrder;drawLayers[i]=r.sortingLayerID;
+        }
+        artReady=true;
+    }
+    void RestoreArt()
+    {
+        for(int i=0;i<drawOrders.Length;i++)
+        {
+            Renderer r;
+            if(i<arrowSprites.Length){r=arrowSprites[i];arrowSprites[i].color=baseColors[i];}
+            else {int k=i-arrowSprites.Length;var trail=arrowTrails[k];r=trail;trail.Clear();trail.emitting=emissions[k];}
+            r.sortingLayerID=drawLayers[i];r.sortingOrder=drawOrders[i];
+        }
+    }
+    public void Recycle()
+    {
+        if(asleep)return;
+        if(launched && !finished && target)target.ReleaseIncomingDamage(damage);
+        asleep=true;
+        launched=finished=thunder=thunderSpirit=thunderUpgraded=piercing=empoweredPiercing=false;
+        target=null;feedbackAttacker=null;sourceHero=null;statsSource=statsOwner=null;
+        preparedOutcome=CombatHitFlags.None;
+        piercingHits=0;firstContactResolved=piercingCritical=false;
+        piercingDistance=travelled=initialDistance=0;
+        groundSortingKnown=false;groundEnemyOrder=groundLayerId=0;
+        lastKnownTargetPosition=previousPosition=Vector3.zero;
+        pierced?.Clear();piercingContacts?.Clear();
+        if(arrowTrails!=null)foreach(var trail in arrowTrails)if(trail){trail.emitting=false;trail.Clear();}
+        gameObject.SetActive(false);
+        if(home!=null && artReady && home.Count<128)home.Push(this);
+        else Destroy(gameObject);
+    }
+
     [Header("Flight")]
     public float speed = 8f;
     [Tooltip("Общий множитель скорости полёта стрел. 1.4 = на 40% быстрее.")]
@@ -28,7 +112,7 @@ public class Projectile : MonoBehaviour
         thunder=true; thunderSpirit=spirit; thunderUpgraded=upgraded;
         thunderOwnerDamage=ownerDamage; thunderRadius=radius;
         var sr=GetComponent<SpriteRenderer>();
-        if(sr!=null && bolt!=null) {
+        if(!artReady && sr!=null && bolt!=null) {
             float width=sr.sprite!=null ? sr.sprite.bounds.size.x*Mathf.Abs(transform.localScale.x):0.35f;
             float scale=width/Mathf.Max(0.001f,bolt.bounds.size.x);
             transform.localScale=new Vector3(scale,scale,transform.localScale.z);
@@ -63,11 +147,11 @@ public class Projectile : MonoBehaviour
         piercingDirection = direction.normalized;
         damage = shotDamage;
         speed = Mathf.Max(0.01f, flightSpeed);
-        pierced = new System.Collections.Generic.HashSet<Enemy>();
-        piercingContacts = new System.Collections.Generic.List<PiercingCombat.Hit>();
+        if(pierced==null)pierced = new System.Collections.Generic.HashSet<Enemy>();
+        if(piercingContacts==null)piercingContacts = new System.Collections.Generic.List<PiercingCombat.Hit>();
         transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg);
         SpriteRenderer main = GetComponent<SpriteRenderer>();
-        if (main != null)
+        if (!artReady && main != null)
         {
             if (empowered && upgradedBolt != null)
             {
@@ -101,9 +185,7 @@ public class Projectile : MonoBehaviour
                 trail.receiveShadows = false;
             }
         }
-        arrowSprites = GetComponentsInChildren<SpriteRenderer>(true);
-        arrowTrails = GetComponentsInChildren<TrailRenderer>(true);
-        ApplyFlightSorting();
+        PrepareArt();
     }
 
     void LateUpdate()
@@ -131,16 +213,16 @@ public class Projectile : MonoBehaviour
             if (actual <= 0f) continue;
             piercingHits++;
             if (empoweredPiercing && secondary && !enemy.IsDead) enemy.ApplyStun(0.2f);
-            PiercingSpark.Burst(Vector2.Lerp(from, to, hit.fraction), piercingDirection, enemy.GetComponent<SpriteRenderer>(), empoweredPiercing);
         }
         transform.position = new Vector3(to.x, to.y, transform.position.z);
         piercingDistance += Vector2.Distance(from, to);
+        CastleWorld.Missile(transform.position,empoweredPiercing ? CastleWorld.Shot.Gold : CastleWorld.Shot.Arrow);
         Camera cam = Camera.main;
         Vector3 viewport = cam != null ? cam.WorldToViewportPoint(transform.position) : Vector3.zero;
         if (piercingDistance > 60f || (cam != null && (viewport.x > 1.12f || viewport.y > 1.12f || viewport.y < -0.12f)))
         {
             finished = true;
-            Destroy(gameObject);
+            Recycle();
         }
     }
     private float damage;
@@ -175,9 +257,7 @@ public class Projectile : MonoBehaviour
         speed = newSpeed * Mathf.Max(0.01f, flightSpeedMultiplier);
         launched = true;
         previousPosition = transform.position;
-        arrowSprites = GetComponentsInChildren<SpriteRenderer>(true);
-        arrowTrails = GetComponentsInChildren<TrailRenderer>(true);
-        ApplyFlightSorting();
+        PrepareArt();
 
         if (target != null)
         {
@@ -208,6 +288,7 @@ public class Projectile : MonoBehaviour
         float arc = Mathf.Sin(t * Mathf.PI) * arcHeight;
 
         transform.position = new Vector3(flatNext.x, flatNext.y + arc * Time.deltaTime * 4f, flatNext.z);
+        CastleWorld.Missile(transform.position,thunder ? CastleWorld.Shot.Storm : CastleWorld.Shot.Arrow,.26f+Mathf.Max(0,arc));
         RotateAlongFlight();
 
         if (Vector2.Distance(transform.position, lastKnownTargetPosition) <= hitDistance)
@@ -224,7 +305,7 @@ public class Projectile : MonoBehaviour
                 else
                 {
                     finished = true;
-                    Destroy(gameObject);
+                    Recycle();
                 }
             }
             else
@@ -299,7 +380,8 @@ public class Projectile : MonoBehaviour
     {
         // Use all enemy types, including the next wave's enemies, rather than an
         // arbitrary negative order that could put an arrow behind the entire map.
-        WaveSpawner waves = FindAnyObjectByType<WaveSpawner>();
+        if(!wavesCache)wavesCache=FindAnyObjectByType<WaveSpawner>();
+        WaveSpawner waves=wavesCache;
         if (waves != null)
         {
             ConsiderEnemySorting(waves.enemyPrefab);
@@ -347,13 +429,11 @@ public class Projectile : MonoBehaviour
 
         if (arrowSprites.Length == 0 || fadeDuration <= 0f)
         {
-            Destroy(gameObject);
+            Recycle();
             yield break;
         }
 
-        Color[] startColors = new Color[arrowSprites.Length];
-        for (int i = 0; i < arrowSprites.Length; i++)
-            if (arrowSprites[i] != null) startColors[i] = arrowSprites[i].color;
+        Color[] startColors=baseColors;
         float elapsed = 0f;
 
         while (elapsed < fadeDuration)
@@ -370,7 +450,7 @@ public class Projectile : MonoBehaviour
             yield return null;
         }
 
-        Destroy(gameObject);
+        Recycle();
     }
 
     void OnDestroy()

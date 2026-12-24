@@ -27,6 +27,10 @@ public sealed class BattleResultsUI : MonoBehaviour
     int tab=-1;
     float nextMenuCheck,nextAutoUltimateCheck;
     int autoCursor;
+    Hero[] autoRoster;
+    int autoRevision;
+    static readonly Comparison<Hero> BySlot=(a,b)=>
+        (a!=null?a.installedSlot:int.MaxValue).CompareTo(b!=null?b.installedSlot:int.MaxValue);
     readonly HashSet<Hero> autoErrors=new HashSet<Hero>();
     Sprite roundSprite, graphSprite, xpSprite, lightningSprite, bleedSprite, bonusSprite;
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -241,7 +245,7 @@ public sealed class BattleResultsUI : MonoBehaviour
         // Auto-cast is combat logic: it must not depend on optional HUD objects.
         bool autoActive=game.currentState==GameStateManager.GameState.Battle&&autoBattle;
         if(autoActive)AutoUltimates();
-        else SetManaHint("");
+        else {autoRoster=null;SetManaHint("");}
         RefreshPlayLabel();
         if(!initialized||toolbar==null||speedButton==null||statsButton==null)return;
         bool menu=game.currentState==GameStateManager.GameState.Menu;
@@ -250,8 +254,9 @@ public sealed class BattleResultsUI : MonoBehaviour
         {
             nextMenuCheck=Time.unscaledTime+.15f;menuBlocked=WorldInputGuard.IsBlocked();
         }
-        speedButton.gameObject.SetActive(battle);
-        statsButton.gameObject.SetActive(menu&&(IsStatsOpen||!menuBlocked));
+        if(speedButton.gameObject.activeSelf!=battle)speedButton.gameObject.SetActive(battle);
+        bool showStats=menu&&(IsStatsOpen||!menuBlocked);
+        if(statsButton.gameObject.activeSelf!=showStats)statsButton.gameObject.SetActive(showStats);
         // Keep the icon clickable on top of the stats overlay; second click closes it.
         if(IsStatsOpen)toolbar.SetAsLastSibling();
     }
@@ -270,8 +275,13 @@ public sealed class BattleResultsUI : MonoBehaviour
         // temporary lack of targets) never disables auto. At x3 poll faster.
         if(Time.unscaledTime<nextAutoUltimateCheck)return;
         nextAutoUltimateCheck=Time.unscaledTime+.08f/Mathf.Max(1f,Time.timeScale);
-        var heroes=FindObjectsByType<Hero>(FindObjectsInactive.Exclude,FindObjectsSortMode.None);
-        Array.Sort(heroes,(a,b)=>(a!=null?a.installedSlot:int.MaxValue).CompareTo(b!=null?b.installedSlot:int.MaxValue));
+        if(autoRoster==null||autoRevision!=Hero.RosterRevision)
+        {
+            autoRoster=FindObjectsByType<Hero>(FindObjectsInactive.Exclude,FindObjectsSortMode.None);
+            Array.Sort(autoRoster,BySlot);
+            autoRevision=Hero.RosterRevision;
+        }
+        var heroes=autoRoster;
         // Buff/summon ultimates can be activated even in gaps between spawns.
         // Targeted spells (Fire Mage) already check for a living target inside
         // TryUltimate; a failed target check consumes neither mana nor cooldown.
@@ -292,7 +302,7 @@ public sealed class BattleResultsUI : MonoBehaviour
             }
         }
         if(game.currentState!=GameStateManager.GameState.Battle||!autoBattle){SetManaHint("");return;}
-        var castle=FindAnyObjectByType<Castle>();
+        var castle=global::Castle.BattleCastle;
         int paid=0,unaffordable=0;
         if(castle!=null)
         foreach(var hero in heroes){
@@ -389,7 +399,13 @@ public sealed class BattleResultsUI : MonoBehaviour
         IsStatsOpen=true;stats.gameObject.SetActive(true);stats.SetAsLastSibling();toolbar.SetAsLastSibling();
         BuildHistory();selected=WaveBattleStats.Last;tab=-1;SelectTab(0);
     }
-    void CloseStats(){IsStatsOpen=false;menuBlocked=false;nextMenuCheck=0;if(stats!=null)stats.gameObject.SetActive(false);}
+    void CloseStats()
+    {
+        bool redraw=IsStatsOpen;
+        IsStatsOpen=false;menuBlocked=false;nextMenuCheck=0;
+        if(stats!=null)stats.gameObject.SetActive(false);
+        if(redraw)TowerMiniature.Refresh();
+    }
     void OnDestroy(){IsStatsOpen=false;if(canvas!=null)Destroy(canvas.gameObject);}
     static void ClearChildren(RectTransform parent)
     {

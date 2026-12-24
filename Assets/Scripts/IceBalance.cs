@@ -15,7 +15,19 @@ public readonly struct IceBalance
     public bool Strip => Stage==1 || Stage==2;
     public bool Barrage => Stage>=3;
     public bool Second => Stage==2 || Stage==4;
-    public Vector2 Radius => new Vector2(BaseRadius,BaseDepth) + (Barrage ? Vector2.one*ExtraRadius : Vector2.zero);
+    // One ground projection for targeting, hit tests and the painted rim.
+    public const float GroundAspect=.46f;
+    public Vector2 Radius
+    {
+        get
+        {
+            if(Strip)return new Vector2(BaseRadius,BaseDepth);
+            float extra=Barrage?ExtraRadius:0f;
+            // Preserve the old area for both ranks.
+            float x=Mathf.Sqrt((BaseRadius+extra)*(BaseDepth+extra)/GroundAspect);
+            return new Vector2(x,x*GroundAspect);
+        }
+    }
     public float WhiteDamage(int level) => (SpellBase + FlatGrowth * Mathf.Max(0,level-1)) * SpellFactor;
     public float SpellDamage(int level,float externalFlat=0f,float externalBonus=0f)
         => (WhiteDamage(level)+externalFlat)*Mathf.Max(0,1f+externalBonus);

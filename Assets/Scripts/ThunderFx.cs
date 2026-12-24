@@ -42,7 +42,7 @@ public static class ThunderFx
     public static Vector3 EnemyCenter(Enemy e)
     {
         if(e==null)return Vector3.zero;
-        var sr=e.GetComponent<SpriteRenderer>();
+        var sr=e.BodySprite;
         return sr!=null&&sr.sprite!=null?sr.bounds.center:e.transform.position;
     }
     public static LineRenderer Stroke(Transform parent,string name,int layer,int order)
@@ -60,7 +60,8 @@ public static class ThunderFx
     public static void Draw(LineRenderer line,Vector3[] points,float width,Color start,Color end)
     {
         if(line==null)return;
-        line.positionCount=points.Length;line.SetPositions(points);
+        if(line.positionCount!=points.Length)line.positionCount=points.Length;
+        line.SetPositions(points);
         line.startWidth=width;line.endWidth=width*.72f;line.startColor=start;line.endColor=end;
     }
     // One independently animated visual per actual electric bounce, without
@@ -68,9 +69,7 @@ public static class ThunderFx
     public static void ChainArc(Enemy from,Enemy to,int stage,bool spirit)
     {
         if(from==null||to==null||LineMaterial==null)return;
-        var go=new GameObject("WhiteThunderBounce_"+stage);
-        var effect=go.AddComponent<ThunderArcVisual>();
-        effect.Setup(from,to,stage,spirit);
+        ThunderArcVisual.Play(from,to,stage,spirit);
     }
     public static SpriteRenderer AddGlow(SpriteRenderer source,float strength,bool white)
     {

@@ -82,6 +82,7 @@ public sealed class FrostStatusVisual : MonoBehaviour
         if(shell==null)shell=Create("IceCage",FrostArt.Fx(3),order,parent);
         else if(shell.transform.parent!=parent)shell.transform.SetParent(parent,true);
         shell.sortingOrder=order;
+        CastleWorld.Bind(shell,CastleWorld.Kind.Ice);
     }
     float FeetY(Bounds bounds)
     {
