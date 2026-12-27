@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 [System.Serializable]
 public class CityArcherSquad
@@ -44,9 +44,9 @@ public class CityArcherSquad
     public float AttackCooldown => Mathf.Max(0.01f, attackInterval);
     public float ProjectileSpeed => projectileSpeed;
 
-    public int CurrentCost
+    public int CurrentCost=>PriceAt(level);
+    public int PriceAt(int level)
     {
-        get
         {
             if (!purchased)
                 return Mathf.Max(0, firstArcherCost);

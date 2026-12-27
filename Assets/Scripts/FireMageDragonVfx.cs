@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 // Cosmetic only. Combat and all effect durations are owned by FireMageCombat.
@@ -175,7 +175,7 @@ public sealed class FireMageDragonVfx : MonoBehaviour
     {
         if(!ready)return;
         float now=Time.time;
-        if(breathing)DrawBreath(now);
+        if(breathing)DrawBreath(MotionPass.Now);
         DrawRoad(now);
     }
     void DrawBreath(float now)
@@ -186,9 +186,9 @@ public sealed class FireMageDragonVfx : MonoBehaviour
         foreach(var p in jets){
             var sr=p.renderer;if(sr==null)continue;
             float lane=(p.stream+.5f)/StreamCount;
-            float phase=Mathf.Repeat(p.offset+(now-start)*(p.core?4.3f:2.55f),1f);
-            float flicker=Mathf.PerlinNoise(p.seed*.23f,(now-start)*16f+9.1f);
-            float noise=Mathf.Sin((now-start)*22f+p.seed*2f);
+            float phase=Mathf.Repeat(p.offset+now*(p.core?4.3f:2.55f),1f);
+            float flicker=Mathf.PerlinNoise(p.seed*.23f,now*16f+9.1f);
+            float noise=Mathf.Sin(now*22f+p.seed*2f);
             float y=Mathf.Lerp(road.yMin,road.yMax,lane);
             var target=new Vector3(front-.08f-(1f-lane)*.37f,y,z);
             if(p.core)target=Vector3.Lerp(mouth,target,.52f);
@@ -227,7 +227,7 @@ public sealed class FireMageDragonVfx : MonoBehaviour
             float appear=Mathf.SmoothStep(0f,1f,Mathf.Clamp01(age/.09f));
             float fade=Mathf.SmoothStep(0f,1f,Mathf.Clamp01(remaining/.36f));
             float alpha=appear*fade;
-            float pulse=.94f+.06f*Mathf.Sin(now*13f+strip.ignite*31f);
+            float pulse=.94f+.06f*Mathf.Sin(MotionPass.Now*13f+strip.ignite*31f);
             foreach(var tile in strip.tiles){
                 tile.color=new Color(1f,pulse,.87f,alpha*.99f);tile.enabled=true;
             }

@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using System.Collections.Generic;
 
 // No renderer is parented to a unit: combat GetComponentsInChildren, status
@@ -93,15 +93,16 @@ public sealed class WorldShadows
         if(!r.enabled)r.enabled=true;
         return s;
     }
-    public enum Prop { None, Cask, Sign, Fence, Oak, Pine, Stones }
+    public enum Prop { None, Cask, Sign, Fence, Oak, Pine, Stones, Stand, Rail, ArrowCask }
     public static Prop Identify(Sprite sprite)
     {
         if(!sprite)return Prop.None;
         switch(sprite.name)
         {
-            case "ArrowBarrel":case "Cask":return Prop.Cask;
-            case "ArrowStand":return Prop.Sign;
-            case "Rail":return Prop.Fence;
+            case "ArrowBarrel":return Prop.ArrowCask;
+            case "Cask":return Prop.Cask;
+            case "ArrowStand":return Prop.Stand;
+            case "Rail":return Prop.Rail;
             case "Sign":return Prop.Sign;
             case "Yard":return Prop.Fence;
             case "Oak":case "Grove oak":return Prop.Oak;
@@ -128,18 +129,27 @@ public sealed class WorldShadows
             return t.TransformPoint(b.min+new Vector3(b.size.x*u,b.size.y*v,0));
         }
         var foot=Ground(.5f,.07f);
+        bool rack=kind==Prop.Stand;
+        bool rail=kind==Prop.Rail;
         float density=.32f;
         switch(kind)
         {
             case Prop.Cask:
                 foot=Ground(.5f,.064f);
+                Contact(foot,layer,order,w*1.26f,h*.23f,.65f*a);
+                Contact(foot,layer,order,w*.99f,h*.12f,.88f*a);
+                break;
+            case Prop.ArrowCask:
+                foot=Ground(.5f,.025f);
+                Contact(foot,layer,order,w*1.58f,h*.31f,.68f*a);
                 Contact(foot+Vector3.right*(w*.08f),layer,order,w*1.36f,h*.25f,.58f*a);
                 Contact(foot,layer,order,w*1.04f,h*.126f,.94f*a);
                 break;
-            case Prop.Sign:
-                if(r.sprite.name=="ArrowStand")
+            case Prop.Stand:case Prop.Sign:
+                if(rack)
                 {
-                    foot=Ground(.5f,.043f);
+                    foot=Ground(.5f,.024f);
+                    Contact(foot,layer,order,w*1.38f,h*.22f,.69f*a);
                     Contact(Ground(.07f,.043f),layer,order,w*.27f,h*.11f,.84f*a);
                     Contact(Ground(.50f,.095f),layer,order,w*.24f,h*.09f,.70f*a);
                     Contact(Ground(.925f,.043f),layer,order,w*.27f,h*.11f,.84f*a);
@@ -150,9 +160,11 @@ public sealed class WorldShadows
                 Contact(Ground(.615f,.075f),layer,order,.40f*w,.144f*h,.82f*a);
                 density=.39f;
                 break;
-            case Prop.Fence:
-                if(r.sprite.name=="Rail")
+            case Prop.Rail:case Prop.Fence:
+                if(rail)
                 {
+                    foot=Ground(.5f,.034f);
+                    Contact(foot,layer,order,w*1.09f,h*.25f,.56f*a);
                     Contact(Ground(.08f,.06f),layer,order,w*.21f,h*.19f,.78f*a);
                     Contact(Ground(.92f,.06f),layer,order,w*.21f,h*.19f,.78f*a);
                     break;
@@ -174,11 +186,11 @@ public sealed class WorldShadows
         }
         if(projected)Cast(r,foot,order,density*a,.195f,17);
     }
-    public void Contact(Vector3 ground,int layer,int order,float width,float depth,float alpha)
+    public void Contact(Vector3 ground,int layer,int order,float width,float depth,float alpha,float rotation=0f)
     {
         if(alpha<.005f||width<=0||depth<=0)return;
         var s=Get(oval,layer,order,sharp,alpha);
-        s.basis.SetPositionAndRotation(ground,Quaternion.identity);
+        s.basis.SetPositionAndRotation(ground,rotation==0?Quaternion.identity:Quaternion.Euler(0,0,rotation));
         s.basis.localScale=new Vector3(width,depth,1);
         s.pose.localPosition=Vector3.zero;s.pose.localRotation=Quaternion.identity;
         s.pose.localScale=Vector3.one;
@@ -192,15 +204,18 @@ public sealed class WorldShadows
         if(alpha<.005f)return;
         // At night the sun cast recedes. Nearby sources pull the silhouette
         // away from the brighter side. Contact shadows stay under the feet.
+        angle*=KeepSky.ShadowSide;
+        pitch*=KeepSky.ShadowLength;
+        alpha*=1f-.85f*KeepSky.Eclipse;
         if(grid!=null)
         {
             var light=gain>0?grid.Slope(basePoint):Vector2.zero;
             float strength=Mathf.Clamp01(light.y*gain*1.32f);
             float side=Mathf.Clamp(light.x*gain*2.5f,-1f,1f);
             float bias=(.22f+.78f*night)*strength;
-            angle=Mathf.Lerp(angle*(1f-.88f*night),side*28f,bias);
+            angle=Mathf.Lerp(angle*(1f-(.88f-.48f*KeepSky.Light)*night),side*28f,bias);
             pitch*=1f-.48f*night+.33f*strength*night;
-            alpha*=1f-.80f*night+strength*(.08f+.96f*night);
+            alpha*=1f-(.80f-.22f*KeepSky.Light)*night+strength*(.08f+.96f*night);
         }
         bool high=altitude>0;
         var s=Get(unit?unit:r.sprite,r.sortingLayerID,order,high?flight:soft,alpha);

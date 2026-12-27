@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.UI;
 
 public class BowMasterEvolutionController : MonoBehaviour
@@ -74,6 +74,23 @@ public class BowMasterEvolutionController : MonoBehaviour
         evolutionLine2 = FindImage("EvolutionLine2", evolutionPanel);
         evolutionLine3 = FindImage("EvolutionLine3", evolutionPanel);
         evolutionLine4 = FindImage("EvolutionLine4", evolutionPanel);
+        // Extend the two corners to the outer edges of the vertical strokes.
+        if(evolutionLine2 && evolutionLine3 && evolutionLine4)
+        {
+            var near=evolutionLine2.rectTransform;
+            var bar=evolutionLine3.rectTransform;
+            var far=evolutionLine4.rectTransform;
+            if(near.parent==bar.parent && far.parent==bar.parent && bar.rect.width>bar.rect.height)
+            {
+                float left=far.anchoredPosition.x-far.rect.width*.5f;
+                float right=near.anchoredPosition.x+near.rect.width*.5f;
+                if(right>left)
+                {
+                    bar.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal,right-left);
+                    bar.anchoredPosition=new Vector2(Mathf.Lerp(left,right,bar.pivot.x),bar.anchoredPosition.y);
+                }
+            }
+        }
         DisableLineRaycast(evolutionLine1); DisableLineRaycast(evolutionLine2);
         DisableLineRaycast(evolutionLine3); DisableLineRaycast(evolutionLine4);
 
@@ -267,7 +284,7 @@ public class SimplePressScale : MonoBehaviour, UnityEngine.EventSystems.IPointer
     private Image image, face, feedback;
     private Color normalColor, faceColor;
     private bool pressed, opaque;
-    private static Sprite insetSprite, crossHighlightSprite;
+    private static Sprite insetSprite;
     public static Sprite InsetSprite
     {
         get
@@ -287,26 +304,6 @@ public class SimplePressScale : MonoBehaviour, UnityEngine.EventSystems.IPointer
             tex.wrapMode=TextureWrapMode.Clamp;
             insetSprite=Sprite.Create(tex,new Rect(0,0,w,h),new Vector2(.5f,.5f),100f,0,SpriteMeshType.FullRect);
             return insetSprite;
-        }
-    }
-    static Sprite CrossHighlightSprite
-    {
-        get
-        {
-            if(crossHighlightSprite!=null)return crossHighlightSprite;
-            const int n=48;
-            var tex=new Texture2D(n,n,TextureFormat.RGBA32,false);
-            var pixels=new Color32[n*n];
-            for(int y=0;y<n;y++)for(int x=0;x<n;x++){
-                float xx=x+.5f-n*.5f, yy=y+.5f-n*.5f;
-                float distance=Mathf.Min(Mathf.Abs(xx-yy),Mathf.Abs(xx+yy))*.7071f;
-                float end=Mathf.Max(Mathf.Abs(xx),Mathf.Abs(yy));
-                float alpha=Mathf.Clamp01(4f-distance)*Mathf.Clamp01(18f-end);
-                pixels[y*n+x]=new Color32(255,255,255,(byte)(alpha*255));
-            }
-            tex.SetPixels32(pixels);tex.Apply(false,true);tex.filterMode=FilterMode.Bilinear;
-            crossHighlightSprite=Sprite.Create(tex,new Rect(0,0,n,n),new Vector2(.5f,.5f),100f);
-            return crossHighlightSprite;
         }
     }
     void Awake()
@@ -338,6 +335,21 @@ public class SimplePressScale : MonoBehaviour, UnityEngine.EventSystems.IPointer
         pressed=true; normalScale=transform.localScale;
         if(image!=null) normalColor=image.color;
         opaque=image!=null&&normalColor.a>.025f;
+        if(IsCloseControl){
+            opaque=false;
+            if(!feedback){
+                var shine=new GameObject("CloseLight",typeof(RectTransform),typeof(Image));
+                var rect=(RectTransform)shine.transform;
+                rect.SetParent(transform,false);
+                rect.anchorMin=Vector2.one*.1f;rect.anchorMax=Vector2.one*.9f;
+                rect.offsetMin=rect.offsetMax=Vector2.zero;
+                feedback=shine.GetComponent<Image>();
+                feedback.sprite=ThunderFx.Orb;feedback.preserveAspect=true;
+                feedback.color=new Color(1,.93f,.8f,.55f);feedback.raycastTarget=false;
+            }
+            feedback.gameObject.SetActive(true);
+            return;
+        }
         if(opaque)
         {
             // Actual visible buttons/sprites compress only inward, retaining their alpha and silhouette.
@@ -360,15 +372,12 @@ public class SimplePressScale : MonoBehaviour, UnityEngine.EventSystems.IPointer
         {
             var go=new GameObject("PressFeedback",typeof(RectTransform),typeof(Image));
             var r=(RectTransform)go.transform; r.SetParent(transform,false);
-            r.anchorMin=IsCloseControl?new Vector2(.15f,.15f):new Vector2(.22f,.22f);r.anchorMax=IsCloseControl?new Vector2(.85f,.85f):new Vector2(.78f,.78f);
+            r.anchorMin=new Vector2(.22f,.22f);r.anchorMax=new Vector2(.78f,.78f);
             r.offsetMin=r.offsetMax=Vector2.zero;
             feedback=go.GetComponent<Image>();
-            feedback.sprite=IsCloseControl?CrossHighlightSprite:InsetSprite; feedback.type=Image.Type.Simple;
+            feedback.sprite=InsetSprite; feedback.type=Image.Type.Simple;
             feedback.raycastTarget=false;
-            // Match the printed cross: a small, visible warm highlight, strictly
-            // inside the cross hitbox, instead of a nearly invisible dark patch.
-            bool close = gameObject.name.IndexOf("Close", System.StringComparison.OrdinalIgnoreCase) >= 0;
-            feedback.color = close ? new Color(1f,.77f,.46f,.40f) : new Color(0,0,0,.22f);
+            feedback.color=new Color(0,0,0,.22f);
         }
         feedback.gameObject.SetActive(true);
         feedback.transform.SetAsLastSibling();

@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 [ExecuteAlways]
 public class CityArcherManager : MonoBehaviour
@@ -256,7 +256,7 @@ public class CityArcherManager : MonoBehaviour
         }
     }
 
-    void RefreshUnits()
+    internal void RefreshUnits()
     {
         if (!Application.isPlaying) return;
         RefreshSquadUnits(0, squad1, 0);

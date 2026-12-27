@@ -13,7 +13,7 @@ public sealed class SupportHero : MonoBehaviour
     public const float GoldBaseBonus=.10f, XpBaseBonus=.05f, BonusPerLevel=.0005f;
     public const float GoldEvolution1Bonus=.10f,GoldEvolution2Bonus=.15f,XpEvolution1Bonus=.05f,XpEvolution2Bonus=.10f;
     public const double UpgradeDiscount=.01,MarkedGoldBonus=.20,MarkedXpBonus=.05;
-    public const float MarkedPhysicalBonus=.05f,ExtraBossChance=.05f;
+    public const float ExtraBossChance=.05f;
     public const int EnemiesPerEvolution=10,CastsPerBoss=5;
     public float BonusForStage(int n)=>(IsGold?GoldBaseBonus:XpBaseBonus)+BonusPerLevel*Mathf.Max(0,hero.heroLevel-1)+(n>=1?(IsGold?GoldEvolution1Bonus:XpEvolution1Bonus):0)+(n>=2?(IsGold?GoldEvolution2Bonus:XpEvolution2Bonus):0);
     public float Bonus=>BonusForStage(stage);

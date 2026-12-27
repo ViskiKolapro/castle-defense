@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.UI;
 using System.Collections.Generic;
 
@@ -80,7 +80,7 @@ public sealed class IceMageCombat : MonoBehaviour
         chance=Mathf.Clamp01(chance+crit);
     }
 
-    sealed class Bolt {
+    sealed class Bolt { public float playRate;
         public Enemy target;
         public Vector3 origin;
         public float start,duration,arc;
@@ -133,7 +133,7 @@ public sealed class IceMageCombat : MonoBehaviour
             float t=Vector2.Distance(origin,Center(target))/Mathf.Max(1f,hero.projectileSpeed);
             var sr=fx.Acquire(shard?1:0,origin,shard ? .59f:.265f,shard ? .26f:.265f,38);
             var shot=spare.Count>0?spare.Pop():new Bolt();
-            shot.target=target;shot.origin=origin;shot.start=Time.time;shot.duration=Mathf.Max(.075f,t);
+            shot.target=target;shot.origin=origin;shot.start=Time.time;shot.playRate=Time.timeScale;shot.duration=Mathf.Max(.075f,t);
             shot.arc=spread;shot.view=sr;shot.form=form;shot.damage=hero.EffectiveDamage;shot.crit=hero.EffectiveCritChance;
             shot.reserved=form.Stage==4?0:Mathf.Max(0,shot.damage);
             if(shot.reserved>0)target.ReserveIncomingDamage(shot.reserved);
@@ -157,7 +157,8 @@ public sealed class IceMageCombat : MonoBehaviour
             end.z=b.origin.z;
             Vector3 point=Vector3.Lerp(b.origin,end,t)+Vector3.up*(4*t*(1-t)*b.arc);
             var tangent=end-b.origin+Vector3.up*(4*(1-2*t)*b.arc);
-            float angle=b.form.Stage==4?Mathf.Atan2(tangent.y,tangent.x)*Mathf.Rad2Deg:540*t;
+            float angle=b.form.Stage==4?Mathf.Atan2(tangent.y,tangent.x)*Mathf.Rad2Deg:540*t/Mathf.Max(1f,Mathf.Sqrt(b.playRate));
+            MotionPass.Sweep(b.view.transform.position,point,3);
             b.view.transform.SetPositionAndRotation(point,Quaternion.Euler(0,0,angle));
             CastleWorld.Missile(point,CastleWorld.Shot.Frost,.34f+Mathf.Max(0,4*t*(1-t)*b.arc),b.view.sortingLayerID);
             if(t<1f){fx.Wake(point,angle,b.form.Stage==4);continue;}
@@ -177,7 +178,7 @@ public sealed class IceMageCombat : MonoBehaviour
             damage*=Mathf.Max(1f,hero.critMultiplier);
             CombatFeedback.Show(target,CombatHitFlags.Critical);
         }
-        target.TakePreparedDamage(damage,hero.heroName);
+        target.TakeMagic(damage,hero.heroName);
         if(bolt.form.Barrage&&!target.IsDead)target.ApplyChill(IceBalance.ChillSeconds);
         bool shard=bolt.form.Stage==4;
         fx.Burst(point,shard ? .78f:.43f);
@@ -186,7 +187,7 @@ public sealed class IceMageCombat : MonoBehaviour
         foreach(var e in Enemies())
         {
             if(e==target||!Live(e)||!Inside(Center(e),point,IceBalance.SplashRadius))continue;
-            e.TakePreparedDamage(damage*IceBalance.SplashFraction,hero.heroName,false,SplashKey,hero.heroName);
+            e.TakeMagic(damage*IceBalance.SplashFraction,hero.heroName,false,SplashKey,hero.heroName);
             if(!e.IsDead)e.ApplyChill(IceBalance.ChillSeconds);
         }
     }
@@ -215,7 +216,7 @@ public sealed class IceMageCombat : MonoBehaviour
         }
         return at;
     }
-    static Rect Road(Castle castle)
+    public static Rect Road(Castle castle)
     {
         var w=GameStateManager.Instance.waveSpawner;
         if(w==null)w=Object.FindAnyObjectByType<WaveSpawner>();
@@ -227,7 +228,7 @@ public sealed class IceMageCombat : MonoBehaviour
         float mid=w!=null?w.roadCenterY:0, half=w!=null?Mathf.Max(.05f,w.roadHeight*.5f):2;
         return Rect.MinMaxRect(left,mid-half,Mathf.Max(left+.5f,right),mid+half);
     }
-    static Vector2 BestEllipse(List<Vector2> points,Rect road,Vector2 radius)
+    internal static Vector2 BestEllipse(List<Vector2> points,Rect road,Vector2 radius)
     {
         int best=0;
         Vector2 result=road.center;
@@ -242,7 +243,8 @@ public sealed class IceMageCombat : MonoBehaviour
         }
         return result;
     }
-    public bool TryUltimate()
+    public bool CanAim=>Battle&&Time.time>=readyAt&&Castle.BattleCastle&&Castle.BattleCastle.currentMana>=Stats.Mana;
+    public bool TryUltimate(Vector2? aim=null)
     {
         if(!Battle||Time.time<readyAt)return false;
         var castle=global::Castle.BattleCastle;
@@ -260,7 +262,7 @@ public sealed class IceMageCombat : MonoBehaviour
         }
         if(targets.Count==0)return false;
         Vector2 r=form.Radius;
-        var center=form.Strip?new Vector2(road.center.x,BestLane(centers,road,r.y)):BestEllipse(centers,road,r);
+        var center=aim??(form.Strip?new Vector2(road.center.x,BestLane(centers,road,r.y)):BestEllipse(centers,road,r));
         if(!castle.SpendMana(form.Mana))return false;
         readyAt=Time.time+form.Cooldown;
         float damage=DamageFor(form.Stage);
@@ -272,7 +274,7 @@ public sealed class IceMageCombat : MonoBehaviour
         {
             if(form.Strip?Mathf.Abs(centers[i].y-center.y)>r.y+.0001f:!Inside(centers[i],center,r))continue;
             var e=targets[i];
-            e.TakePreparedDamage(damage,hero.heroName,false,SpellKey,hero.heroName);
+            e.TakeMagic(damage,hero.heroName,false,SpellKey,hero.heroName);
             if(!e.IsDead)e.ApplyFreeze(form.Freeze,form.PostChill);
         }
         fx.Field(center,form.Strip?new Vector2(road.width,Mathf.Min(road.height,r.y*2)):2*r,form.Strip,form.Freeze,groundLayer,groundOrder);

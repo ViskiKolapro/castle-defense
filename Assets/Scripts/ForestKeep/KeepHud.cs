@@ -16,7 +16,7 @@ public sealed class KeepHud : MonoBehaviour
     long lastGold=-1;
     int lastGems=-1,lastLevel=-1,lastWave=-1,lastHp=-1,lastMp=-1;
     string lastNotice;
-    readonly Color normal=new Color(.16f,.36f,.45f),boss=new Color(.66f,.15f,.105f);
+    readonly Color normal=new Color(.16f,.36f,.45f),boss=new Color(.76f,.065f,.095f);
     public void Init(Castle keep,WaveSpawner spawner){tower=keep;waves=spawner;}
 
     static RectTransform Box(Transform parent,string id,float x,float y,float w,float h)
@@ -152,9 +152,12 @@ public sealed class KeepHud : MonoBehaviour
         Set(mana,tower.currentMana/Mathf.Max(1,tower.maxMana));
         Set(clock,waves.ProgressShown);
         bool alive=waves.LivingBossCount>0;
-        progress.color=alive?boss:normal;
+
         string tag=alive?"БОСС":waves.BossJustDefeated?"БОСС ПОВЕРЖЕН":"";
-        if(lastNotice!=tag)notice.text=lastNotice=tag;
+        if(lastNotice!=tag){
+            progress.color=alive?boss:normal;
+            notice.text=lastNotice=tag;
+        }
     }
     void OnDestroy(){if(root)Destroy(root.gameObject);}
 }

@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -77,6 +77,7 @@ public class Projectile : MonoBehaviour
         target=null;feedbackAttacker=null;sourceHero=null;statsSource=statsOwner=null;
         preparedOutcome=CombatHitFlags.None;
         piercingHits=0;firstContactResolved=piercingCritical=false;
+        VolleyOffset=0;
         piercingDistance=travelled=initialDistance=0;
         groundSortingKnown=false;groundEnemyOrder=groundLayerId=0;
         lastKnownTargetPosition=previousPosition=Vector3.zero;
@@ -215,6 +216,7 @@ public class Projectile : MonoBehaviour
             if (empoweredPiercing && secondary && !enemy.IsDead) enemy.ApplyStun(0.2f);
         }
         transform.position = new Vector3(to.x, to.y, transform.position.z);
+        MotionPass.Sweep(from,to,empoweredPiercing?1:0);
         piercingDistance += Vector2.Distance(from, to);
         CastleWorld.Missile(transform.position,empoweredPiercing ? CastleWorld.Shot.Gold : CastleWorld.Shot.Arrow);
         Camera cam = Camera.main;
@@ -232,6 +234,8 @@ public class Projectile : MonoBehaviour
     private Vector3 lastKnownTargetPosition;
     private Vector3 previousPosition;
     private float travelled;
+    private Vector3 straight;
+    public float VolleyOffset;
     private float initialDistance;
     private SpriteRenderer[] arrowSprites;
     private TrailRenderer[] arrowTrails;
@@ -256,7 +260,7 @@ public class Projectile : MonoBehaviour
         damage = newDamage;
         speed = newSpeed * Mathf.Max(0.01f, flightSpeedMultiplier);
         launched = true;
-        previousPosition = transform.position;
+        previousPosition = straight = transform.position;
         PrepareArt();
 
         if (target != null)
@@ -277,27 +281,26 @@ public class Projectile : MonoBehaviour
             lastKnownTargetPosition = target.transform.position;
 
         Vector3 before = transform.position;
-        Vector3 flatNext = Vector3.MoveTowards(
-            transform.position,
-            lastKnownTargetPosition,
-            speed * Time.deltaTime
-        );
-
-        travelled += Vector2.Distance(before, flatNext);
-        float t = Mathf.Clamp01(travelled / initialDistance);
-        float arc = Mathf.Sin(t * Mathf.PI) * arcHeight;
-
-        transform.position = new Vector3(flatNext.x, flatNext.y + arc * Time.deltaTime * 4f, flatNext.z);
+        Vector3 flatNext=Vector3.MoveTowards(straight,lastKnownTargetPosition,speed*Time.deltaTime);
+        travelled+=Vector2.Distance(straight,flatNext);
+        straight=flatNext;
+        float remaining=Vector2.Distance(straight,lastKnownTargetPosition);
+        float progress=travelled/Mathf.Max(.0001f,travelled+remaining);
+        float arc=4f*progress*(1f-progress)*(Mathf.Min(arcHeight,initialDistance*.11f)+VolleyOffset);
+        transform.position=straight+Vector3.up*arc;
+        MotionPass.Sweep(before,transform.position,thunder?2:0);
         CastleWorld.Missile(transform.position,thunder ? CastleWorld.Shot.Storm : CastleWorld.Shot.Arrow,.26f+Mathf.Max(0,arc));
         RotateAlongFlight();
 
-        if (Vector2.Distance(transform.position, lastKnownTargetPosition) <= hitDistance)
+        if (remaining <= hitDistance)
         {
             if (targetAlive)
             {
                 target.ReleaseIncomingDamage(damage);
                 ShowImpactFeedback(target,preparedOutcome);
-                float actualDamage = target.TakePreparedDamage(damage, statsSource, thunderSpirit, null, statsOwner);
+                float actualDamage = thunder||(sourceHero&&sourceHero.lightningAligned)?
+                    target.TakeMagic(damage,statsSource,thunderSpirit,null,statsOwner,true):
+                    target.TakePreparedDamage(damage, statsSource, thunderSpirit, null, statsOwner);
                 if (sourceHero != null) sourceHero.OnProjectileHit(target, actualDamage);
                 if (thunder && actualDamage > 0f) ThunderCombat.Impact(target,thunderOwnerDamage,thunderUpgraded,thunderSpirit,thunderRadius,statsSource,statsOwner);
                 if (actualDamage <= 0f)

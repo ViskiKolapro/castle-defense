@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using System.Collections.Generic;
 
 // Local to one caster. An inactive pool holds only renderer objects, no timers.
@@ -25,6 +25,7 @@ public sealed class FrostEffects
     {
         public SpriteRenderer sr;
         public Vector3 start,scale,drift;
+        public bool cosmetic;
         public float born,life,opacity,grow,spin,angle,hold;
     }
     readonly List<Puff> live=new List<Puff>();
@@ -61,7 +62,7 @@ public sealed class FrostEffects
     void Fade(SpriteRenderer sr,float life,float opacity,float grow,Vector3 drift,float angle=0,float spin=0,float hold=0)
     {
         var t=sr.transform;
-        live.Add(new Puff{sr=sr,born=Time.time,life=life,start=t.position,scale=t.localScale,
+        live.Add(new Puff{sr=sr,cosmetic=hold==0,born=hold==0?MotionPass.Now:Time.time,life=life,start=t.position,scale=t.localScale,
             opacity=opacity,grow=grow,drift=drift,angle=angle,spin=spin,hold=hold});
         t.localScale*=1-grow;
         t.rotation=Quaternion.Euler(0,0,angle);
@@ -125,7 +126,7 @@ public sealed class FrostEffects
         for(int i=0;i<cells;i++)
         {
             var spot=pos+Vector3.right*((i+.5f)*dx-size.x*.5f);
-            var rune=Acquire(4,spot,dx*.96f,Mathf.Min(dx*IceBalance.GroundAspect,size.y)*.96f,order+1);
+            var rune=Acquire(4,spot,dx*.96f,Mathf.Min(dx*IceBalance.GroundAspect,size.y)*.96f,order);
             rune.sortingLayerID=layer;
             Fade(rune,seconds,.91f,.15f,Vector3.zero,0,0,.88f);
             for(int k=0;k<12;k++)
@@ -133,7 +134,7 @@ public sealed class FrostEffects
                 float a=2*Mathf.PI*(k+.31f*i)/12;
                 var v=new Vector3(dx*Mathf.Cos(a)*.455f,size.y*Mathf.Sin(a)*.455f,0);
                 float scale=.085f+.075f*Mathf.Abs(Mathf.Sin(3.7f*i+2.2f*k));
-                var glint=Acquire(2,spot+v,scale,scale,order+2);
+                var glint=Acquire(2,spot+v,scale,scale,order);
                 glint.sortingLayerID=layer;
                 Fade(glint,seconds*(.53f+2.7f*scale),.94f,.40f,Vector3.up*(scale*1.5f),a*57.3f,84f,.28f);
             }
@@ -144,7 +145,7 @@ public sealed class FrostEffects
         for(int i=live.Count-1;i>=0;i--)
         {
             var p=live[i];
-            float f=(Time.time-p.born)/p.life;
+            float f=((p.cosmetic?MotionPass.Now:Time.time)-p.born)/p.life;
             if(f>=1f){Release(p.sr);live.RemoveAt(i);continue;}
             float fade=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(p.hold,1,f));
             float grow=1-p.grow*(1-Mathf.SmoothStep(0,1,Mathf.Clamp01(f*4)));

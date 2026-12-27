@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 #if ENABLE_INPUT_SYSTEM
@@ -60,33 +60,23 @@ public sealed class CastleWorld : MonoBehaviour
     float floorY,ceilingY,wallX;
     // One clock for the entire play session. Waves, menus, pausing combat
     // and simulation speed do not reset or accelerate the sky.
-    const double HalfCycle=300.0, FadeSeconds=20.0;
-    static double epoch;
+    KeepSky sky;
     static readonly int Night=Shader.PropertyToID("_KeepNight");
     static readonly int Twilight=Shader.PropertyToID("_KeepTwilight");
     static readonly int NightColor=Shader.PropertyToID("_KeepNightTint");
     static readonly int UnitColor=Shader.PropertyToID("_KeepUnitTint");
-    float lastNight=-1;
+    float lastNight=-1,lastEclipse=-1,lastLight=-1,lastBlood=-1;
+    double nextPausedPass;
     double nextQuietFrame;
     public static bool FilterEnabled=>TowerMiniature.Enabled;
     public static int FilterCount=>TowerMiniature.Count;
     public static void ToggleFilter()=>TowerMiniature.Toggle();
-    static float Darkness(double time)
-    {
-        if(double.IsNaN(epoch))epoch=time;
-        double local=(time-epoch)%(HalfCycle*2);
-        double part=local%HalfCycle;
-        float f=Mathf.SmoothStep(0,1,(float)((part-HalfCycle+FadeSeconds)/FadeSeconds));
-        return local<HalfCycle?f:1-f;
-    }
 #if UNITY_EDITOR
+    public static bool SkyReady=>active&&active.isActiveAndEnabled&&active.sky!=null&&active.sky.Ready&&Camera.main&&Camera.main.orthographic;
     public static bool PreviewTransition()
     {
         if(!active||!active.isActiveAndEnabled||active.quality==Detail.Original)return false;
-        double now=Time.unscaledTimeAsDouble;
-        bool sunset=Darkness(now)<.5f;
-        epoch=now-((sunset?HalfCycle:2*HalfCycle)-FadeSeconds);
-        Debug.Log(sunset?"Закат за 20 секунд.":"Рассвет за 20 секунд.");
+        KeepSky.Preview(KeepSky.Night<.5f?280:580);
         return true;
     }
 #endif
@@ -100,6 +90,15 @@ public sealed class CastleWorld : MonoBehaviour
         Color units=Color.Lerp(Color.white,new Color(.64f,.718f,.91f),night);
         terrain*=new Color(1+.235f*dusk,1-.044f*dusk,1-.19f*dusk);
         units*=new Color(1+.088f*dusk,1-.025f*dusk,1-.105f*dusk);
+        if(active && (active.quality!=Detail.Original||KeepSky.Previewing) && active.isActiveAndEnabled)
+        {
+            terrain=Color.Lerp(terrain,new Color(.47f,.55f,.77f),KeepSky.Eclipse);
+            units=Color.Lerp(units,new Color(.74f,.78f,.9f),KeepSky.Eclipse);
+            terrain+=new Color(.105f,.131f,.16f,0)*(night*KeepSky.Light);
+            units+=new Color(.07f,.085f,.08f,0)*(night*KeepSky.Light);
+            terrain=Color.Lerp(terrain,new Color(.58f,.285f,.33f),night*KeepSky.Blood);
+            units=Color.Lerp(units,new Color(.95f,.68f,.63f),night*KeepSky.Blood);
+        }
         bool linear=QualitySettings.activeColorSpace==ColorSpace.Linear;
         Shader.SetGlobalVector(NightColor,linear?terrain.linear:terrain);
         Shader.SetGlobalVector(UnitColor,linear?units.linear:units);
@@ -109,7 +108,7 @@ public sealed class CastleWorld : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     static void Subscribe()
     {
-        active=null;epoch=double.NaN;Sky(0);
+        active=null;KeepSky.ResetClock();Sky(0);
         SceneManager.sceneLoaded-=Loaded;
         SceneManager.sceneLoaded+=Loaded;
     }
@@ -134,7 +133,7 @@ public sealed class CastleWorld : MonoBehaviour
         block=new MaterialPropertyBlock();
         shadows=new WorldShadows(transform,ink);
         field=new WorldIrradiance(world);
-        active=this;ready=true;
+        active=this;ready=true;sky=new KeepSky(transform);
     }
     void Scan()
     {
@@ -167,7 +166,16 @@ public sealed class CastleWorld : MonoBehaviour
         if(original==w.world && w.stock)original=w.stock;
         var s=new Subject{body=r,kind=kind,feet=feet,previous=original};
         if(kind==Kind.Hero)s.hero=r.GetComponent<Hero>();
-        if(kind==Kind.Terrain)s.prop=WorldShadows.Identify(r.sprite);
+        if(kind==Kind.Terrain)
+        {
+            s.prop=WorldShadows.Identify(r.sprite);
+            switch(r.gameObject.name)
+            {
+                case "Arrow stand":s.prop=WorldShadows.Prop.Stand;break;
+                case "Arrow barrel":s.prop=WorldShadows.Prop.ArrowCask;break;
+                case "Fence":s.prop=WorldShadows.Prop.Rail;break;
+            }
+        }
         if(r.HasPropertyBlock())
         {
             s.previousBlock=new MaterialPropertyBlock();
@@ -185,7 +193,7 @@ public sealed class CastleWorld : MonoBehaviour
         if(s.previousBlock!=null)r.GetPropertyBlock(block);
         float kind=s.kind==Kind.Terrain?1:s.kind==Kind.Ice?4:s.kind==Kind.Tower?3:2;
         if(s.kind==Kind.Spirit && r.sprite && r.sprite.name=="Cross4")kind=6;
-        if(kind==1 && r.sprite && r.sprite.name=="Hills")kind=5;
+        if(kind==1 && r.sprite && r.sprite.name=="Hills" && r.gameObject.name!="Background")kind=5;
         block.SetFloat(Surface,kind);
         r.SetPropertyBlock(block);
     }
@@ -208,8 +216,11 @@ public sealed class CastleWorld : MonoBehaviour
             }
         }
     }
+    void OnApplicationQuit(){KeepSky.Save();}
+    void OnApplicationPause(bool value){if(value)KeepSky.Save();}
     void OnDisable()
     {
+        if(sky!=null){KeepSky.Save();sky.Hide();}
         SetActiveVisuals(false);
         Shader.SetGlobalFloat("_KeepStrength",0f);Sky(0);lastNight=-1;
         if(shadows!=null){shadows.Begin(0);shadows.End();}
@@ -217,6 +228,7 @@ public sealed class CastleWorld : MonoBehaviour
     }
     void OnDestroy()
     {
+        if(sky!=null)sky.Dispose();
         if(active==this)active=null;
         if(shadows!=null)shadows.Dispose();
         if(field!=null)field.Dispose();
@@ -317,12 +329,19 @@ public sealed class CastleWorld : MonoBehaviour
             Debug.Log("Castle World · "+quality);
         }
         embers=0;
-        bool draw=quality!=Detail.Original&&view&&view.orthographic;
+        bool draw=(quality!=Detail.Original||KeepSky.Previewing)&&view&&view.orthographic;
         bool paused=GameStateManager.Instance!=null&&GameStateManager.Instance.currentState==GameStateManager.GameState.Paused;
-        float clockNight=Darkness(Time.unscaledTimeAsDouble);
+        sky.Tick(view,draw);
+        float clockNight=KeepSky.Night;
         float night=draw?clockNight:0f;
-        if(paused&&applied&&draw&&!change&&lastNight==night){lights.Clear();spots.Clear();return;}
-        if(lastNight!=night){Sky(night);lastNight=night;}
+        if(paused&&applied&&draw&&!change&&lastNight==night&&Time.unscaledTimeAsDouble<nextPausedPass)
+        {lights.Clear();spots.Clear();return;}
+        if(paused)nextPausedPass=Time.unscaledTimeAsDouble+.067;
+        if(lastNight!=night || change || lastEclipse!=KeepSky.Eclipse || lastLight!=KeepSky.Light || lastBlood!=KeepSky.Blood)
+        {
+            Sky(night);lastNight=night;lastEclipse=KeepSky.Eclipse;
+            lastLight=KeepSky.Light;lastBlood=KeepSky.Blood;
+        }
         float gain=localLights*(1+.52f*night);
         // Only the quiet menu can reuse its previous shadow and torch pass.
         // Never drop a queued flash, shot, combat frame, or a quality change.
@@ -354,7 +373,8 @@ public sealed class CastleWorld : MonoBehaviour
                     1/Mathf.Max(.01f,rect.size.x),1/Mathf.Max(.01f,rect.size.y)));
             }
             world.SetFloat("_CDStrength",gain);
-            world.SetFloat("_CDSun",sunlight*(1-.84f*night));
+            world.SetFloat("_SkyDirection",KeepSky.ShadowSide);
+            world.SetFloat("_CDSun",sunlight*(1-(.84f-.12f*KeepSky.Light)*night)*(1-.83f*KeepSky.Eclipse));
             world.SetFloat("_CDTime",Time.time);
             foreach(var light in lights)field.Paint(light.p,light.extent,light.rgb,light.core);
             shadows.SetLighting(field,night,gain);
@@ -375,6 +395,7 @@ public sealed class CastleWorld : MonoBehaviour
         attached=draw?count:0;
         if(draw)
         {
+            if(Full)BeastMaster.ProjectPack(shadows);
             if(Full)foreach(var p in spots)
                 shadows.Contact(p.p,p.layer,RoadDepth.GroundOrder+1,p.width,p.depth,p.opacity);
             field.End();
@@ -408,7 +429,11 @@ public sealed class CastleWorld : MonoBehaviour
                     var basePoint=foot-Vector3.right*(.045f*w);
                     shadows.Contact(basePoint+Vector3.right*w*.052f,layer,back,w*1.18f,h*.082f,.46f*a);
                     shadows.Contact(basePoint,layer,back,w*1.04f,h*.036f,.79f*a);
-                    shadows.Contact(foot+new Vector3(.41f*w,.095f*h,0),layer,back,.23f*w,h*.238f,.27f*a);
+                    var side=new Vector3(.128f*w,.244f*h,0);
+                    var edge=foot+Vector3.right*.365f*w+side*.5f;
+                    float slope=Mathf.Atan2(side.y,side.x)*Mathf.Rad2Deg;
+                    shadows.Contact(edge,layer,back,side.magnitude*1.42f,w*.175f,.55f*a,slope);
+                    shadows.Contact(edge,layer,back,side.magnitude*1.21f,w*.088f,.96f*a,slope);
                     break;
                 }
                 if(Full)shadows.Cast(r,foot,back,.30f*a,.128f,20);
@@ -429,7 +454,8 @@ public sealed class CastleWorld : MonoBehaviour
                     w=unit.bounds.size.x*scale;h=unit.bounds.size.y*scale;
                 }
                 foot.y+=.016f*h;
-                shadows.Contact(foot,layer,back,Mathf.Min(.86f*w,h*.91f),h*.173f,.73f*a);
+                shadows.Contact(foot,layer,back,Mathf.Min(.99f*w,h*.98f),h*.19f,.84f*a);
+                shadows.Contact(foot,layer,back,Mathf.Min(.66f*w,h*.67f),h*.075f,.65f*a);
                 if(Full)shadows.Cast(r,foot,back,.28f*a,.108f,10,0,unit,scale);
                 break;
             }
@@ -438,9 +464,9 @@ public sealed class CastleWorld : MonoBehaviour
                 foot.y+=boots.x*h;
                 foot.x+=((boots.y+boots.z)*.5f-.5f)*w;
                 float gap=(boots.z-boots.y)*(r.sprite==ArcherSkin.Guard?.5f:.29f);
-                shadows.Contact(foot,layer,back,.82f*w,.127f*h,.64f*a);
-                shadows.Contact(foot-Vector3.right*gap*w,layer,back,.37f*w,.066f*h,.91f*a);
-                shadows.Contact(foot+Vector3.right*gap*w,layer,back,.37f*w,.066f*h,.91f*a);
+                shadows.Contact(foot,layer,back,1.17f*w,.188f*h,.90f*a);
+                shadows.Contact(foot-Vector3.right*gap*w,layer,back,.43f*w,.078f*h,.95f*a);
+                shadows.Contact(foot+Vector3.right*gap*w,layer,back,.43f*w,.078f*h,.95f*a);
                 if(Full)shadows.Cast(r,foot,back,.22f*a,.108f,10);
                 break;
             case Kind.Orc:
@@ -457,10 +483,10 @@ public sealed class CastleWorld : MonoBehaviour
                     a/=1+overlap*1.5f;
                     orcs++;
                 }
-                shadows.Cast(r,foot,ground,s.kind==Kind.Boss?.27f*a:.19f*a,.108f,10);
+                shadows.Cast(r,foot,ground,s.kind==Kind.Boss?.32f*a:.23f*a,.108f,10);
                 break;
             case Kind.Spirit:
-                shadows.Contact(foot,layer,ground,w*.78f,.20f*h,.40f*a);
+                shadows.Contact(foot,layer,ground,w*.97f,.22f*h,.70f*a);
                 if(Full)shadows.Cast(r,foot,ground,.16f*a,.16f,20);
                 field.Paint(b.center,new Vector2(w,h)*.84f,Arc*(a*(.29f+.045f*Mathf.Sin(10*Time.time))));
                 break;

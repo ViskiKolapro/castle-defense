@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 // The original Hero sprites remain the sources for cards/portraits, colliders and firing logic.
 // These assets are imported in advance. No blits, readbacks or transient render targets.
@@ -28,6 +28,7 @@ public static class TowerMiniature
     public static Sprite Get(Hero hero)
     {
         if(!hero||!Enabled)return null;
+        if(hero.IsBeast||hero.IsShadeCaster||hero.IsNecro||hero.IsVoid||hero.IsStorm)return hero.readySprite;
         int role,form;
         switch(hero.heroName)
         {

@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.Rendering;
 
 // Shared rest mesh per original Enemies texture. Bone coordinates were placed on
@@ -68,10 +68,12 @@ internal sealed class OrcRig
         float divide=(p[12]+p[18])*.5f;
         int leg=x<divide?Near:Far;
         int j=leg*2;
-        float seam=Gate(3,34,Mathf.Abs(x-divide));
-        if(y<p[j+3]-3)return Pair(Hips,leg,Gate(p[j+1]-8,p[j+3]-3,y)*seam);
-        if(y<p[j+5]-12)return Pair(leg,leg+1,Gate(p[j+3]-3,p[j+3]+21,y));
-        return Pair(leg+1,leg+2,Gate(p[j+5]-12,p[j+5]+4,y));
+        // Finish each transition before starting the next. Knees and boots turn
+        // around their joints, without a hip-weight discontinuity at the knee.
+        float knee=p[j+3],ankle=p[j+5];
+        if(y<knee-9)return Pair(Hips,leg,Gate(p[j+1]-8,knee-9,y));
+        if(y<ankle-7)return Pair(leg,leg+1,Gate(knee-9,knee+9,y));
+        return Pair(leg+1,leg+2,Gate(ankle-7,ankle+4,y));
     }
     static Skin Prepare(EnemyAppearance kind,Sprite sprite)
     {
@@ -119,9 +121,9 @@ internal sealed class OrcRig
     readonly MaterialPropertyBlock block=new MaterialPropertyBlock();
     static readonly int Tint=Shader.PropertyToID("_OrcTint");
     Color last=Color.white;
-    readonly bool fast,heavy;
+    readonly bool fast,heavy,club;
     readonly float reach;
-    float gait,wind,blow,clock;
+    float gait,wind,blow,clock,kneeLift,extension;
     public static OrcRig Create(Transform root,SpriteRenderer source,EnemyAppearance kind)
     {
         var s=Prepare(kind,source.sprite);
@@ -129,7 +131,7 @@ internal sealed class OrcRig
     }
     OrcRig(Transform root,SpriteRenderer source,EnemyAppearance kind,Skin s)
     {
-        skin=s;fast=kind==EnemyAppearance.Fast;heavy=(int)kind>=2;
+        skin=s;club=kind==EnemyAppearance.Tank;fast=kind==EnemyAppearance.Fast;heavy=(int)kind>=2;
         reach=kind==EnemyAppearance.Tank?.66f:kind==EnemyAppearance.BossA?.73f:1f;
         // Sibling transforms hold the solved positions in mesh-local space.
         for(int i=0;i<bones.Length;i++)
@@ -159,49 +161,59 @@ internal sealed class OrcRig
         // Stance advances opposite to movement, swing lifts and brings the foot forward.
         float f=Mathf.Repeat(progress,1);
         float swing=Mathf.Clamp01((f-.5f)*2);
-        float travel=f<.5f?f*4-1:1-2*Mathf.SmoothStep(0,1,swing);
+        float travel=-Mathf.Cos(f*6.283185f);
         float lift=Mathf.Sin(Mathf.PI*swing);
         var j=skin.joint;float u=skin.unit;
-        float step=Mathf.Min(stride*.25f,fast?26:heavy?16:21);
+        float step=Mathf.Min(stride*.205f,fast?17:heavy?11:14);
         Vector3 hip=j[index]+shift;
-        Vector3 ankle=j[index+2]+new Vector3(travel*step,(fast?21:heavy?11:16)*lift*lift,0)*(u*gait);
+        Vector3 ankle=j[index+2]+new Vector3(travel*step,(fast?12:heavy?7:10)*lift*lift,0)*(u*gait);
+        // Raise the front knee, then extend the heel toward the target.
+        // Solve the other leg normally so its ankle stays planted.
+        if(index==Near)ankle+=new Vector3(5*kneeLift-37*extension,25*kneeLift+36*extension,0)*u;
         Vector3 upper=j[index+1]-j[index],lower=j[index+2]-j[index+1];
         float a=upper.magnitude,b=lower.magnitude;
-        Vector3 span=ankle-hip;float d=Mathf.Max(.01f,span.magnitude);
-        Vector3 axis=span/d;
-        float distance=Mathf.Clamp(d,Mathf.Abs(a-b)+.0001f,a+b);
+        Vector3 span=ankle-hip;float d=span.magnitude;
+        Vector3 axis=d>.00001f?span/d:Vector3.down;
+        // Ease out near full extension instead of snapping the shin straight.
+        float limit=a+b,zone=.045f*limit;
+        float excess=Mathf.Max(0,d-limit+zone);
+        float distance=Mathf.Max(Mathf.Abs(a-b)+.0001f,d-excess+zone*excess/(zone+excess));
+        ankle=hip+distance*axis;
         float mid=(distance*distance+a*a-b*b)/(2*distance);
         float bend=Mathf.Sqrt(Mathf.Max(0,a*a-mid*mid));
         float side=Mathf.Sign(Vector3.Cross(upper+lower,upper).z);
         Vector3 knee=hip+axis*mid+new Vector3(-axis.y,axis.x,0)*side*bend;
-        // Soft constraints prevent knee snaps on almost-straight source poses.
-        knee=Vector3.Lerp(j[index+1]+(shift+ankle-j[index+2])*.5f,knee,.59f);
+
         Pose(index,hip,Spin(Vector2.SignedAngle(upper,knee-hip)));
         Pose(index+1,knee,Spin(Vector2.SignedAngle(lower,ankle-knee)));
-        Pose(index+2,ankle,Spin(-gait*lift*7));
+        Pose(index+2,ankle,Spin(-gait*lift*7+(index==Near?8*kneeLift-12*extension:0)));
     }
-    public void Animate(float dt,float phase,bool moving,float strideInHeights,float prepare,float impact,float hurt)
+    public void Animate(float dt,float phase,bool moving,float strideInHeights,float prepare,float impact,float hurt,float struggle=0,bool kick=false)
     {
         clock+=dt;
         gait=Mathf.Lerp(gait,moving?1:0,1-Mathf.Exp(-20*dt));
-        wind=Mathf.Lerp(wind,prepare,1-Mathf.Exp(-42*dt));
-        blow=Mathf.Lerp(blow,impact,1-Mathf.Exp(-47*dt));
+        kneeLift=Mathf.Lerp(kneeLift,kick?prepare:0,1-Mathf.Exp(-42*dt));
+        extension=Mathf.Lerp(extension,kick?impact:0,1-Mathf.Exp(-49*dt));
+        wind=Mathf.Lerp(wind,kick?0:prepare,1-Mathf.Exp(-42*dt));
+        blow=Mathf.Lerp(blow,kick?0:impact,1-Mathf.Exp(-47*dt));
         var j=skin.joint;float u=skin.unit;
         float wave=Mathf.Cos(phase*6.283185f)*gait;
-        float up=Mathf.Abs(Mathf.Sin(phase*6.283185f))*gait;
+        float up=(.5f-.5f*Mathf.Cos(phase*12.56637f))*gait;
         float breath=Mathf.Sin(clock*(heavy?2.95f:3.9f)+phase*6.28f)*(1-gait);
-        var shift=new Vector3(1.9f*wave+4*wind-6*blow+3*hurt,up*(heavy?3:5)-2*blow,0)*u;
+        var shift=new Vector3(1.9f*wave+4*wind-6*blow+3*hurt,up*(heavy?1.6f:2.4f)-2*blow,0)*u;
+        shift+=new Vector3(3*kneeLift-4*extension,-3*kneeLift-2*extension,0)*u;
         Pose(Hips,j[Hips]+shift,Spin(1.3f*wave));
         Leg(Near,phase,shift,300*strideInHeights);
         Leg(Far,phase+.5f,shift,300*strideInHeights);
-        var lean=Spin(-4.5f*wind+7*blow-3*hurt+(fast?2.3f:1.3f)*wave+.45f*breath);
-        Vector3 spine=j[Chest]+shift+new Vector3(3*wind-7*blow+5*hurt,1.4f*breath-3*hurt,0)*u;
+        var lean=Spin(-4*kneeLift-7*extension-7.5f*wind+10*blow-3*hurt+(fast?2.3f:1.3f)*wave+.45f*breath);
+        Vector3 spine=j[Chest]+shift+new Vector3(6*wind-11*blow+5*hurt,1.4f*breath-3*hurt,0)*u;
         Pose(Chest,spine,lean);
         Pose(Head,spine+lean*(j[Head]-j[Chest]),lean*Spin(-.75f*wave-2*blow-3*hurt));
         Vector3 shoulder=spine+lean*(j[Shoulder]-j[Chest]);
-        var arm=lean*Spin(reach*(-14*wind+12*blow-(fast?7:4)*wave));
+        float arc=club?(-25*wind+17*blow-7*kneeLift-11*extension):0;
+        var arm=lean*Spin(arc-struggle*(54+9*Mathf.Sin(clock*17))+reach*(-30*wind+25*blow-(fast?7:4)*wave));
         Pose(Shoulder,shoulder,arm);
-        Pose(Hand,shoulder+arm*(j[Hand]-j[Shoulder]),arm*Spin(reach*(-16*wind+8*blow+2*wave)));
-        Pose(Guard,spine+lean*(j[Guard]-j[Chest]),lean*Spin(reach*(4*wave+6*wind-5*blow)));
+        Pose(Hand,shoulder+arm*(j[Hand]-j[Shoulder]),arm*Spin((club?-7*wind+5*blow:0)+reach*(-21*wind+15*blow+2*wave)));
+        Pose(Guard,spine+lean*(j[Guard]-j[Chest])+Vector3.up*(struggle*31*u),lean*Spin(struggle*(29+10*Mathf.Sin(clock*13))+reach*(4*wave+6*wind-5*blow)));
     }
 }

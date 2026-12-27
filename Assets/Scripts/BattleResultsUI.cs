@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
@@ -294,7 +294,7 @@ public sealed class BattleResultsUI : MonoBehaviour
             var hero=heroes[i];
             if(hero==null||!hero.isPurchased||!hero.isInstalled)continue;
             try{
-                if(hero.IsSupport ? (hero.Support!=null&&hero.Support.TryUltimate(true)) : hero.TryActivateUltimate())autoCursor=(i+1)%count;
+                if(hero.IsSupport ? (hero.Support!=null&&hero.Support.TryUltimate(true)) : hero.AutoUltimate())autoCursor=(i+1)%count;
             }catch(Exception e){
                 // A broken hero cannot prevent the rest from casting.
                 // Retry on later ticks, but avoid flooding the console.
@@ -307,7 +307,7 @@ public sealed class BattleResultsUI : MonoBehaviour
         if(castle!=null)
         foreach(var hero in heroes){
             if(hero==null||!hero.isPurchased||!hero.isInstalled)continue;
-            float cost=hero.IsIceMage&&hero.Ice!=null?hero.Ice.Stats.Mana:hero.IsSupport&&hero.Support!=null&&hero.Support.stage==2?hero.Support.ManaCost:hero.IsFireMage&&hero.FireMagic!=null?hero.FireMagic.ManaFor(hero.fireActiveEvolution):
+            float cost=hero.IsShadeCaster?hero.ShadeCaster.Mana:hero.IsNecro?(hero.Necro.Stage==1?hero.Necro.Mana:0):hero.IsVoid?VoidSummoner.Mana:hero.IsStorm&&hero.Storm?hero.Storm.Mana:hero.IsIceMage&&hero.Ice!=null?hero.Ice.Stats.Mana:hero.IsSupport&&hero.Support!=null&&hero.Support.stage==2?hero.Support.ManaCost:hero.IsFireMage&&hero.FireMagic!=null?hero.FireMagic.ManaFor(hero.fireActiveEvolution):
                 hero.IsThunder?(hero.crossbowActiveEvolution==3?250f:500f):0f;
             if(cost>0){paid++;if(castle.currentMana<cost)unaffordable++;}
         }
@@ -467,6 +467,9 @@ public sealed class BattleResultsUI : MonoBehaviour
             var source=tab==0?selected.Units:tab==1?selected.Summons:tab==2?selected.Effects:selected.Totals;
             var ordered=new List<WaveBattleStats.DamageRow>(source);
             ordered.RemoveAll(x=>x==null||x.Amount<=0);
+            if(tab==0&&selected.Forms!=null&&selected.Forms.Exists(f=>f!=null&&f.Name==VoidSummoner.Title)&&
+                !ordered.Exists(row=>row.Name==VoidSummoner.Title))
+                ordered.Add(new WaveBattleStats.DamageRow{Name=VoidSummoner.Title,Amount=0});
             ordered.Sort((a,b)=>{int d=b.Amount.CompareTo(a.Amount);return d!=0?d:string.CompareOrdinal(a.Name,b.Name);});
             double sum=0;foreach(var r in ordered)sum+=r.Amount;
             rows.Add(Tuple.Create("Всего урона",Num(sum),-1d,(Sprite)null));
@@ -527,6 +530,10 @@ public sealed class BattleResultsUI : MonoBehaviour
         {
             if(h==null)continue;
             if(key.StartsWith("Дух грозы",StringComparison.Ordinal)&&h.IsCrossbowman)return h.crossbowCloneReady;
+            if(h.IsBeast)for(int k=0;k<3;k++)if(key==BeastMaster.Names[k])return BeastArt.Form(3+k);
+            if(h.IsShadeCaster&&(key==ShadowMage.Reborn))return UmbraArt.Form(1,true);
+            if(h.IsNecro&&(key==Necromancer.Sword||key==Necromancer.Bow))return GraveArt.Bone(key==Necromancer.Bow,false,0);
+            if(h.IsVoid&&key==VoidSummoner.CopyName)return RiftArt.Unit(h.VoidUnit.Stage,true);
             if(h.heroName!=key)continue;
             int form=0;
             if(selected!=null&&selected.Forms!=null)
@@ -535,7 +542,9 @@ public sealed class BattleResultsUI : MonoBehaviour
                 if(saved!=null)form=saved.Evolution;
             }
             Sprite sprite=null;
-            if(h.IsIceMage)sprite=FrostArt.Form(Mathf.Clamp(form,0,4));
+            if(h.IsBeast)sprite=BeastArt.Portrait(form);else if(h.IsShadeCaster)sprite=UmbraArt.Form(form,true);else if(h.IsNecro)sprite=GraveArt.Form(form,true);else if(h.IsVoid)sprite=RiftArt.Unit(form,false);
+            else if(h.IsStorm)sprite=StormMage.Art(form);
+            else if(h.IsIceMage)sprite=FrostArt.Form(Mathf.Clamp(form,0,4));
             else if(h.IsSupport&&h.Support!=null)sprite=h.Support.forms[Mathf.Clamp(form,0,2)];
             else if(h.IsFireMage)sprite=form==1?h.fireMagicReady1:form==2?h.fireMagicReady2:form==3?h.firePhysicalReady1:form==4?h.firePhysicalReady2:null;
             else if(h.IsCrossbowman)sprite=form==1?h.crossbowReady1:form==2?h.crossbowReady2:form==3?h.crossbowThunderReady1:form==4?h.crossbowThunderReady2:null;

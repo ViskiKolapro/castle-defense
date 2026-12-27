@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
@@ -13,6 +13,8 @@ public sealed class ThunderCombat : MonoBehaviour
     Image barFill;
     Canvas barCanvas;
     Vector2 barLocalOffset;
+    public static int ManaFor(int stage)=>stage==4?500:250;
+    public static float CooldownFor(int stage)=>stage==4?30f:15f;
     public bool Overloaded => owner != null && owner.crossbowActiveEvolution == 3 && Time.time < overloadEnd;
     void Awake() { owner=GetComponent<Hero>(); }
     bool BattleActive {
@@ -25,9 +27,9 @@ public sealed class ThunderCombat : MonoBehaviour
     {
         if(owner==null || !owner.IsThunder || !owner.isPurchased || !owner.isInstalled || !BattleActive || Time.time<cooldownEnd) return false;
         var castle=global::Castle.BattleCastle;
-        if(castle==null || !castle.SpendMana(owner.crossbowActiveEvolution==3?250:500)) return false;
+        if(castle==null || !castle.SpendMana(ManaFor(owner.crossbowActiveEvolution))) return false;
         bool second=owner.crossbowActiveEvolution==4;
-        cooldownLength=second?30f:15f; cooldownEnd=Time.time+cooldownLength;
+        cooldownLength=CooldownFor(owner.crossbowActiveEvolution); cooldownEnd=Time.time+cooldownLength;
         if(!second) overloadEnd=Time.time+7f;
         else SpawnTwins(castle);
         return true;
@@ -159,21 +161,23 @@ public sealed class ThunderCombat : MonoBehaviour
         bool upgraded=owner.crossbowActiveEvolution==4;
         float current=owner.EffectiveDamage*(spirit?.5f:1f);
         Enemy next=null,last=null;
-        if(upgraded)EnemyRoster.Closest(primary,primary.transform.position,0,out next,out last);
-        int count=upgraded?3:1;
+        bool triple=spirit||upgraded;
+        if(triple)EnemyRoster.Closest(primary,primary.transform.position,0,out next,out last);
+        int count=triple?3:1;
         for(int i=0;i<count;i++) {
             Enemy target=i==0?primary:i==1 && next?next:i==2 && last?last:primary;
             bool crit=owner.combatType!=CombatUnitType.Siege && Random.value<owner.EffectiveCritChance;
             float raw=current*(crit?Mathf.Max(1f,owner.critMultiplier):1f);
-            float prepared=target.PrepareIncomingDamage(raw,spirit,!spirit,out CombatHitFlags flags);
+            float prepared=target.PrepareIncomingDamage(raw,false,true,out CombatHitFlags flags,true);
             if(crit && prepared>0) flags|=CombatHitFlags.Critical;
             target.ReserveIncomingDamage(prepared);
-            Vector3 start=ShotOrigin(shooter,fallbackOrigin,upgraded,i,spirit);
+            Vector3 start=ShotOrigin(shooter,fallbackOrigin,triple,i,spirit);
             Vector2 direction=(Vector2)(ThunderFx.EnemyCenter(target)-start);
             float angle=direction.sqrMagnitude>.000001f?Mathf.Atan2(direction.y,direction.x)*Mathf.Rad2Deg:0f;
             var go=Projectile.Rent(owner.projectilePrefab,start,Quaternion.Euler(0,0,angle),spirit?4:3);
             if(!go.activeSelf)go.SetActive(true);
             var p=go.GetComponent<Projectile>(); if(p==null)p=go.AddComponent<Projectile>();
+            p.VolleyOffset=triple?(1-i)*.22f:0;
             p.SetThunder(target,prepared,current,owner.projectileSpeed,flags,upgraded,spirit,owner.thunderChainRadius,
                 spirit?owner.crossbowCloneBolt:owner.crossbowThunderBolt,owner.crossbowTrailMaterial,
                 spirit?owner.thunderCloneBoltGlow:owner.thunderBoltGlow,shooter!=null?(Component)shooter:owner,owner.heroName);
@@ -216,7 +220,7 @@ public sealed class ThunderCombat : MonoBehaviour
                     if(!t||t.IsDead)continue;
                     ThunderFx.ChainArc(source,t,stage,spirit);
                     // Magic never rolls a physical dodge, miss, crit or block.
-                    t.TakePreparedDamage(magic,statsSource,spirit,"Цепная молния",statsOwner);
+                    t.TakeMagic(magic,statsSource,spirit,"Цепная молния",statsOwner,true);
                     if(!t.IsDead) {
                         t.ApplyElectro(stage==1?.5f:.25f);
                         if(upgraded) { float strength=Mathf.Pow(.6f,stage); t.ApplyShock(.9f*strength,.5f*strength,3f); }

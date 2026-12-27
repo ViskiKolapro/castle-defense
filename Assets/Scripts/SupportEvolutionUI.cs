@@ -178,15 +178,13 @@ public sealed class SupportEvolutionUI : MonoBehaviour
         if(support.IsGold){
             Stat(p,"Discount",stage==1 ? .218f:.548f,"Улучшение героев","−"+(SupportHero.UpgradeDiscount*100).ToString("0.##")+"%");
             if(stage==2){
-                Stat(p,"Cooldown",.494f,"КД / мана",SupportHero.Cooldown.ToString("0.##")+" с  /  "+support.ManaCost);
-                Detail(p,"Mark",.337f,.145f,"Золотое проклятие","+"+(SupportHero.MarkedGoldBonus*100).ToString("0.##")+"% золота за убийство.\n+"+(SupportHero.MarkedPhysicalBonus*100).ToString("0.##")+"% получаемого физического урона.",icon);
+                Detail(p,"Mark",.337f,.197f,"Золотое проклятие","+"+(SupportHero.MarkedGoldBonus*100).ToString("0.##")+"% золота за убийство.\n−5 физической брони.",icon);
                 Detail(p,"Boss",.191f,.143f,"Дополнительный босс","За каждые "+SupportHero.CastsPerBoss+" активаций +1 босс.",icon);
             }
         }else{
             Stat(p,"ExtraEnemies",stage==1 ? .218f:.548f,"Врагов за волну","+"+SupportHero.ExtraEnemiesForStage(stage));
             if(stage==2){
-                Stat(p,"Cooldown",.494f,"КД / мана",SupportHero.Cooldown.ToString("0.##")+" с  /  "+support.ManaCost);
-                Detail(p,"Mark",.337f,.145f,"Печать знаний","+"+(SupportHero.MarkedXpBonus*100).ToString("0.##")+"% опыта за убийство помеченных.",icon);
+                Detail(p,"Mark",.337f,.197f,"Печать знаний","+"+(SupportHero.MarkedXpBonus*100).ToString("0.##")+"% опыта за убийство помеченных.",icon);
                 Detail(p,"Boss",.191f,.143f,"Дополнительный босс",(SupportHero.ExtraBossChance*100).ToString("0.##")+"% на появление босса.",icon);
             }
         }

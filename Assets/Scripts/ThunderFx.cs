@@ -64,12 +64,17 @@ public static class ThunderFx
         line.SetPositions(points);
         line.startWidth=width;line.endWidth=width*.72f;line.startColor=start;line.endColor=end;
     }
-    // One independently animated visual per actual electric bounce, without
-    // changing the damage or status application timing.
+    // Keep a single cosmetic arc on overlapping endpoints. Damage is resolved by callers.
+    static readonly System.Collections.Generic.HashSet<ulong> pairs=new System.Collections.Generic.HashSet<ulong>();
+    static int drawnFrame=-1;
     public static void ChainArc(Enemy from,Enemy to,int stage,bool spirit)
     {
         if(from==null||to==null||LineMaterial==null)return;
-        ThunderArcVisual.Play(from,to,stage,spirit);
+        if(drawnFrame!=Time.frameCount){pairs.Clear();drawnFrame=Time.frameCount;}
+        if(pairs.Count>=20)return;
+        uint a=unchecked((uint)from.GetHashCode()),b=unchecked((uint)to.GetHashCode());
+        ulong id=a<b?((ulong)a<<32)|b:((ulong)b<<32)|a;
+        if(pairs.Add(id))ThunderArcVisual.Play(from,to,stage,spirit);
     }
     public static SpriteRenderer AddGlow(SpriteRenderer source,float strength,bool white)
     {

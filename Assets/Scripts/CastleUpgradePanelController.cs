@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -80,15 +80,14 @@ public class CastleUpgradePanelController : MonoBehaviour
         if (levelText != null) levelText.text = "Уровень: " + castle.castleLevel;
         if (costText != null) costText.gameObject.SetActive(false);
         if (upgradeButton != null)
-            upgradeButton.interactable = PlayerProgress.Instance != null && PlayerProgress.Instance.gold >= castle.UpgradeCost;
-        CastleUITheme.PriceButton(upgradeButton,upgradeButtonText,"Улучшить",castle.UpgradeCost);
+            upgradeButton.interactable = PlayerProgress.Instance != null;
+        CastleUITheme.PriceButton(upgradeButton,upgradeButtonText,"Улучшить",null);
     }
 
     void Upgrade()
     {
         if (castle == null) return;
-        castle.TryUpgradeCastle();
-        Refresh();
+        UpgradePacks.ForCastle(this,castle);
     }
 
     void AutoWire()
@@ -116,7 +115,7 @@ public class CastleUpgradePanelController : MonoBehaviour
         {
             upgradeButton.onClick.RemoveListener(Upgrade);
             upgradeButton.onClick.AddListener(Upgrade);
-            HoldToRepeatButton.Ensure(upgradeButton);
+            
         }
         if (backButton != null)
         {

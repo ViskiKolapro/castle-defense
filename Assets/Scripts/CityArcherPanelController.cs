@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -40,7 +40,7 @@ public class CityArcherPanelController : MonoBehaviour
         {
             actionButton.onClick.RemoveListener(BuyOrUpgrade);
             actionButton.onClick.AddListener(BuyOrUpgrade);
-            HoldToRepeatButton.Ensure(actionButton);
+            
         }
 
         SetModalState(false);
@@ -95,9 +95,9 @@ public class CityArcherPanelController : MonoBehaviour
             attackSpeedText.text = "Скорость атаки: " + squad.AttackCooldown.ToString("0.##");
         }
         if (costText != null) costText.gameObject.SetActive(false);
-        CastleUITheme.PriceButton(actionButton,actionButtonText,squad.purchased?"Улучшить":"Купить",squad.CurrentCost,false,!squad.purchased);
+        CastleUITheme.PriceButton(actionButton,actionButtonText,squad.purchased?"Улучшить":"Купить",squad.purchased?(long?)null:squad.CurrentCost,false,!squad.purchased);
         if (actionButton != null)
-            actionButton.interactable = manager.IsUnlocked && PlayerProgress.Instance != null && PlayerProgress.Instance.gold >= squad.CurrentCost;
+            actionButton.interactable = manager.IsUnlocked && PlayerProgress.Instance != null && (squad.purchased||PlayerProgress.Instance.gold >= squad.CurrentCost);
 
         if (installButton != null)
         {
@@ -118,6 +118,8 @@ public class CityArcherPanelController : MonoBehaviour
     void BuyOrUpgrade()
     {
         if (manager == null || selectedSquad < 0) return;
+        var squad=manager.GetSquad(selectedSquad);
+        if(squad!=null&&squad.purchased){UpgradePacks.ForArchers(this,manager,squad,selectedSquad);return;}
         manager.BuyOrUpgradeSquad(selectedSquad);
         Refresh();
     }
@@ -251,7 +253,7 @@ public class CityArcherPanelController : MonoBehaviour
             if (childText != null) actionButtonText = childText;
             actionButton.onClick.RemoveListener(BuyOrUpgrade);
             actionButton.onClick.AddListener(BuyOrUpgrade);
-            HoldToRepeatButton.Ensure(actionButton);
+            
         }
     }
 

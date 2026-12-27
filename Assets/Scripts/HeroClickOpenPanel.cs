@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using UnityEngine;
 
 public class HeroClickOpenPanel : MonoBehaviour
@@ -30,7 +30,7 @@ public class HeroClickOpenPanel : MonoBehaviour
         if (GameStateManager.Instance != null &&
             GameStateManager.Instance.currentState == GameStateManager.GameState.Battle)
         {
-            if (hero != null && hero.TryActivateUltimate() && !hero.IsIceMage && !hero.IsFireMage && !hero.IsSupport)
+            if (hero != null && hero.TryActivateUltimate() && !hero.IsBeast && !hero.IsShadeCaster && !hero.IsNecro && !hero.IsVoid && !hero.IsStorm && !hero.IsIceMage && !hero.IsFireMage && !hero.IsSupport)
             {
                 if (clickAnimation != null) StopCoroutine(clickAnimation);
                 clickAnimation = StartCoroutine(ClickPulse());
@@ -46,7 +46,7 @@ public class HeroClickOpenPanel : MonoBehaviour
         {
             CityArcherPanelController.CloseAnyOpenPanel();
             if (clickAnimation != null) StopCoroutine(clickAnimation);
-            if (!hero.IsIceMage && !hero.IsFireMage && !hero.IsSupport) clickAnimation = StartCoroutine(ClickPulse());
+            if (!hero.IsBeast && !hero.IsShadeCaster && !hero.IsNecro && !hero.IsVoid && !hero.IsStorm && !hero.IsIceMage && !hero.IsFireMage && !hero.IsSupport) clickAnimation = StartCoroutine(ClickPulse());
             heroPanel.OpenForHero(hero);
         }
     }

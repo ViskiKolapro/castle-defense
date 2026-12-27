@@ -41,7 +41,7 @@ public sealed class ThunderClone : MonoBehaviour
         float localHeight=height/Mathf.Max(.0001f,Mathf.Abs(transform.lossyScale.y));
         groundPivot.localPosition=new Vector3(0,-localHeight*.5f,0);
         roadGroup=anchor.AddComponent<SortingGroup>();
-        roadGroup.sortingLayerID=source!=null?source.sortingLayerID:0;
+        roadGroup.sortingLayerID=RoadDepth.Layer(road);
         roadGroup.sortingOrder=RoadDepth.Order(groundPivot.position.y,road);
         var visual=new GameObject("SpiritBody");
         visual.transform.SetParent(groundPivot,false);

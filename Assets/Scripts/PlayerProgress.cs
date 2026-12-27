@@ -1,4 +1,4 @@
-using TMPro;
+﻿using TMPro;
 using UnityEngine;
 
 public class PlayerProgress : MonoBehaviour
@@ -117,7 +117,8 @@ public class PlayerProgress : MonoBehaviour
         pendingRewards=true;
     }
 
-    public bool SpendGold(int amount)
+    public bool SpendGold(int amount)=>SpendBatch(amount);
+    internal bool SpendBatch(long amount)
     {
         if (amount < 0 || gold < amount)
             return false;

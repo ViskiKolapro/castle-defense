@@ -120,9 +120,11 @@ public static class SupportHeroSetup
         scroll.vertical=true;
         scroll.horizontal=false;
         scroll.movementType=ScrollRect.MovementType.Clamped;
-        scroll.inertia=false;
+        scroll.inertia=true;
+        scroll.decelerationRate=.074f;
+        if(!scroll.GetComponent<RosterGlide>())scroll.gameObject.AddComponent<RosterGlide>();
         scroll.elasticity=0f;
-        scroll.scrollSensitivity=30f;
+        scroll.scrollSensitivity=0;
         scroll.StopMovement();
         c.anchoredPosition=Vector2.zero;
         if(panel.heroListPanel.activeInHierarchy){

@@ -17,6 +17,33 @@ public static class RoadDepth
         camera.transparencySortAxis = Vector3.up;
     }
 
+    // Use the same external layer even when a summon inherits the tower material.
+    public static int Layer(WaveSpawner road){
+        if(road && road.enemyPrefab && road.enemyPrefab.TryGetComponent<SpriteRenderer>(out var source))
+            return source.sortingLayerID;
+        return 0;
+    }
+
+    // Only the visible body and held equipment belong here. HUD, ground
+    // shadows and flying arrows keep their own independent rendering order.
+    public static SortingGroup Pack(SpriteRenderer body,WaveSpawner road){
+        var anchor=new GameObject("Road contact");
+        anchor.transform.SetParent(body.transform.parent,false);
+        var group=anchor.AddComponent<SortingGroup>();
+        group.sortingLayerID=Layer(road);
+        body.transform.SetParent(anchor.transform,false);
+        body.sortingOrder=0;
+        return group;
+    }
+
+    public static void Place(SortingGroup group,Vector3 feet,WaveSpawner road){
+        group.transform.position=feet;
+        int order=Order(feet.y,road);
+        if(group.sortingOrder!=order)group.sortingOrder=order;
+    }
+
+    // Coarse ordering preserves the existing decal/projectile bands.
+    // Within a band Camera's Y axis compares the groups' exact ground positions.
     public static int Order(float feetY, WaveSpawner road)
     {
         float centre = road != null ? road.roadCenterY : 0f;

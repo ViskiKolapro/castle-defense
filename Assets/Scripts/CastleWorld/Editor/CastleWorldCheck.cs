@@ -1,4 +1,4 @@
-#if UNITY_EDITOR
+﻿#if UNITY_EDITOR
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -81,6 +81,7 @@ public static class CastleWorldCheck
         var issues=new List<string>();
         Shader surface=CheckShader("WorldSprite",issues);
         CheckShader("WorldShade",issues);
+        CheckShader("KeepCelestial",issues);
         if(SceneManager.GetActiveScene().name!="BattleScene")issues.Add("Открой BattleScene.");
         var camera=Camera.main;
         if(!camera||!camera.orthographic)issues.Add("Нужна ортографическая Main Camera.");

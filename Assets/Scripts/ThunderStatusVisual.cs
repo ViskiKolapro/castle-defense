@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 // Two independent persistent effects. No delayed Destroy/fire-and-forget arcs:
 // the visual visibility follows the real Enemy timers every frame.
@@ -73,12 +73,12 @@ public sealed class ThunderStatusVisual : MonoBehaviour
             float oldR=Mathf.Max(.045f,Mathf.Min(body.bounds.size.x,body.bounds.size.y)*.22f);
             enemy.StatusHud.Custom(orbRoot,enemy.StatusHud.Small(oldR*3f),40,orbDraw);
         }
-        if(shock)DrawShell(enemy.DisplayBounds,Time.time);
+        if(shock)DrawShell(enemy.DisplayBounds,MotionPass.Now);
     }
     void DrawOrb(Vector3 center,float size)
     {
         float r=size/3f;
-        float t=Time.time;
+        float t=MotionPass.Now;
         orbLight.transform.position=center;
         var s=orbLight.transform.parent.lossyScale;
         orbLight.transform.localScale=new Vector3(r*3f/Mathf.Max(.001f,Mathf.Abs(s.x)),r*3f/Mathf.Max(.001f,Mathf.Abs(s.y)),1f);

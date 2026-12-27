@@ -150,6 +150,13 @@ public class CrossbowEvolutionController : MonoBehaviour
         var h = (RectTransform)holder.transform; h.SetParent(modal.transform,false);
         h.anchorMin = new Vector2(.14f,.06f); h.anchorMax = new Vector2(.86f,.94f); h.offsetMin = h.offsetMax = Vector2.zero;
         r.SetParent(h,false);
+        // The legacy thunder cards have the cost baked into the illustration.
+        if(stage==3||stage==4){
+            var info=CastleUITheme.Rect(i.transform,"ThunderEffect",new Vector2(.697f,.215f),new Vector2(.956f,stage==4?.305f:.283f),Vector2.zero,Vector2.zero);
+            CastleUITheme.ImageAt(info,new Color(.048f,.028f,.019f));
+            info=CastleUITheme.Rect(info,"Caption",Vector2.zero,Vector2.one,Vector2.zero,Vector2.zero);
+            CastleUITheme.Label(info,"Effect",stage==3?"+100% к скорости атаки на 7 с.":"Две неуязвимые копии на 15 с. Урон каждой — 50%.",15,CastleUITheme.Ivory,TMPro.TextAlignmentOptions.Left);
+        }
         ClickArea(i.transform,"CloseButton",new Vector2(1448f/1536f,1f-86f/1024f),new Vector2(1523f/1536f,1f-12f/1024f),OpenTreeInternal);
         buy = ClickArea(i.transform,"BuyButton",new Vector2(.662f,.085f),new Vector2(.923f,.181f),()=>Toggle(stage));
         return holder;

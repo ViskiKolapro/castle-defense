@@ -67,7 +67,7 @@ public class WaveSpawner : MonoBehaviour
 
     private int enemiesAlive;
     private Enemy activeBoss;
-    private bool goldBossSpawned,spawnPhaseDone,failedGoldSpawn;
+    private bool spawnPhaseDone,failedGoldSpawn;
     private readonly System.Collections.Generic.List<Enemy> bosses=new System.Collections.Generic.List<Enemy>();
 
     private float fullWaveBarWidth;
@@ -139,7 +139,7 @@ public class WaveSpawner : MonoBehaviour
         StopAllCoroutines();
         ClearBattleObjects();
         enemiesAlive = 0;
-        activeBoss = null; bosses.Clear(); goldBossSpawned=false; spawnPhaseDone=false;
+        activeBoss = null; bosses.Clear();  spawnPhaseDone=false;
         ResetCombatStateAfterWave();
         UpdateWaveText();
         SetWaveBarColor(normalWaveColor);
@@ -152,7 +152,7 @@ public class WaveSpawner : MonoBehaviour
         StopAllCoroutines();
         ClearBattleObjects();
         enemiesAlive = 0;
-        activeBoss = null; bosses.Clear(); goldBossSpawned=false; spawnPhaseDone=false;
+        activeBoss = null; bosses.Clear();  spawnPhaseDone=false;
         // Retry the SAME wave. Do not change level, gold, upgrades or save progress.
         // Reset hero cooldowns/animations and refill castle HP/mana immediately.
         ResetCombatStateAfterWave();
@@ -192,7 +192,8 @@ public class WaveSpawner : MonoBehaviour
         activeBoss=null;
         nextBossAppearance=Mathf.Max(0,currentWave/Mathf.Max(1,bossEveryWaves)-1);
         bosses.Clear();
-        goldBossSpawned=failedGoldSpawn=spawnPhaseDone=false;
+        failedGoldSpawn=spawnPhaseDone=false;
+        SummonSites.Reset();
         IsWaveActive = true;
         WaveBattleStats.Begin(currentWave);
         UpdateWaveText();
@@ -255,7 +256,7 @@ public class WaveSpawner : MonoBehaviour
         while(battleStarted)
         {
             TrySpawnGoldBoss();
-            if(enemiesAlive<=0)break;
+            if(enemiesAlive<=0&&(!SupportHero.BossPending||failedGoldSpawn))break;
             yield return null;
         }
 
@@ -415,9 +416,9 @@ public class WaveSpawner : MonoBehaviour
         if(options.Count>0)SpawnEnemy(options[Random.Range(0,options.Count)]);
     }
     void TrySpawnGoldBoss(){
-        if(!spawnPhaseDone||goldBossSpawned||failedGoldSpawn||!SupportHero.BossPending)return;
+        if(!spawnPhaseDone||failedGoldSpawn||!SupportHero.BossPending)return;
         if(!SpawnBoss(WaveBattleStats.BossSource.Treasurer)){failedGoldSpawn=true;return;}
-        goldBossSpawned=true;
+        
         SupportHero.ConfirmBossSpawn();
     }
     void SpawnEnemyForWave(int wave)
@@ -534,7 +535,7 @@ public class WaveSpawner : MonoBehaviour
             return false;
         }
         Vector3 spawnPosition=GetEnemySpawnPosition();
-        float lane=bosses.Count==0?0f:bosses.Count%2==1 ? .25f:-.25f;
+        float lane=bosses.Count==0?0f:bosses.Count%2==1 ? .26f:-.26f;
         spawnPosition.y=RoadDepth.Snap(this,roadCenterY+lane*Mathf.Max(0f,roadHeight));
         var camera=Camera.main;
         if(camera!=null&&camera.orthographic)
@@ -543,7 +544,7 @@ public class WaveSpawner : MonoBehaviour
             float half=sr!=null&&sr.sprite!=null?sr.sprite.bounds.extents.x*Mathf.Abs(prefab.transform.localScale.x*bossScaleMultiplier):.55f;
             if(ForestKeep.Active)half=Mathf.Max(half,EnemyVisual.OldTank(roadHeight)*4f*.49f);
             float width=camera.orthographicSize*camera.aspect;
-            spawnPosition.x=camera.transform.position.x+width-Mathf.Clamp(half+.1f,.15f,width*.4f);
+            spawnPosition.x=camera.transform.position.x+width+Mathf.Max(.1f,half)+.1f+bosses.Count*.38f;
         }
 
         GameObject bossObject = Instantiate(
@@ -565,6 +566,12 @@ public class WaveSpawner : MonoBehaviour
             EnemyAppearance kind=(nextBossAppearance++&1)==0?EnemyAppearance.BossA:EnemyAppearance.BossB;
             boss.SetAppearance(kind,this);
             boss.PlaceInLane(spawnPosition.y);
+            if(camera&&camera.orthographic){
+                float edge=camera.transform.position.x+camera.orthographicSize*camera.aspect;
+                float margin=.12f+bosses.Count*.45f;
+                boss.transform.position+=Vector3.right*(edge+margin-boss.DisplayBounds.min.x);
+                boss.EnterRoad(edge);
+            }
             // Боссовые коэффициенты растут в 5 раз сильнее обычных.
             // Например 1.035 -> 1.175 (+17.5% вместо +3.5%).
             float bossHealthGrowth = 1f + (enemyHealthGrowth - 1f) * bossScalingPower;

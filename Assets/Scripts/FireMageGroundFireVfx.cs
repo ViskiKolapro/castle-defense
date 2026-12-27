@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -150,7 +150,7 @@ public sealed class FireMageGroundFireVfx : MonoBehaviour
         go.transform.position=ground;
         var group=go.AddComponent<SortingGroup>();
         group.sortingLayerID=sortingLayer;
-        group.sortingOrder=RoadDepth.Order(ground.y,wave);
+        group.sortingOrder=19;
         return go.transform;
     }
 
@@ -195,7 +195,7 @@ public sealed class FireMageGroundFireVfx : MonoBehaviour
             float age=now-(start+travel*p.x);float remaining=duration-age;
             if(age<0||remaining<=0){p.renderer.enabled=false;continue;}
             float fade=Mathf.SmoothStep(0,1,Mathf.Clamp01(remaining/.46f));
-            float u=Mathf.Repeat(age*(p.smoke?.78f:1.65f)+p.phase,1);
+            float u=Mathf.Repeat(MotionPass.Now*(p.smoke?.78f:1.65f)+p.phase,1);
             float opacity=Mathf.Sin(u*Mathf.PI)*fade*Mathf.SmoothStep(0,1,Mathf.Clamp01(age/.13f));
             float rise=(p.smoke?.95f:1.15f)*u;
             float sway=Mathf.Sin(u*3.3f+p.seed)*.10f;

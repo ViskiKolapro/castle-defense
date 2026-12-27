@@ -3,11 +3,11 @@ using UnityEngine;
 public class StunIndicator : MonoBehaviour
 {
     static Sprite[] frames;
-    static Sprite star;
+    int lastFrame=-1;
     const int steps = 16;
     Transform root;
     SpriteRenderer icon;
-    SpriteRenderer[] orbit;
+
     float total;
     Enemy enemy;
     SpriteRenderer body;
@@ -18,32 +18,9 @@ public class StunIndicator : MonoBehaviour
         if (root == null || body == null) return;
         total = Mathf.Max(total, remaining);
         if(!root.gameObject.activeSelf)root.gameObject.SetActive(true);
-        float size=enemy.StatusHud.Small(enemy.StatusHud.LegacyWidth*enemy.bleedingIconWidth);
-        enemy.StatusHud.Icon(icon,size,20);
-        icon.sprite = frames[Mathf.Clamp(Mathf.CeilToInt(remaining / Mathf.Max(0.001f, total) * steps), 0, steps)];
-        // Keep the status icon and timer; skip the three orbiting stars at 3x.
-        bool fast=Time.timeScale>=2.5f;
-        if(fast)
-        {
-            if(orbit[0]&&orbit[0].enabled)foreach(var sr in orbit)sr.enabled=false;
-            return;
-        }
-        if(!orbit[0])for(int k=0;k<orbit.Length;k++)
-            orbit[k]=Make("OrbitStar",star,Mathf.Max(41,body.sortingOrder+3));
-        else if(!orbit[0].enabled)foreach(var sr in orbit)sr.enabled=true;
-        Bounds bb=enemy.DisplayBounds;
-        for (int i = 0; i < orbit.Length; i++)
-        {
-            float a = Time.time * 15f + i * Mathf.PI * 2f / orbit.Length;
-            Vector3 pos = new Vector3(bb.center.x + Mathf.Cos(a) * bb.extents.x * 0.65f, bb.max.y - bb.size.y * 0.13f + Mathf.Sin(a) * bb.size.y * 0.06f, transform.position.z);
-            SetWorld(orbit[i].transform, pos, size * 0.55f);
-        }
-    }
-    void SetWorld(Transform t, Vector3 p, float size)
-    {
-        t.position = p;
-        Vector3 scale = transform.lossyScale;
-        t.localScale = new Vector3(size / Mathf.Max(0.001f, Mathf.Abs(scale.x)), size / Mathf.Max(0.001f, Mathf.Abs(scale.y)), 1);
+        int frame=Mathf.Clamp(Mathf.CeilToInt(remaining/Mathf.Max(.001f,total)*steps),0,steps);
+        if(lastFrame==frame)return;
+        icon.sprite=frames[frame];lastFrame=frame;
     }
     void Setup()
     {
@@ -52,7 +29,8 @@ public class StunIndicator : MonoBehaviour
         EnsureSprites();
         root = new GameObject("StunStatus").transform; root.SetParent(transform, false);
         icon = Make("Icon", frames[steps], Mathf.Max(42, body.sortingOrder + 4));
-        orbit = new SpriteRenderer[3];
+        var layout=enemy.StatusHud;
+        layout.Icon(icon,layout.Small(layout.LegacyWidth*enemy.bleedingIconWidth),20);
     }
     SpriteRenderer Make(string name, Sprite sprite, int order)
     {
@@ -82,6 +60,6 @@ public class StunIndicator : MonoBehaviour
         }
         atlas.SetPixels32(pixels); atlas.Apply(); atlas.filterMode = FilterMode.Bilinear;
         for (int i = 0; i <= steps; i++) frames[i] = Sprite.Create(atlas,new Rect(i*n,0,n,n),new Vector2(0.5f,0.5f),n);
-        star = frames[steps];
+
     }
 }

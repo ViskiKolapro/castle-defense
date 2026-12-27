@@ -259,10 +259,19 @@ internal sealed class ArcherSkin
     int tickFrame=-1,revision=-1;
     float drawAt,drawTime,releaseAt,recoverTime,from,charge;
     int state;
+    readonly SortingGroup feetGroup;
+    WaveSpawner road;
     ArcherSkin(SpriteRenderer source,Skin skin)
     {
         skinData=skin;original=source;
-        var root=source.transform;
+        var feet=new GameObject("Guard feet").transform;
+        feet.SetParent(source.transform,false);
+        feet.localPosition=Vector3.up*(skin.mesh.bounds.min.y+.012f*skin.height);
+        feetGroup=feet.gameObject.AddComponent<SortingGroup>();
+        road=GameStateManager.Instance?GameStateManager.Instance.waveSpawner:null;
+        feetGroup.sortingLayerID=RoadDepth.Layer(road);
+        var root=new GameObject("Guard pose").transform;
+        root.SetParent(feet,false);root.localPosition=-feet.localPosition;
         phase=17*root.position.x+13*root.position.y;
         for(int i=0;i<joints.Length;i++)
         {
@@ -296,6 +305,9 @@ internal sealed class ArcherSkin
     }
     public void Tick()
     {
+        if(!road && GameStateManager.Instance){road=GameStateManager.Instance.waveSpawner;feetGroup.sortingLayerID=RoadDepth.Layer(road);}
+        int order=RoadDepth.Order(feetGroup.transform.position.y,road);
+        if(feetGroup.sortingOrder!=order)feetGroup.sortingOrder=order;
         if(revision!=TowerMiniature.Revision)
         {
             revision=TowerMiniature.Revision;

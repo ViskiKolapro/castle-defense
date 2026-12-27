@@ -52,12 +52,12 @@ internal static class EnemyRoster
     public static void Closest(Enemy except,Vector2 from,float radius,out Enemy first,out Enemy second)
     {
         first=second=null;
-        float a=float.PositiveInfinity,b=a;
+        float a=float.PositiveInfinity,b=a;float limit=radius*radius;
         foreach(var e in All)
         {
             if(!e||e==except||e.IsDead)continue;
             float d=((Vector2)e.transform.position-from).sqrMagnitude;
-            if(d>=b || (radius>0 && Mathf.Sqrt(d)>radius))continue;
+            if(d>=b || (radius>0 && d>limit))continue;
             if(d<a){second=first;b=a;first=e;a=d;}
             else {second=e;b=d;}
         }

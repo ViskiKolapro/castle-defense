@@ -36,10 +36,12 @@ public static class BaseEvolutionCard
         var card=tree.transform.Find(CardName);if(card!=null)card.gameObject.SetActive(false);
     }
     static int Active(Hero h)
-        => h.IsIceMage&&h.Ice!=null?h.Ice.Stage:h.IsSupport&&h.Support!=null?h.Support.stage:h.IsFireMage?h.fireActiveEvolution:h.IsCrossbowman?h.crossbowActiveEvolution:h.heroName=="Victoria"?h.victoriaActiveEvolution:h.activeEvolution;
+        => h.IsBeast?h.Pack.Stage:h.IsShadeCaster?h.ShadeCaster.Stage:h.IsNecro?h.Necro.Stage:h.IsVoid?h.VoidUnit.Stage:h.IsStorm?h.Storm.Stage:h.IsIceMage&&h.Ice!=null?h.Ice.Stage:h.IsSupport&&h.Support!=null?h.Support.stage:h.IsFireMage?h.fireActiveEvolution:h.IsCrossbowman?h.crossbowActiveEvolution:h.heroName=="Victoria"?h.victoriaActiveEvolution:h.activeEvolution;
     static void EquipBase(Hero h)
     {
-        if(h.IsIceMage&&h.Ice!=null)h.Ice.Equip(0);
+        if(h.IsBeast)h.Pack.Restore(h.Pack.Mask,0);else if(h.IsShadeCaster)h.ShadeCaster.Restore(h.ShadeCaster.Mask,0);else if(h.IsNecro)h.Necro.Restore(h.Necro.Mask,0);else if(h.IsVoid)h.VoidUnit.Restore(h.VoidUnit.Mask,0);
+        else if(h.IsStorm)h.Storm.Restore(h.Storm.Mask,0);
+        else if(h.IsIceMage&&h.Ice!=null)h.Ice.Equip(0);
         else if(h.IsSupport&&h.Support!=null)h.Support.SetStage(0);
         else if(h.IsFireMage)h.SetFireActiveEvolution(0);
         else if(h.IsCrossbowman)h.SetCrossbowActiveEvolution(0);
@@ -66,8 +68,8 @@ public static class BaseEvolutionCard
         CastleUITheme.ImageAt(frame,Color.white,CastleUITheme.Frame(),true);
         T(frame,"FormName",.055f,.83f,.43f,.09f,"Базовая форма",22,CastleUITheme.Ivory);
         T(frame,"Name",.055f,.70f,.43f,.13f,hero.heroName,32,CastleUITheme.Gold);
-        CastleUITheme.NewButton(R(frame,"CloseButton",.86f,.85f,.10f,.10f),"×",()=>Hide(tree));
-        var portrait=CastleUITheme.ImageAt(R(frame,"Portrait",.055f,.13f,.43f,.56f),Color.white,UIPortraitTrim.Visible(hero.BaseReady));
+        CastleUITheme.NewButton(R(frame,"CloseButton",.86f,.85f,.10f,.10f),"×",()=>Hide(tree)).gameObject.AddComponent<SimplePressScale>();
+        var portrait=CastleUITheme.ImageAt(R(frame,"Portrait",.055f,.13f,.43f,.56f),Color.white,hero.IsBeast?BeastArt.Portrait(0):hero.IsShadeCaster?UmbraArt.Form(0,false):hero.IsNecro?GraveArt.Form(0,false):hero.IsVoid||hero.IsStorm?RiftArt.Portrait(hero.IsVoid,0):UIPortraitTrim.Visible(hero.BaseReady));
         portrait.preserveAspect=true;portrait.type=Image.Type.Simple;
         float levelOneDamage=Mathf.Max(0,hero.damage-(hero.heroLevel-1)*hero.damagePerLevel);
         float interval=hero.heroName=="Bow Master"?1f:hero.attackCooldown;
@@ -78,11 +80,25 @@ public static class BaseEvolutionCard
             names=new[]{gold?"Бонус золота (1 ур.)":"Бонус опыта (1 ур.)","Текущий базовый бонус","Прирост за уровень"};
             values=new[]{"+"+baseBonus.ToString("0.##")+"%","+"+(hero.Support.BonusForStage(0)*100f).ToString("0.##")+"%","+"+(SupportHero.BonusPerLevel*100f).ToString("0.##")+" п.п."};
         }
+        if(hero.IsBeast){
+            names=new[]{"Спутник","Урон лапой","Интервал","Время жизни"};
+            values=new[]{"Медведь",hero.Pack.Power(0).ToString(),"1 с","Вся волна"};
+        }else if(hero.IsShadeCaster){
+            names=new[]{"Крик души","Интервал урона","Длительность","Поглощение"};
+            values=new[]{"1% макс. ХП","0,25 с","5 с","1 цель"};
+        }else if(hero.IsNecro){
+            names=new[]{"ХП мечника","Урон мечника","Призыв","Жизнь скелета"};
+            values=new[]{hero.Necro.Health(false).ToString(),hero.Necro.Damage(false).ToString(),"4 мечника","7 с"};
+        }else if(hero.IsVoid){
+            names=new[]{"ХП копии","Урон копии","Жизнь копии","Притяжение"};
+            values=new[]{hero.VoidUnit.BaseHP.ToString("0"),hero.VoidUnit.BasePower.ToString("0"),VoidSummoner.Lifetime+" с","3 с"};
+        }
+        if(hero.IsStorm){names[3]="Разряд";values[3]=hero.Storm.Damage(0).ToString("0");}
         if(hero.IsIceMage){
             var ice=IceBalance.For(0);
-            names=new[]{"Маг. урон","Интервал атаки","Урон за уровень","Урон ульты","Заморозка","КД / мана"};
+            names=new[]{"Маг. урон","Интервал атаки","Урон за уровень","Урон ульты","Заморозка"};
             values=new[]{hero.damage.ToString("0.##"),interval.ToString("0.##")+" с","+"+hero.damagePerLevel.ToString("0.##"),
-                hero.Ice.DamageFor(0).ToString("0"),ice.Freeze.ToString("0.##")+" с",ice.Cooldown+" с / "+ice.Mana};
+                hero.Ice.DamageFor(0).ToString("0"),ice.Freeze.ToString("0.##")+" с"};
         }
         for(int i=0;i<names.Length;i++)
         {

@@ -7,6 +7,8 @@ using UnityEngine;
 [DefaultExecutionOrder(1000)]
 public sealed class EnemyStatusLayout : MonoBehaviour
 {
+    internal static readonly Color32 Hostile=new Color32(245,48,53,255);
+    internal static readonly Color32 Friendly=new Color32(62,228,88,255);
     public const float BarScale=.5f;
     public const float IconScale=1f/1.5f;
     const int PerRow=6;
@@ -74,7 +76,10 @@ public sealed class EnemyStatusLayout : MonoBehaviour
     }
     public void SetHealth(float fraction,bool show)
     {
-        hp=Mathf.Clamp01(fraction);hpVisible=show&&hp>0f;
+        hp=Mathf.Clamp01(fraction);
+        bool next=show&&hp>0f;
+        if(next==hpVisible&&(!next||(bg&&fill)))return;
+        hpVisible=next;
         if(!hpVisible)
         {
             if(bg!=null)bg.gameObject.SetActive(false);
@@ -83,8 +88,8 @@ public sealed class EnemyStatusLayout : MonoBehaviour
         }
         if(bg==null)
         {
-            bg=MakeBar("CompactHpBase",new Color(.33f,.33f,.33f,1f),45);
-            fill=MakeBar("CompactHpValue",new Color(.14f,.88f,.05f,1f),46);
+            bg=MakeBar("CompactHpBase",new Color32(69,22,26,245),45);
+            fill=MakeBar("CompactHpValue",Hostile,46);
         }
         bg.gameObject.SetActive(true);fill.gameObject.SetActive(true);
     }
@@ -98,10 +103,10 @@ public sealed class EnemyStatusLayout : MonoBehaviour
         var p=t.parent!=null?t.parent.lossyScale:Vector3.one;
         t.localScale=new Vector3(w/Mathf.Max(.0001f,Mathf.Abs(p.x)),h/Mathf.Max(.0001f,Mathf.Abs(p.y)),1f);
     }
-    void UpdateBar()
+    void UpdateBar(Vector3 p)
     {
         if(!hpVisible||bg==null||fill==null)return;
-        Vector3 p=Anchor();
+
         bg.transform.position=p;
         WorldSize(bg.transform,BarWidth,BarHeight);
         float w=BarWidth*hp;
@@ -149,7 +154,7 @@ public sealed class EnemyStatusLayout : MonoBehaviour
     void LateUpdate()
     {
         if(enemy==null||enemy.IsDead){Hide();return;}
-        UpdateBar();
+        if(!hpVisible&&entries.Count==0)return;
         visible.Clear();
         for(int i=entries.Count-1;i>=0;i--)
         {
@@ -161,7 +166,10 @@ public sealed class EnemyStatusLayout : MonoBehaviour
         }
         foreach(var e in entries)
             if(e.target.gameObject.activeInHierarchy&&(e.sprite==null||e.sprite.enabled))visible.Add(e);
+        if(!hpVisible&&visible.Count==0)return;
         Vector3 anchor=Anchor();
+        if(hpVisible)UpdateBar(anchor);
+        if(visible.Count==0)return;
         // If health is full, retain the same anchor but omit the invisible bar.
         float bottom=anchor.y+BarHeight*.5f+.035f;
         for(int start=0;start<visible.Count;start+=PerRow)

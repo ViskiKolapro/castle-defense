@@ -16,6 +16,7 @@ Shader "CastleDefense/WorldSprite"
         _CDView ("World area",Vector)=(0,0,1,1)
         _CDStrength ("Light gain",Float)=1
         _CDSun ("Relief",Float)=1
+        _SkyDirection ("Key light direction",Float)=1
         _CDTime ("Scaled time",Float)=0
     }
     SubShader
@@ -35,9 +36,10 @@ Shader "CastleDefense/WorldSprite"
             float4 _KeepWall;
             float4 _CDView, _CDTower, _CDRoad, _KeepBend, _KeepTree;
             float4 _MainTex_TexelSize;
-            float _CDKind, _CDTime, _CDSun, _CDStrength;
+            float _CDKind, _CDTime, _CDSun, _CDStrength, _SkyDirection;
             float _KeepNight, _KeepTwilight;
             half4 _KeepNightTint, _KeepUnitTint;
+            float4 _SoulHeat; float _SoulClock;
             struct WorldPixel {
                 float4 pos:SV_POSITION;
                 float2 uv:TEXCOORD0;
@@ -65,6 +67,17 @@ Shader "CastleDefense/WorldSprite"
             half4 WorldFrag(WorldPixel i):SV_Target
             {
                 float2 sampleUV=i.uv;
+                // Refract painted terrain only, without copying the camera or distorting UI.
+                if(_SoulHeat.z>0 && _CDKind>.5 && _CDKind<1.5){
+                    float2 q=(i.xy-_SoulHeat.xy)/max(_SoulHeat.zw,float2(.001,.001));
+                    float phase=6.2831853*(q.x*3.65-_SoulClock*2);
+                    float w=.075+.45*q.x;
+                    float mask=(1-smoothstep(.70,1.,abs(q.y)/max(.001,w)))*smoothstep(0,.12,q.x)*(1-smoothstep(.88,1,q.x));
+                    float a=sin(q.y*71+phase+sin(q.x*38+_SoulClock*4));
+                    float b=sin(q.x*90-_SoulClock*15+q.y*26);
+                    mask*=smoothstep(0,.16,_SoulClock)*(1-smoothstep(4.65,5,_SoulClock));
+                    sampleUV+=mask*(.77+.32*cos(phase))*(a*ddx(i.uv)+b*ddy(i.uv))*1.7;
+                }
                 if(_KeepTree.z>0)
                 {
                     float v=(i.uv.y-_KeepTree.y)/max(_KeepTree.w,.00001);
@@ -131,7 +144,7 @@ Shader "CastleDefense/WorldSprite"
                     // Height gradient from the visible frame, sampled one screen
                     // pixel toward the key and away from it, including alpha edges.
                     // World UV derivatives also follow packed and flipped frames.
-                    float2 d=ddx(i.uv)*.80+ddy(i.uv)*(-.74*sign(ddy(i.xy.y)));
+                    float2 d=ddx(i.uv)*(.80*_SkyDirection)+ddy(i.uv)*(-.74*sign(ddy(i.xy.y)));
                     half nearH=heightAt(SampleSpriteTexture(i.uv-d));
                     half farH=heightAt(SampleSpriteTexture(i.uv+d));
                     half edge=clamp(farH-nearH,-.8h,.8h);
@@ -141,10 +154,11 @@ Shader "CastleDefense/WorldSprite"
                     if(_CDKind>2.5 && _CDKind<3.5)
                     {
                         float2 f=saturate((i.xy-_CDTower.xy)*_CDTower.zw);
-                        half masonry=.86h+.22h*f.y+.105h*(1-f.x);
+                        half facing=saturate(.5h+(.5h-f.x)*_SkyDirection);
+                        half masonry=.86h+.22h*f.y+.105h*facing;
                         half toe=smoothstep(.0,.080,f.y);
                         sky*=masonry*lerp(.68h,1.0h,toe);
-                        key+=half3(.022h,.014h,.005h)*(1-f.x)*f.y;
+                        key+=half3(.022h,.014h,.005h)*facing*f.y;
                     }
                     else
                     {

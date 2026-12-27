@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -137,6 +137,7 @@ public sealed class FireMageCombat : MonoBehaviour
                 (game.waveSpawner==null||game.waveSpawner.IsWaveActive)&&owner!=null&&owner.isPurchased&&owner.isInstalled;
         }
     }
+    static Vector3 GroundTarget(Enemy e){var p=e.transform.position;p.y=e.GroundFeetY;return p;}
     static Vector3 Center(Enemy e)
     {
         var sr=e.BodySprite;
@@ -204,7 +205,19 @@ public sealed class FireMageCombat : MonoBehaviour
         trail.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
         trail.receiveShadows=false;
     }
-    public bool TryUltimate()
+    public bool Aim(out Vector2 radius,out Rect bounds,out bool box)
+    {
+        var c=global::Castle.BattleCastle;
+        box=Stage==4;radius=new Vector2(blastRadius,blastVerticalRadius)*RadiusMultiplier(Stage);
+        bounds=GetImpactBounds(Camera.main,radius);
+        if(!BattleActive||cooldownRemaining>0||!meteorSprite||!c||c.currentMana<ManaFor(Stage))return false;
+        if(box){
+            var road=IceMageCombat.Road(c);radius=road.size*.5f;bounds=new Rect(road.center,Vector2.zero);
+            if(!dragonSprite)return false;
+        }
+        return true;
+    }
+    public bool TryUltimate(Vector2? aim=null)
     {
         if(!BattleActive||cooldownRemaining>0f||meteorSprite==null)return false;
         int stage=Stage;
@@ -213,7 +226,7 @@ public sealed class FireMageCombat : MonoBehaviour
         if(castle==null||castle.currentMana<mana||(stage==4&&dragonSprite==null))return false;
         var enemies=EnemyRoster.All;
         centers.Clear();live.Clear();
-        foreach(var e in enemies)if(e!=null&&!e.IsDead&&e.gameObject.activeInHierarchy){centers.Add(Center(e));live.Add(e);}
+        foreach(var e in enemies)if(e!=null&&!e.IsDead&&e.gameObject.activeInHierarchy){centers.Add(GroundTarget(e));live.Add(e);}
         if(centers.Count==0)return false;
         if(stage==4){
             if(!castle.SpendMana(mana))return false;
@@ -227,7 +240,8 @@ public sealed class FireMageCombat : MonoBehaviour
         var bounds=GetImpactBounds(cam,radius);
         Vector3 point=ClampImpact(centers[0],bounds);
         int best=-1,bestIndex=0;float bestShift=float.PositiveInfinity;
-        for(int i=0;i<centers.Count;i++)
+        if(aim.HasValue)point=ClampImpact(aim.Value,bounds);
+        else for(int i=0;i<centers.Count;i++)
         {
             Vector3 candidate=ClampImpact(centers[i],bounds);
             int n=0;
@@ -314,6 +328,7 @@ public sealed class FireMageCombat : MonoBehaviour
         if(direction.sqrMagnitude<.00001f)direction=Vector3.down;
         direction.Normalize();
         f.obj.transform.rotation=Quaternion.Euler(0,0,Mathf.Atan2(direction.y,direction.x)*Mathf.Rad2Deg+90f);
+        if(f.time>dt)MotionPass.Sweep(f.obj.transform.position,head-direction*f.heightFraction,4);
         f.obj.transform.position=head-direction*f.heightFraction;
         CastleWorld.Meteor(head,f.impactPoint,t,f.shard);
     }
@@ -424,7 +439,7 @@ public sealed class FireMageCombat : MonoBehaviour
                 stack.lastTick+=step;
                 if(step>0f){
                     float damage=(stack.flat+health*stack.currentRate+b.enemy.maxHealth*stack.maxRate)*step;
-                    b.enemy.TakePreparedDamage(damage,owner.heroName,false,stack.effect,owner.heroName);
+                    b.enemy.TakeMagic(damage,owner.heroName,false,stack.effect,owner.heroName);
                     if(epoch!=currentEpoch||!BattleActive)return false;
                     if(b.enemy==null||b.enemy.IsDead)break;
                 }
@@ -451,10 +466,10 @@ public sealed class FireMageCombat : MonoBehaviour
             if(enemies==null)enemies=EnemyRoster.All;
             foreach(var e in enemies){
                 if(e==null||e.IsDead)continue;
-                if(!InEllipse(Center(e),mark.point,mark.radius))continue;
+                if(!InEllipse(GroundTarget(e),mark.point,mark.radius))continue;
                 ApplyBurn(e,MagicGroundBurn+mark.id,2,mark.shardIndex);
                 string effect=mark.shardIndex<0?"Горящая земля: метеорит":"Горящая земля: осколок "+(mark.shardIndex+1);
-                e.TakePreparedDamage((100f+.01f*e.maxHealth)*step,owner.heroName,false,effect,owner.heroName);
+                e.TakeMagic((100f+.01f*e.maxHealth)*step,owner.heroName,false,effect,owner.heroName);
                 if(epoch!=currentEpoch||!BattleActive)return false;
             }
         }
@@ -469,7 +484,7 @@ public sealed class FireMageCombat : MonoBehaviour
         var target=f.target;
         Vector3 center=Center(target);
         if(physical)ApplyBurn(target,AttackBurn,f.stage);
-        target.TakePreparedDamage(f.damage*(physical&&IsMarked(target)?6f:1f),owner.heroName);
+        target.TakeMagic(f.damage*(physical&&IsMarked(target)?6f:1f),owner.heroName);
         if(epoch!=currentEpoch||!BattleActive)return false;
         if(f.stage!=4)return true;
         // Half the unmarked shot damage; each splash victim gets its own mark multiplier.
@@ -477,7 +492,7 @@ public sealed class FireMageCombat : MonoBehaviour
         foreach(var e in EnemyRoster.All){
             if(e==null||e==target||e.IsDead||!InEllipse(Center(e),center,SplashRadius))continue;
             ApplyBurn(e,AttackBurn,4);
-            e.TakePreparedDamage(f.damage*.5f*(IsMarked(e)?6f:1f),owner.heroName);
+            e.TakeMagic(f.damage*.5f*(IsMarked(e)?6f:1f),owner.heroName);
             if(epoch!=currentEpoch||!BattleActive)return false;
         }
         return true;
@@ -540,7 +555,7 @@ public sealed class FireMageCombat : MonoBehaviour
             if(ForestKeep.Active)position.y=e.GroundFeetY;
             if(position.x<d.road.xMin-.1f||position.x>front+.02f||position.y<d.road.yMin||position.y>d.road.yMax)continue;
             d.hit.Add(e);ApplyMark(e);ApplyBurn(e,DragonBurn,4);
-            e.TakePreparedDamage(UltimateDamageFor(4)+.05f*e.maxHealth,owner.heroName,false,"Дыхание дракона",owner.heroName);
+            e.TakeMagic(UltimateDamageFor(4)+.05f*e.maxHealth,owner.heroName,false,"Дыхание дракона",owner.heroName);
             if(epoch!=currentEpoch||!BattleActive)return false;
         }
         if(t>=1f){
@@ -574,7 +589,7 @@ public sealed class FireMageCombat : MonoBehaviour
                     float step=Mathf.Max(0f,Mathf.Min(until,ignite+3f)-Mathf.Max(from,ignite));
                     if(step<=0f)continue;
                     ApplyBurn(e,DragonGroundBurn,4);
-                    e.TakePreparedDamage((100f+.01f*e.maxHealth)*step,owner.heroName,false,"Горящая земля: дракон",owner.heroName);
+                    e.TakeMagic((100f+.01f*e.maxHealth)*step,owner.heroName,false,"Горящая земля: дракон",owner.heroName);
                     if(epoch!=currentEpoch||!BattleActive)return false;
                 }
             }
@@ -609,8 +624,10 @@ public sealed class FireMageCombat : MonoBehaviour
                 MoveMeteor(f,dt);
                 if(f.time<f.duration)continue;
             }else{
-                f.obj.transform.position=Vector3.MoveTowards(f.obj.transform.position,f.point,f.speed*dt);
-                f.obj.transform.Rotate(0,0,rotationSpeed*dt);
+                var before=f.obj.transform.position;
+                f.obj.transform.position=Vector3.MoveTowards(before,f.point,f.speed*dt);
+                MotionPass.Sweep(before,f.obj.transform.position,4);
+                f.obj.transform.Rotate(0,0,rotationSpeed*MotionPass.Step);
                 CastleWorld.Missile(f.obj.transform.position,CastleWorld.Shot.Fire);
                 if((f.obj.transform.position-f.point).sqrMagnitude>.000001f)continue;
             }
@@ -630,12 +647,12 @@ public sealed class FireMageCombat : MonoBehaviour
                 foreach(var e in enemies)
                 {
                     if(epoch!=currentEpoch||!BattleActive)break;
-                    if(e!=null&&!e.IsDead&&InEllipse(Center(e),impact,f.radius)){
+                    if(e!=null&&!e.IsDead&&InEllipse(GroundTarget(e),impact,f.radius)){
                         if(IsMagicStage(f.stage)){
                             e.ApplyStun(f.shard ? .25f:1f);
                             ApplyBurn(e,f.shard?MagicShardBurn+f.shardIndex:MagicMainBurn,f.stage,f.shardIndex);
                         }else if(f.stage==3)ApplyMark(e);
-                        e.TakePreparedDamage(f.damage+f.healthFraction*e.maxHealth,owner.heroName);
+                        e.TakeMagic(f.damage+f.healthFraction*e.maxHealth,owner.heroName);
                     }
                 }
             }
@@ -668,7 +685,7 @@ public sealed class FireMageCombat : MonoBehaviour
             float t=Mathf.Clamp01(1f-remaining/Mathf.Max(.1f,mark.duration));
             float alpha=mark.damaging?Mathf.Clamp01(remaining/.25f):
                 1f-Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.30f,1f,t));
-            float flicker=mark.damaging?.88f+.12f*Mathf.Sin(Time.time*18f+mark.id):1f;
+            float flicker=mark.damaging?.88f+.12f*Mathf.Sin(MotionPass.Now*18f+mark.id):1f;
             mark.renderer.color=new Color(1f,flicker,mark.damaging ? .72f:1f,alpha);
             if(mark.flames!=null)foreach(var flame in mark.flames)
                 if(flame!=null)flame.GetComponent<SpriteRenderer>().color=new Color(1f,.82f,.58f,.7f*alpha);

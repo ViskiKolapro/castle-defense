@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -27,6 +27,11 @@ public class SaveSystem : MonoBehaviour
         public bool fireMagic1Purchased, fireMagic2Purchased, firePhysical1Purchased, firePhysical2Purchased;
         public int fireActiveEvolution;
         public bool support1, support2;
+        public int packMask,packStage;
+        public int shadeCasterMask,shadeCasterStage;
+        public int necroMask,necroStage;
+        public int voidMask,voidStage;
+        public int stormMask,stormStage;
         public int iceOwnedMask, iceStage;
         public int supportStage, supportCasts, supportPendingBoss;
     }
@@ -140,6 +145,11 @@ public class SaveSystem : MonoBehaviour
                 crossbowThunder2Purchased = h.crossbowThunder2Purchased,
                 crossbowActiveEvolution = h.crossbowActiveEvolution,
                 fireMagic1Purchased=h.fireMagic1Purchased, fireMagic2Purchased=h.fireMagic2Purchased, firePhysical1Purchased=h.firePhysical1Purchased, firePhysical2Purchased=h.firePhysical2Purchased, fireActiveEvolution=h.fireActiveEvolution,
+                packMask=h.IsBeast?h.Pack.Mask:0,packStage=h.IsBeast?h.Pack.Stage:0,
+                shadeCasterMask=h.IsShadeCaster&&h.ShadeCaster?h.ShadeCaster.Mask:0,shadeCasterStage=h.IsShadeCaster&&h.ShadeCaster?h.ShadeCaster.Stage:0,
+                necroMask=h.IsNecro&&h.Necro?h.Necro.Mask:0,necroStage=h.IsNecro&&h.Necro?h.Necro.Stage:0,
+                voidMask=h.IsVoid&&h.VoidUnit?h.VoidUnit.Mask:0,voidStage=h.IsVoid&&h.VoidUnit?h.VoidUnit.Stage:0,
+                stormMask=h.IsStorm&&h.Storm?h.Storm.Mask:0,stormStage=h.IsStorm&&h.Storm?h.Storm.Stage:0,
                 iceOwnedMask=h.IsIceMage&&h.Ice!=null?h.Ice.OwnedMask:0,iceStage=h.IsIceMage&&h.Ice!=null?h.Ice.Stage:0,
                 support1=h.Support!=null&&h.Support.owned1,support2=h.Support!=null&&h.Support.owned2,supportStage=h.Support!=null?h.Support.stage:0,supportCasts=h.Support!=null?h.Support.casts:0,supportPendingBoss=h.Support!=null?h.Support.pendingBoss:0
             });
@@ -284,6 +294,11 @@ public class SaveSystem : MonoBehaviour
                 h.firePhysical1Purchased=hs.firePhysical1Purchased||hs.firePhysical2Purchased;
                 h.firePhysical2Purchased=hs.firePhysical2Purchased;
                 h.SetFireActiveEvolution(hs.fireActiveEvolution);
+                if(h.IsBeast)h.Pack.Restore(hs.packMask,hs.packStage);
+                if(h.IsShadeCaster&&h.ShadeCaster)h.ShadeCaster.Restore(hs.shadeCasterMask,hs.shadeCasterStage);
+                if(h.IsNecro&&h.Necro)h.Necro.Restore(hs.necroMask,hs.necroStage);
+                if(h.IsVoid&&h.VoidUnit)h.VoidUnit.Restore(hs.voidMask,hs.voidStage);
+                if(h.IsStorm&&h.Storm)h.Storm.Restore(hs.stormMask,hs.stormStage);
                 if(h.IsIceMage && h.Ice!=null)h.Ice.Restore(hs.iceOwnedMask,hs.iceStage);
                 if(h.IsSupport&&h.Support!=null){var sup=h.Support;sup.owned1=hs.support1||hs.support2;sup.owned2=hs.support2;sup.casts=Mathf.Clamp(hs.supportCasts,0,SupportHero.CastsPerBoss-1);sup.pendingBoss=Mathf.Max(hs.supportPendingBoss,0);sup.SetStage(hs.supportStage);}
             }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
@@ -102,7 +102,7 @@ public static class WaveBattleStats
         foreach(var h in UnityEngine.Object.FindObjectsByType<Hero>(FindObjectsInactive.Include,FindObjectsSortMode.None))
         {
             if(h==null||!h.isInstalled||!h.isPurchased)continue;
-            int evolution=h.IsIceMage&&h.Ice!=null?h.Ice.Stage:h.IsSupport&&h.Support!=null?h.Support.stage:h.IsFireMage?h.fireActiveEvolution:h.IsCrossbowman?h.crossbowActiveEvolution:h.heroName=="Victoria"?h.victoriaActiveEvolution:h.activeEvolution;
+            int evolution=h.IsBeast?h.Pack.Stage:h.IsShadeCaster&&h.ShadeCaster?h.ShadeCaster.Stage:h.IsNecro&&h.Necro?h.Necro.Stage:h.IsVoid&&h.VoidUnit?h.VoidUnit.Stage:h.IsStorm&&h.Storm?h.Storm.Stage:h.IsIceMage&&h.Ice!=null?h.Ice.Stage:h.IsSupport&&h.Support!=null?h.Support.stage:h.IsFireMage?h.fireActiveEvolution:h.IsCrossbowman?h.crossbowActiveEvolution:h.heroName=="Victoria"?h.victoriaActiveEvolution:h.activeEvolution;
             active.Forms.Add(new HeroForm{Name=h.heroName,Evolution=evolution});
         }
     }

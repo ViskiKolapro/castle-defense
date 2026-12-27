@@ -13,7 +13,7 @@ internal sealed class HeroRig
         public Vector3[] at;
         public Bounds bounds;
     }
-    static readonly string[] names={"Boots","Spine","Head","Rear elbow","Casting hand","Mantle"};
+    static readonly string[] names={"Boots","Spine","Head","Rear elbow","Casting hand","Mantle","Pelvis","Rear knee","Front knee","Void focus"};
     static readonly Dictionary<Sprite,Skin> cache=new Dictionary<Sprite,Skin>();
     static readonly int Tint=Shader.PropertyToID("_OrcTint");
     static Shader shader;
@@ -26,20 +26,87 @@ internal sealed class HeroRig
     }
     static float Blend(float from,float to,float value)
         =>Mathf.SmoothStep(0,1,Mathf.InverseLerp(from,to,value));
-    static BoneWeight Weights(float x,float y)
-    {
-        float torso=Blend(.17f,.45f,y);
-        if(y<.45f)
-        {
-            float cloth=torso*Blend(.29f,.06f,x);
-            return new BoneWeight{boneIndex0=0,weight0=1-torso,boneIndex1=1,weight1=torso-cloth,
-                                   boneIndex2=5,weight2=cloth};
+    internal Vector2 Focus {
+        get {
+            int form=owner.VoidUnit.Stage;
+            return form==0?new Vector2(.655f,.371f):form==1?new Vector2(.619f,.382f):new Vector2(.605f,.385f);
         }
-        float head=Blend(.63f,.815f,y)*Blend(.18f,.35f,x)*Blend(.80f,.59f,x);
-        float front=Blend(.52f,.79f,x)*Blend(.45f,.56f,y)*(1-head);
-        float back=Blend(.46f,.18f,x)*Blend(.45f,.56f,y)*(1-head);
-        return new BoneWeight{boneIndex0=1,weight0=Mathf.Max(0,1-head-front-back),boneIndex1=2,weight1=head,
-            boneIndex2=3,weight2=back,boneIndex3=4,weight3=front};
+    }
+    BoneWeight Weights(float x,float y)
+    {
+        if(owner.IsNecro){
+            // Both outfits have a slanted staff right of the cloak.
+            float edge=.723f+.175f*y;
+            float grip=Blend(edge-.046f,edge+.026f,x);
+            if(y>.56f)grip=Blend(.741f,.785f,x);
+            if(grip>0){
+                float necroHeadWeight=Blend(.526f,.597f,y);
+                return Sorted(4,grip,2,(1-grip)*necroHeadWeight,1,(1-grip)*(1-necroHeadWeight),0,0);
+            }
+            if(y>.53f)return Sorted(2,Blend(.53f,.594f,y),1,1-Blend(.53f,.594f,y),0,0,0,0);
+        }
+        if(owner.IsBeast&&y>.36f){
+            // A single head joint for the brow, eyes, beard and circlet.
+            float crown=Blend(.55f,.65f,y);
+            float palm=Blend(.68f,.82f,x)*Blend(.36f,.46f,y)*(1-crown);
+            float belt=(1-Blend(.36f,.48f,y))*(1-palm);
+            return Sorted(2,crown,4,palm,6,belt,1,Mathf.Max(0,1-crown-palm-belt));
+        }
+        // These sprites include a painted charge. Keep its full silhouette
+        // on the hand, including the lightning above the top of the palm.
+        if(owner.IsStorm && x>.545f && y>.37f){
+            float right=Blend(.545f,.712f,x);
+            float grip=right*Blend(.37f,.50f,y);
+            float neck=(1-right)*Blend(.51f,.59f,y);
+            return Sorted(4,grip,2,neck,1,Mathf.Max(0,1-grip-neck),0,0);
+        }
+        if(owner.IsVoid){
+            Vector2 center=Focus;
+            float dx=x-center.x;
+            float band=Blend(.17f,.305f,y)*(1-Blend(.455f,.57f,y));
+            float hands=band*Blend(.34f,.20f,Mathf.Abs(dx));
+            float core=hands*Blend(.20f,.105f,Mathf.Abs(dx));
+            if(hands>0){
+                float neck=Blend(.505f,.59f,y)*Blend(.065f,.195f,x)*Blend(.865f,.735f,x);
+                return Sorted(9,core,dx<0?3:4,hands-core,2,neck*(1-hands),1,(1-neck)*(1-hands));
+            }
+        }
+        // Feet -> two independent knee chains -> pelvis -> rib cage.
+        // Adjacent regions share identical weights at their seams.
+        float cloth=Blend(.055f,.27f,y)*Blend(.31f,.055f,x)*(1-Blend(.405f,.50f,y));
+        if(y<.36f)
+        {
+            float leg=Blend(.065f,.205f,y);
+            float hip=Blend(.205f,.36f,y);
+            float knee=leg*(1-hip)*(1-cloth);
+            float right=knee*Blend(.405f,.595f,x);
+            return Sorted(hip>0?6:0,(hip>0?hip:1-leg)*(1-cloth),7,knee-right,8,right,5,cloth);
+        }
+        if(y<.5f)
+        {
+            float spine=Blend(.36f,.50f,y);
+            return Sorted(6,(1-spine)*(1-cloth),1,spine*(1-cloth),5,cloth,0,0);
+        }
+        // Give the entire face a rigid neck transform. Reserve only the
+        // outer strips for weapons; blend to the chest under the chin.
+        float face=Blend(.065f,.195f,x)*Blend(.865f,.735f,x);
+        float head=Blend(.505f,.59f,y)*face;
+        float side=Blend(.50f,.59f,y)*(1-head);
+        float front=Blend(.51f,.765f,x)*side;
+        float back=Blend(.465f,.195f,x)*side;
+        return Sorted(1,Mathf.Max(0,1-head-front-back-cloth),2,head,3,back,4,front);
+    }
+    static void Swap(ref int a,ref float x,ref int b,ref float y)
+    {
+        if(x>=y)return;
+        int id=a;a=b;b=id;float w=x;x=y;y=w;
+    }
+    static BoneWeight Sorted(int a,float x,int b,float y,int c,float z,int d,float w)
+    {
+        Swap(ref a,ref x,ref b,ref y);Swap(ref c,ref z,ref d,ref w);
+        Swap(ref a,ref x,ref c,ref z);Swap(ref b,ref y,ref d,ref w);Swap(ref b,ref y,ref c,ref z);
+        return new BoneWeight{boneIndex0=a,weight0=x,boneIndex1=b,weight1=y,
+                              boneIndex2=c,weight2=z,boneIndex3=d,weight3=w};
     }
     readonly Hero owner;
     Skin Get(Sprite pose)
@@ -53,12 +120,13 @@ internal sealed class HeroRig
         var pts=pose.vertices;var st=pose.uv;var idx=pose.triangles;
         if(pts.Length!=st.Length||idx.Length<3||idx.Length>12000)return null;
         Vector3 At(float u,float v)=>b.min+new Vector3(b.size.x*u,b.size.y*v,0);
-        var pivots=new[]{At(.5f,.07f),At(.50f,.34f),At(.49f,.705f),At(.41f,.625f),At(.57f,.62f),At(.29f,.45f)};
+        var pivots=new[]{At(.5f,.07f),At(.50f,.34f),At(.49f,.705f),At(.41f,.625f),At(.57f,.62f),At(.29f,.45f),At(.5f,.35f),At(.36f,.207f),At(.64f,.207f),At(.62f,.38f)};
+        if(owner.IsNecro)pivots[4]=At(.798f,.409f);
         var bind=new Matrix4x4[pivots.Length];
         for(int j=0;j<bind.Length;j++)bind[j]=Matrix4x4.Translate(-pivots[j]);
 
         // Subdivide the actual triangles, not the entire atlas rectangle.
-        int n=idx.Length<=12?16:idx.Length<=120?6:idx.Length<=600?3:idx.Length<=3000?2:1;
+        int n=idx.Length<=12?(owner.IsVoid||owner.IsStorm||owner.IsNecro?48:24):idx.Length<=120?9:idx.Length<=600?4:idx.Length<=3000?2:1;
         int count=idx.Length/3*(n+1)*(n+2)/2;
         var v=new Vector3[count];var uv=new Vector2[count];var weights=new BoneWeight[count];
         var faces=new int[idx.Length*n*n];int k=0,m=0;
@@ -91,7 +159,7 @@ internal sealed class HeroRig
         cache[pose]=skin;
         return skin;
     }
-    readonly Transform[] bones=new Transform[6];
+    readonly Transform[] bones=new Transform[names.Length];
     readonly SpriteRenderer source;
     readonly Transform mount;
     readonly SkinnedMeshRenderer body;

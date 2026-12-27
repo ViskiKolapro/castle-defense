@@ -1,4 +1,4 @@
-using TMPro;
+﻿using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -165,38 +165,10 @@ public class Castle : MonoBehaviour
         if (decade == 0)
             return currentLevel * 10;
 
-        // Cost at the exact decade boundary: L10=120, L20=330, L30=640...
-        int boundaryCost = 0;
-        for (int d = 1; d <= decade; d++)
-        {
-            int previousEndCost;
-            if (d == 1)
-                previousEndCost = 100;
-            else
-            {
-                // End cost of previous decade (level d*10 - 1 -> d*10).
-                int prevStart = GetDecadeStartCost(d - 1);
-                int prevStep = d * 10;
-                previousEndCost = prevStart + 9 * prevStep;
-            }
-            boundaryCost = previousEndCost + (d + 1) * 10;
-        }
-
-        int step = (decade + 1) * 10;
-        return boundaryCost + withinDecade * step;
-    }
-
-    private static int GetDecadeStartCost(int decade)
-    {
-        if (decade <= 0) return 10;
-        int cost = 120;
-        for (int d = 2; d <= decade; d++)
-        {
-            int previousStep = d * 10;
-            int previousEnd = cost + 9 * previousStep;
-            cost = previousEnd + (d + 1) * 10;
-        }
-        return cost;
+        // Sum of decade increments (100*d + 10) in constant time.
+        long d=decade;
+        long result=50L*d*d+60L*d+10L+withinDecade*(d+1L)*10L;
+        return (int)System.Math.Min(int.MaxValue,result);
     }
 
     public bool CanOpenUpgradePanel

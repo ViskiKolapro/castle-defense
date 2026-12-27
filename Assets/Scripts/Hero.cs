@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
@@ -8,6 +8,8 @@ public class Hero : MonoBehaviour
 {
     [Header("Hero")]
     public string heroName = "Bow Master";
+    [Tooltip("Только значки обычной карточки. Auto определяет их по текущей форме.")]
+    public HeroClassTag cardClasses;
 
     [Header("Combat - balance in Inspector")]
     public CombatUnitType combatType = CombatUnitType.Ranged;
@@ -97,12 +99,29 @@ public class Hero : MonoBehaviour
     public bool IsSupport => heroName=="Treasurer"||heroName=="Lorekeeper";
     SupportHero cachedSupport;
     public SupportHero Support => cachedSupport?cachedSupport:(cachedSupport=GetComponent<SupportHero>());
+    public bool IsBeast=>heroName==BeastMaster.Title;
+    public BeastMaster Pack=>GetComponent<BeastMaster>();
+    public bool IsShadeCaster=>heroName==ShadowMage.Title;
+    public bool IsNecro=>heroName==Necromancer.Title;
+    ShadowMage shadeCaster;
+    Necromancer necro;
+    public ShadowMage ShadeCaster=>shadeCaster?shadeCaster:(shadeCaster=GetComponent<ShadowMage>());
+    public Necromancer Necro=>necro?necro:(necro=GetComponent<Necromancer>());
+    public bool IsVoid=>heroName==VoidSummoner.Title;
+    VoidSummoner summoner;
+    public VoidSummoner VoidUnit=>summoner?summoner:(summoner=GetComponent<VoidSummoner>());
+    internal Vector3 Palm(Vector2 uv)=>motion!=null&&!motionUnavailable?motion.Palm(uv):firePoint.position;
+    public bool IsStorm=>heroName==StormMage.Name;
+    public bool lightningAligned;
+    public bool IsLightning=>IsStorm||IsThunder||lightningAligned;
+    StormMage storm;
+    public StormMage Storm=>storm?storm:(storm=GetComponent<StormMage>());
     public bool IsIceMage => heroName == IceMageSetup.Name;
     IceMageCombat cachedIce;
     public IceMageCombat Ice => cachedIce?cachedIce:(cachedIce=GetComponent<IceMageCombat>());
     [Tooltip("Урон по замороженным и охлаждённым целям усиливает установленный Криомант.")]
     public bool frostAligned;
-    public bool UsesEmeraldPurchase => IsFireMage||IsSupport||IsIceMage;
+    public bool UsesEmeraldPurchase => IsBeast||IsShadeCaster||IsNecro||IsVoid||IsStorm||IsFireMage||IsSupport||IsIceMage;
     FireMageCombat cachedFireMagic;
     public FireMageCombat FireMagic => cachedFireMagic?cachedFireMagic:(cachedFireMagic=GetComponent<FireMageCombat>());
     public bool IsCrossbowman => heroName == "Crossbowman";
@@ -181,7 +200,7 @@ public class Hero : MonoBehaviour
     private bool hasShotAtCurrentTarget;
     private bool isAttacking;
     HeroMotion motion;
-    bool motionUnavailable;
+    bool motionUnavailable,shadowBound;
     // Hold the actual equipped Aim art even between targets. No changes to FirePoint.
     bool SustainedAim => aimSprite && (IsVictoria || IsCrossbowman || IsBowMaster());
     void PoseHero()
@@ -198,7 +217,8 @@ public class Hero : MonoBehaviour
         try
         {
             if(motion==null)motion=new HeroMotion(this,spriteRenderer);
-            motion.Tick(isAttacking || holding);
+            if(!shadowBound){CastleWorld.Bind(spriteRenderer,CastleWorld.Kind.Hero);shadowBound=true;}
+            motion.Tick(isAttacking);
         }
         catch(System.Exception ex)
         {
@@ -208,7 +228,7 @@ public class Hero : MonoBehaviour
             Debug.LogWarning("Test08 · "+heroName+" — сохранена исходная поза. "+ex.Message,this);
         }
     }
-    internal void PlayCastPose(){motion?.Cast();}
+    internal void PlayCastPose(int style=0){motion?.Cast(style);}
     public void PreviewIdleGesture(){motion?.Preview();}
     internal static int RosterRevision {get;private set;}
     void OnDisable(){RosterRevision++;motion?.Hide();}
@@ -216,9 +236,9 @@ public class Hero : MonoBehaviour
 
     private SpriteRenderer spriteRenderer;
 
-    public int CurrentUpgradeCost
+    public int CurrentUpgradeCost=>PriceAt(heroLevel);
+    public int PriceAt(int heroLevel)
     {
-        get
         {
             if (heroLevel >= maxHeroLevel) return 0;
 
@@ -249,6 +269,7 @@ public class Hero : MonoBehaviour
         get
         {
             float value = attackCooldown / VictoriaAttackSpeedMultiplier / (IsPiercing ? 2.5f : IsThunder ? (1f + (crossbowActiveEvolution == 4 ? 1f : 0.5f) + (ThunderOverloaded ? 1f : 0f)) : 1f);
+            if(IsStorm && Storm)value/=1f+Storm.SpeedBonus;
             if(IsIceMage && Ice!=null)value/=1f+Ice.Stats.SpeedBonus;
             if(IsFirePhysical)value/=1f+FireMageCombat.PhysicalAttackSpeedBonus;
             if(FireDragonBuff)value/=1f+FireMageCombat.DragonAttackSpeedBonus;
@@ -274,7 +295,7 @@ public class Hero : MonoBehaviour
 
     void Awake()
     {
-        maxHeroLevel = IsSupport?99:GlobalMaxHeroLevel;
+        maxHeroLevel = IsVoid||IsSupport?99:GlobalMaxHeroLevel;
         if (baseProjectilePrefab == null) baseProjectilePrefab = projectilePrefab;
         if (baseReadySprite == null) baseReadySprite = readySprite;
         if (baseAimSprite == null) baseAimSprite = aimSprite;
@@ -290,7 +311,7 @@ public class Hero : MonoBehaviour
 
     void OnValidate()
     {
-        maxHeroLevel = IsSupport?99:GlobalMaxHeroLevel;
+        maxHeroLevel = IsVoid||IsSupport?99:GlobalMaxHeroLevel;
         ApplyReadySpriteInEditor();
     }
 
@@ -316,6 +337,7 @@ public class Hero : MonoBehaviour
 
     void Update()
     {
+        if(SpellAim.Busy)return;
         if (!Application.isPlaying)
         {
             ApplyReadySpriteInEditor();
@@ -324,7 +346,7 @@ public class Hero : MonoBehaviour
 
         // Таймер идёт даже во время Draw/Release. Иначе время анимации ошибочно
         // прибавлялось к cooldown и герой стрелял медленнее заданного значения.
-        if(IsSupport)return;
+        if(IsSupport||IsVoid||IsNecro||IsShadeCaster||IsBeast)return;
         attackTimer -= Time.deltaTime;
         UpdateUltimateRuntime();
         if (GameStateManager.Instance != null && GameStateManager.Instance.currentState != GameStateManager.GameState.Battle) return;
@@ -413,6 +435,7 @@ public class Hero : MonoBehaviour
     void Shoot(Enemy target)
     {
         if (target == null) return;
+        if(IsStorm){Storm?.Fire(target);return;}
         if (IsIceMage) { Ice?.Fire(target); return; }
         if (IsFireMage) { FireMagic?.Fire(target); return; }
         GameObject shotPrefab = projectilePrefab;
@@ -455,7 +478,7 @@ public class Hero : MonoBehaviour
         // final damage is what gets reserved, so targeting knows whether this
         // projectile will really finish the enemy. It is not rolled again on hit.
         // Both blue evolutions retain their guaranteed hit: no own miss and no enemy dodge.
-        shotDamage = target.PrepareIncomingDamage(shotDamage, VictoriaNeverMisses, !VictoriaNeverMisses, out CombatHitFlags outcome);
+        shotDamage = target.PrepareIncomingDamage(shotDamage, VictoriaNeverMisses, !VictoriaNeverMisses, out CombatHitFlags outcome,lightningAligned);
         if (critical && shotDamage > 0f) outcome |= CombatHitFlags.Critical;
         target.ReserveIncomingDamage(shotDamage);
 
@@ -566,7 +589,12 @@ public class Hero : MonoBehaviour
         {
             motion?.Reset();motion?.Hide();
             if (thunderCombat != null) thunderCombat.ResetCombat();
-            if (IsIceMage) Ice?.ResetCombat();
+            if(IsBeast)Pack?.ResetWave();
+        if(IsShadeCaster)ShadeCaster?.ResetWave();
+        if(IsNecro)Necro?.ResetWave();
+        if(IsVoid)VoidUnit?.ResetWave();
+        if(IsStorm)Storm?.ResetCombat();
+        if (IsIceMage) Ice?.ResetCombat();
             if (IsFireMage) FireMagic?.ResetCombat();
             if (IsSupport) Support?.ResetCombat();
             StopAllCoroutines();
@@ -735,6 +763,27 @@ public class Hero : MonoBehaviour
 
     public bool TryActivateUltimate()
     {
+        if(SpellAim.Busy)return false;
+        // Dragon sweep already covers the road. Resolve it on the first click.
+        if(IsFireMage&&fireActiveEvolution==4)return AutoUltimate();
+        if(IsVoid||IsStorm||IsIceMage||IsFireMage)return SpellAim.Begin(this);
+        return AutoUltimate();
+    }
+    public void CastAimed(Vector2 point)
+    {
+        if(IsVoid){VoidUnit.Cast(point);return;}
+        if(IsStorm){if(Storm)Storm.TryUltimate(point);return;}
+        bool cast=IsIceMage?Ice&&Ice.TryUltimate(point):IsFireMage&&FireMagic&&FireMagic.TryUltimate(point);
+        if(cast)PlayCastPose();
+    }
+    public bool AutoUltimate()
+    {
+        if(IsBeast)return false;
+        if(IsShadeCaster)return ShadeCaster&&ShadeCaster.Cast();
+        if(IsNecro)return Necro&&Necro.Cast();
+        if(IsVoid)return VoidUnit&&VoidUnit.Cast(null);
+        if(IsStorm)return Storm&&Storm.TryUltimate(null);
+
         if(IsSupport)return Support!=null&&Support.TryUltimate(false);
         if(IsIceMage||IsFireMage||(Application.isPlaying&&IsThunder))
         {
@@ -833,6 +882,11 @@ public class Hero : MonoBehaviour
 
         motion?.Reset();
         if (thunderCombat != null) thunderCombat.ResetCombat();
+        if(IsBeast)Pack?.ResetWave();
+        if(IsShadeCaster)ShadeCaster?.ResetWave();
+        if(IsNecro)Necro?.ResetWave();
+        if(IsVoid)VoidUnit?.ResetWave();
+        if(IsStorm)Storm?.ResetCombat();
         if (IsIceMage) Ice?.ResetCombat();
         if (IsFireMage) FireMagic?.ResetCombat();
         if(IsSupport)Support?.ResetCombat();
@@ -861,6 +915,10 @@ public class Hero : MonoBehaviour
     {
         if (!Application.isPlaying) return;
         if (IsCrossbowman && thunderCombat != null) thunderCombat.ResetCombat();
+        if(IsBeast){Pack.ResetWave();Pack.Begin();return;}
+        if(IsShadeCaster){ShadeCaster?.ResetWave();ShadeCaster?.Begin();return;}
+        if(IsNecro){Necro?.ResetWave();Necro?.Begin();return;}
+        if(IsStorm){Storm?.ResetCombat();return;}
         if (IsIceMage) { Ice?.ResetCombat(); return; }
         if (IsFireMage) { FireMagic?.ResetCombat(); return; }
         if(IsSupport){Support?.ResetCombat();return;}

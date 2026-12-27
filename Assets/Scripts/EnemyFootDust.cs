@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 // Cheap shared, purely cosmetic footstep particles. No particles are actors,
 // no physics, no gameplay RNG, no instantiate/destroy for individual steps.
@@ -104,7 +104,7 @@ public sealed class EnemyFootDust : MonoBehaviour
         var g=GameStateManager.Instance;
         bool clear=g!=null&&(g.currentState==GameStateManager.GameState.Menu||
             (g.currentState!=GameStateManager.GameState.Paused&&g.waveSpawner!=null&&!g.waveSpawner.IsWaveActive));
-        float dt=Time.deltaTime;
+        float dt=MotionPass.Step;
         for(int i=0;i<Capacity;i++)
         {
             if(!pool[i].active)continue;

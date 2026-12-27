@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 [ExecuteAlways]
 public class HeroSlotManager : MonoBehaviour
@@ -84,10 +84,11 @@ public class HeroSlotManager : MonoBehaviour
     {
         if (Application.isPlaying)
         {
+            if(!GetComponent<FrameSample>())gameObject.AddComponent<FrameSample>();
             try { FireMageSetup.Ensure(this); }
             finally {
                 try { IceMageSetup.Ensure(this); }
-                finally { SupportHeroSetup.Ensure(this); }
+                finally { SupportHeroSetup.Ensure(this); StormMage.Ensure(this); VoidSummoner.Ensure(this); Necromancer.Ensure(this); ShadowMage.Ensure(this); BeastMaster.Ensure(this); }
             }
         }
         RebuildLayout();

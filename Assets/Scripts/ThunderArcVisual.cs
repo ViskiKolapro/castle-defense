@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 // A bright white lightning core, wider transparent bloom and tapering branches.
 // Endpoints track the visual centers, while damage remains instantaneous.
@@ -13,6 +13,9 @@ public sealed class ThunderArcVisual : MonoBehaviour
     static void ResetArcs(){pool.Clear();effectSequence=Created=Reused=0;}
     internal static void Play(Enemy from,Enemy to,int stage,bool spirit)
     {
+        Acquire().Setup(from,to,stage,spirit);
+    }
+    static ThunderArcVisual Acquire(){
         ThunderArcVisual arc=null;
         while(pool.Count>0&&!arc)arc=pool.Pop();
         if(!arc)
@@ -21,11 +24,30 @@ public sealed class ThunderArcVisual : MonoBehaviour
             Created++;
         }
         else {arc.gameObject.SetActive(true);Reused++;}
-        arc.Setup(from,to,stage,spirit);
+        return arc;
+    }
+    StormMage caster;
+    bool direct;
+    public static void Bolt(Vector3 start,Vector3 end,StormMage hand,Enemy victim,int index){
+        var arc=Acquire();arc.caster=hand;arc.direct=true;
+        arc.source=null;arc.target=victim;arc.a=start;arc.b=end;
+        arc.born=MotionPass.Now;arc.delay=index*.018f;arc.life=index==0?.19f:.33f;
+        arc.scale=index==0?1.28f:2.7f;arc.width=index==0?.034f:.072f;
+        arc.seed=(++effectSequence%10000)*.3187f;arc.simple=false;
+        int n=index==0?26:32;
+        arc.points=arc.strokeBuffers[n]??(arc.strokeBuffers[n]=new Vector3[n]);
+        int layer=victim&&victim.BodySprite?victim.BodySprite.sortingLayerID:hand?hand.GetComponent<SpriteRenderer>().sortingLayerID:0;
+        arc.halo=arc.Prepare(arc.halo,"Plasma",layer,51);
+        arc.core=arc.Prepare(arc.core,"Filament",layer,52);
+        for(int k=0;k<2;k++){
+            arc.branchCore[k]=arc.Prepare(arc.branchCore[k],"Fork",layer,52);
+            arc.branchHalo[k]=arc.Prepare(arc.branchHalo[k],"Glow",layer,51);
+        }
+        arc.initialized=true;arc.SetVisible(false);
     }
     void Release()
     {
-        initialized=false;source=target=null;
+        caster=null;direct=false;initialized=false;source=target=null;
         gameObject.SetActive(false);
         if(pool.Count<48)pool.Push(this);
         else Destroy(gameObject);
@@ -48,7 +70,7 @@ public sealed class ThunderArcVisual : MonoBehaviour
     public void Setup(Enemy from,Enemy to,int stage,bool spirit)
     {
         source=from;target=to;a=ThunderFx.EnemyCenter(from);b=ThunderFx.EnemyCenter(to);
-        born=Time.time;delay=stage==1?0f:.055f;life=stage==1?.29f:.23f;
+        born=MotionPass.Now;delay=stage==1?0f:.055f;life=stage==1?.29f:.23f;
         var sr=to.BodySprite;
         int layer=sr!=null?sr.sortingLayerID:0;
         int order=sr!=null?Mathf.Max(45,sr.sortingOrder+8):45;
@@ -82,9 +104,10 @@ public sealed class ThunderArcVisual : MonoBehaviour
     void LateUpdate()
     {
         if(!initialized)return;
-        float t=Time.time-born-delay;
+        float t=MotionPass.Now-born-delay;
         if(t<0f)return;
         if(t>=life){Release();return;}
+        if(caster)a=caster.Hand;
         if(source!=null)a=ThunderFx.EnemyCenter(source);
         if(target!=null)b=ThunderFx.EnemyCenter(target);
         if(!visible)SetVisible(true);
@@ -93,7 +116,7 @@ public sealed class ThunderArcVisual : MonoBehaviour
     float Noise(float k,float time)
     {
         // Perlin noise avoids perturbing Unity's shared combat RNG.
-        return Mathf.PerlinNoise(seed+k*1.721f,time*33f+seed*.11f)*2f-1f;
+        return Mathf.PerlinNoise(seed+k*1.721f,time*19f+seed*.11f)*2f-1f;
     }
     void Render(float t)
     {
@@ -104,14 +127,14 @@ public sealed class ThunderArcVisual : MonoBehaviour
         points[0]=a;points[points.Length-1]=b;
         for(int i=1;i<points.Length-1;i++){
             float u=i/(float)(points.Length-1);
-            float n=Noise(i,t)*.65f+Noise(i*.43f,t*.71f)*.35f;
+            float n=direct ? Noise(i*.32f,t*.24f)*.95f+Noise(i*2,t*.39f)*.55f : Noise(i,t)*.65f+Noise(i*.43f,t*.71f)*.35f;
             points[i]=Vector3.Lerp(a,b,u)+(Vector3)(side*n*jagged*Mathf.Sin(Mathf.PI*u));
         }
         float fade=Mathf.Clamp01((life-t)/Mathf.Max(.06f,life*.6f));
         float flicker=.84f+.16f*Mathf.Abs(Mathf.Sin(t*100f+seed));
         float opacity=fade*flicker;
         CastleWorld.Flash(a,b,opacity*(width>.045f?.83f:.56f));
-        ThunderFx.Draw(halo,points,width*3.6f,new Color(1,1,1,.32f*opacity),new Color(1,1,1,.20f*opacity));
+        ThunderFx.Draw(halo,points,width*3.6f,new Color(.16f,.55f,1,(direct?.6f:.32f)*opacity),new Color(.22f,.65f,1,.38f*opacity));
         ThunderFx.Draw(core,points,width,new Color(1,1,1,opacity),new Color(1,1,1,.9f*opacity));
         if(simple)return;
         for(int k=0;k<2;k++){

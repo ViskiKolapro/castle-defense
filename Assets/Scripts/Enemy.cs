@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 public class Enemy : MonoBehaviour
 {
@@ -40,13 +40,13 @@ public class Enemy : MonoBehaviour
     [Header("Attack")]
     public float attackDamage = 10f;
     public float attackCooldown = 1f;
-    [Range(0f, 1f)] public float critChance = 0.05f;
+    [Range(0f, 1f)] public float critChance = 0.01f;
     [Min(1f)] public float critMultiplier = 2f;
 
     [Header("Defense")]
     [Tooltip("Uniform dodge probability for all enemy types.")] [Range(0f, 1f)] public float dodgeChance = 0.01f;
     public const float UniversalDodgeChance = .01f;
-    [Range(0f, 1f)] public float blockChance = 0.05f;
+    [Range(0f, 1f)] public float blockChance = 0.25f;
     [Range(0f, 1f)] public float blockDamageReduction = 0.50f;
 
     [Header("Reward")]
@@ -98,9 +98,11 @@ public class Enemy : MonoBehaviour
     public float ElectroRemaining => electroRemaining;
     public float ShockMove { get; private set; }
     public float ShockAttack { get; private set; }
-    public void ApplyElectro(float seconds) { if (!dead && seconds > 0f) { electroRemaining += seconds; ThunderStatusVisual.Ensure(this); } }
+    public void ApplyElectro(float seconds) {
+        if(isBoss)return; if (!dead && seconds > 0f) { electroRemaining += seconds; ThunderStatusVisual.Ensure(this); } }
     public void ApplyShock(float move, float attack, float duration)
     {
+        if(isBoss)return;
         if (dead || duration <= 0f) return;
         move = Mathf.Clamp01(move); attack = Mathf.Clamp01(attack);
         for (int i=0;i<shocks.Count;i++)
@@ -112,7 +114,7 @@ public class Enemy : MonoBehaviour
     void RecomputeShock()
     {
         ShockMove=ShockAttack=0f;
-        foreach(var s in shocks) if(s.move>ShockMove) { ShockMove=s.move; ShockAttack=s.attack; }
+        foreach(var s in shocks) { ShockMove+=(1-ShockMove)*s.move; ShockAttack+=(1-ShockAttack)*s.attack; }
     }
     void TickElectric()
     {
@@ -131,6 +133,7 @@ public class Enemy : MonoBehaviour
     public bool HasFrost => IsFrozen || IsChilled;
     public void ApplyFreeze(float seconds,float postChill)
     {
+        if(isBoss)return;
         if(dead||seconds<=0f)return;
         bool firstFreeze=!IsFrozen;
         float end=Time.time+seconds;
@@ -140,6 +143,7 @@ public class Enemy : MonoBehaviour
     }
     public void ApplyChill(float duration)
     {
+        if(isBoss)return;
         if(dead||duration<=0f)return;
         chilledUntil=Mathf.Max(chilledUntil,Time.time+duration);
         ShowCold();
@@ -149,12 +153,20 @@ public class Enemy : MonoBehaviour
         frostVisual.Refresh(firstFreeze);
     }
     float FrostSpeed => IsChilled?1f-IceBalance.Slow:1f;
-    float MovementMultiplier => FrostSpeed * (bleedRemaining > 0f ? 1f - bleedSlowFraction : 1f) * (1f-ShockMove) * (1f-Mathf.Clamp01(fireBurnSlow));
+    internal Enemy rival;
+    internal float RiftMass=>isBoss?9f:appearance&&appearance.Heavy?4.5f:combatType==CombatUnitType.Siege?3f:1f;
+    bool strikingGuard;
+    float quillUntil;
+    internal bool QuillActive=>Time.time<quillUntil;
+    internal void QuillSlow(){if(!isBoss&&!dead)quillUntil=Time.time+3f;}
+    float AttackMultiplier=>isBoss?1f:Mathf.Max(.2f,(1-ShockAttack)*FrostSpeed*(QuillActive?.95f:1f));
+    float MovementMultiplier => isBoss?1f:Mathf.Max(.2f,(QuillActive?.9f:1f)*VoidSummoner.Slow* (StormMage.InField(this)?.8f:1f)*FrostSpeed * (bleedRemaining > 0f ? 1f - bleedSlowFraction : 1f) * (1f-ShockMove) * (1f-Mathf.Clamp01(fireBurnSlow)));
 
     private StunIndicator stunIndicator;
     public Vector2 PiercingVelocity => dead || IsFrozen || stunRemaining > 0f || electroRemaining > 0f || attackingCastle ? Vector2.zero : actualVelocity;
     public void ApplyStun(float seconds)
     {
+        if(isBoss)return;
         if (dead || seconds <= 0f) return;
         stunRemaining = Mathf.Max(stunRemaining, seconds);
         if (stunIndicator == null) stunIndicator = gameObject.AddComponent<StunIndicator>();
@@ -180,7 +192,7 @@ public class Enemy : MonoBehaviour
     public bool useCombatTypeBalance = true;
     SpriteRenderer cachedSprite,castleArt;
     internal SpriteRenderer BodySprite=>cachedSprite?cachedSprite:(cachedSprite=GetComponent<SpriteRenderer>());
-    void OnEnable(){WallGap=float.PositiveInfinity;EnemyRoster.Add(this);}
+    void OnEnable(){quillUntil=0;strikingGuard=false;rival=null;WallGap=float.PositiveInfinity;EnemyRoster.Add(this);}
     void OnDisable(){EnemyRoster.Remove(this);}
     void Awake() { ApplyCombatTypeBalance(); currentHealth=maxHealth; }
     void OnValidate() { ApplyCombatTypeBalance(); }
@@ -191,11 +203,11 @@ public class Enemy : MonoBehaviour
         switch(combatType)
         {
             case CombatUnitType.Ranged:
-                critChance=.10f;blockChance=0f;break;
+                critChance=.01f;blockChance=0f;break;
             case CombatUnitType.Siege:
                 critChance=0f;blockChance=0f;break;
             default:
-                critChance=.05f;blockChance=.05f;break;
+                critChance=.01f;blockChance=.25f;break;
         }
     }
 
@@ -210,11 +222,20 @@ public class Enemy : MonoBehaviour
             waveSpawner.UpdateBossHealth(currentHealth, maxHealth);
     }
 
+    float entryEdge;
+    bool entering;
+    internal void EnterRoad(float edge){
+        entering=true;entryEdge=edge;EnemyRoster.Remove(this);
+    }
+    internal float frailUntil;
+    internal bool swallowed;
+    internal void Sink(float depth){if(appearance)appearance.Depth=depth;}
     void Update()
     {
         if (dead)
             return;
 
+        if(entering&&transform.position.x<=entryEdge){entering=false;EnemyRoster.Add(this);}
         UpdateBleeding();
         if (dead) return;
         bool stunned=IsFrozen || stunRemaining>0f || electroRemaining>0f;
@@ -233,6 +254,34 @@ public class Enemy : MonoBehaviour
         if (castle == null)
             return;
 
+        if(Time.deltaTime<=0)return;
+        if(VoidSummoner.Pulled(this)){
+            actualVelocity=Vector2.zero;appearance?.Movement(false,0,true);return;
+        }
+        if(rival&&(rival.IsDead||!rival.isActiveAndEnabled))rival=null;
+        var guard=rival?null:ShadowMage.Defender(this);
+        if(appearance){appearance.Mad=rival!=null;appearance.LookRight=false;}
+        if(guard==null)strikingGuard=false;
+        if(rival||guard!=null){
+            if(attackingCastle){attackingCastle=false;EnemyRoster.Changed();}
+            var other=rival?new Vector2(rival.transform.position.x,rival.GroundFeetY):guard.pos;
+            var separation=other-new Vector2(transform.position.x,GroundFeetY);
+            if(appearance)appearance.LookRight=separation.x>0;
+            float reach=(waveSpawner?waveSpawner.roadHeight:4)*(combatType==CombatUnitType.Melee?.145f:.52f);
+            if(separation.sqrMagnitude>reach*reach){
+                Vector2 chase=Vector2.ClampMagnitude(separation,Mathf.Min(Mathf.Max(.1f,moveSpeed)*MovementMultiplier*Time.deltaTime,separation.magnitude-reach*.87f));
+                transform.position+=(Vector3)chase;actualVelocity=chase/Time.deltaTime;
+                appearance?.Movement(true,chase.magnitude,false);
+            }else{
+                actualVelocity=Vector2.zero;appearance?.Movement(false,0,false);
+                if(guard!=null&&!strikingGuard){
+                    strikingGuard=true;
+                    attackTimer=Mathf.Max(attackTimer,Mathf.Min(.29f,attackCooldown*.34f));
+                }
+                AttackCastle(rival,guard);
+            }
+            return;
+        }
         if(!hasLaneTarget){laneTargetY=waveSpawner!=null?RoadDepth.Snap(waveSpawner,GroundFeetY):GroundFeetY;hasLaneTarget=true;}
         float targetY=LaneBodyY(laneTargetY);
         // Future solid allies may reserve a lane. Ordinary mobs and summoned
@@ -288,10 +337,10 @@ public class Enemy : MonoBehaviour
         }
     }
 
-    void AttackCastle()
+    void AttackCastle(Enemy opponent=null,AlliedSummon guard=null)
     {
-        attackTimer -= Time.deltaTime * (1f-ShockAttack) * FrostSpeed;
-        float windupWindow=Mathf.Min(.21f,Mathf.Max(.02f,attackCooldown*.32f));
+        attackTimer -= Time.deltaTime * AttackMultiplier;
+        float windupWindow=Mathf.Min(.34f,Mathf.Max(.02f,attackCooldown*.39f));
         appearance?.Windup(attackTimer>0f&&attackTimer<=windupWindow,1f-Mathf.Clamp01(attackTimer/windupWindow));
 
         if (attackTimer <= 0f)
@@ -309,7 +358,11 @@ public class Enemy : MonoBehaviour
                 CombatFeedback.Show(this, CombatHitFlags.Miss);
             else
             {
-                castle.TakeDamage(outgoingDamage);
+                if(opponent){
+                    float dealt=opponent.PrepareIncomingDamage(outgoingDamage,false,false,out CombatHitFlags outcome);
+                    opponent.TakePreparedDamage(dealt,"Безумие",false,"Безумие",VoidSummoner.Title);
+                }else if(guard!=null)guard.Hit(outgoingDamage,transform.position.x,combatType!=CombatUnitType.Melee,GroundFeetY);
+                else castle.TakeDamage(outgoingDamage);
                 if (critical && outgoingDamage > 0f && gameObject.activeInHierarchy)
                     CombatFeedback.Show(this, CombatHitFlags.Critical);
             }
@@ -347,11 +400,25 @@ public class Enemy : MonoBehaviour
         TakePreparedDamage(prepared);
     }
 
-    public float TakePreparedDamage(float damage, string statsSource = null, bool summoned = false, string statsEffect = null, string statsOwner = null)
+    [Range(0f,1f)] public float magicResistance;
+    public float physicalArmor, magicArmor;
+    // Stable form of 1 - rating / (100 + abs(rating)).
+    internal static float ArmorFactor(float rating)=>rating>=0?100f/(100f+rating):1f-rating/(100f-rating);
+    float LegacyRating=>100f*Mathf.Clamp(magicResistance,0,.999f)/Mathf.Max(.001f,1-magicResistance);
+    public float TakeMagic(float amount,string source=null,bool summoned=false,string effect=null,string owner=null,bool lightning=false)
     {
-        if (dead || damage <= 0f) return 0f;
+        if(dead||amount<=0)return 0;
+        if(lightning&&StormMage.InField(this)){amount*=3;ApplyStun(.1f);}
+        return TakePreparedDamage(amount*ArmorFactor(magicArmor+LegacyRating),source,summoned,effect,owner,true);
+    }
+    public float TakePreparedDamage(float damage, string statsSource = null, bool summoned = false, string statsEffect = null, string statsOwner = null,bool magical=false)
+    {
+        if (entering || dead || damage <= 0f) return 0f;
 
-        if(goldMarked&&string.IsNullOrEmpty(statsEffect)&&statsSource!="Fire Mage"&&statsSource!=IceMageSetup.Name)damage*=1f+SupportHero.MarkedPhysicalBonus;
+        if(!magical){
+            float armor=physicalArmor-(Time.time<frailUntil?10f:0f)-(goldMarked?5f:0f);
+            damage*=ArmorFactor(armor);
+        }
         float before = currentHealth;
         EnemyRoster.Changed();
         currentHealth -= damage;
@@ -378,7 +445,7 @@ public class Enemy : MonoBehaviour
     }
 
     // Resolve once: no random reroll when a prepared ordinary projectile arrives.
-    public float PrepareIncomingDamage(float incomingDamage, bool ignoreDodge, bool canMiss, out CombatHitFlags outcome)
+    public float PrepareIncomingDamage(float incomingDamage, bool ignoreDodge, bool canMiss, out CombatHitFlags outcome,bool magic=false)
     {
         outcome = CombatHitFlags.None;
         float result = Mathf.Max(0f, incomingDamage);
@@ -400,7 +467,7 @@ public class Enemy : MonoBehaviour
         }
 
         // Block reduces damage but does NOT interrupt a penetrating bolt.
-        if (combatType == CombatUnitType.Melee && Random.value < Mathf.Clamp01(blockChance))
+        if (!magic && combatType == CombatUnitType.Melee && Random.value < Mathf.Clamp01(blockChance))
         {
             result *= 1f - Mathf.Clamp01(blockDamageReduction);
             outcome = CombatHitFlags.Block;
@@ -748,7 +815,7 @@ public class Enemy : MonoBehaviour
         {
             SetHealthBarVisible(false);
             foreach(var collider in GetComponentsInChildren<Collider2D>())collider.enabled=false;
-            appearance.Death();
+            if(swallowed)appearance.Depth=1;else appearance.Death();
             Destroy(gameObject,.30f);
         }
         else Destroy(gameObject);

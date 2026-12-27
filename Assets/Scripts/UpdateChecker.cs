@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Text.RegularExpressions;
 using TMPro;
@@ -33,6 +33,22 @@ public class UpdateChecker : MonoBehaviour
     public string currentVersionLabel = "Текущая версия";
     public string newVersionLabel = "Новая версия";
 
+    private string lastResult="Запрос ещё не выполнялся";
+#if UNITY_EDITOR
+    public bool CheckInProgress=>requestRunning;
+    public string Diagnostic(){
+        string detail="Запущена "+Application.version+" · автопроверка "+(checkOnStart?"включена":"выключена")+"\n";
+        if(!isActiveAndEnabled)return detail+"Компонент UpdateChecker выключен";
+        if(installedVersion==null)return detail+"Неверная версия в Player Settings";
+        if(!updatePanel||!currentVersionText||!newVersionText)return detail+"Проверь привязки окна и полей версий в Inspector";
+        if(requestRunning)return detail+"Запрос к GitHub…";
+        if(updatePanel.activeInHierarchy)return detail+lastResult+" · окно открыто";
+        if(pendingVersion!=null)return detail+lastResult+" · ожидается свободное меню";
+        if(dismissedVersion!=null)return detail+lastResult+" · отложено "+FormatVersion(dismissedVersion);
+        return detail+lastResult;
+    }
+#endif
+    private bool firstMenu=true;
     private Version installedVersion, pendingVersion, dismissedVersion;
     private string downloadPageUrl;
     private bool requestRunning;
@@ -74,6 +90,7 @@ public class UpdateChecker : MonoBehaviour
 
     private void Start()
     {
+        Debug.Log($"Castle Defense · {(Application.isEditor?"Editor":"Player")} · {Application.version} · auto-check {checkOnStart}");
         if (checkOnStart) CheckForUpdates();
     }
 
@@ -83,7 +100,7 @@ public class UpdateChecker : MonoBehaviour
         // Track the actual game state without depending on any version of BattleResultsUI.
         var game = GameStateManager.Instance;
         if (game != null && game.currentState != GameStateManager.GameState.Menu)
-            menuSince = -1f;
+            {menuSince = -1f;firstMenu=false;}
         else if (menuSince < 0f)
             menuSince = now;
 
@@ -116,14 +133,31 @@ public class UpdateChecker : MonoBehaviour
         requestRoutine = StartCoroutine(CheckRoutine());
     }
 
+    private void Receive(Version newest,string url,string channel)
+    {
+        lastResult=channel+" · опубликована "+FormatVersion(newest)+(newest.CompareTo(installedVersion)>0?" · есть обновление":" · обновление не требуется");
+        Debug.Log($"Castle Defense · {channel} · local {FormatVersion(installedVersion)} · remote {FormatVersion(newest)}");
+        if(newest.CompareTo(installedVersion)<=0 ||
+           (dismissedVersion!=null && newest.CompareTo(dismissedVersion)<=0))
+        {
+            pendingVersion=null;
+            if(updatePanel)updatePanel.SetActive(false);
+            return;
+        }
+        if(pendingVersion!=null&&newest.CompareTo(pendingVersion)!=0&&updatePanel)updatePanel.SetActive(false);
+        pendingVersion=newest;
+        downloadPageUrl=string.IsNullOrWhiteSpace(url)?ReleasesPage:url;
+    }
     private IEnumerator CheckRoutine()
     {
         float delay = Mathf.Max(30f, retryIntervalSeconds);
+        bool received=false;
         // Alpha versions are pre-releases: /releases/latest would exclude them.
         string apiUrl = $"https://api.github.com/repos/{repositoryOwner}/{repositoryName}/releases?per_page=20";
         using (UnityWebRequest request = UnityWebRequest.Get(apiUrl))
         {
             request.timeout = 8;
+            request.SetRequestHeader("Cache-Control","no-cache");
             request.SetRequestHeader("Accept", "application/vnd.github+json");
             request.SetRequestHeader("X-GitHub-Api-Version", "2022-11-28");
             request.SetRequestHeader("User-Agent", "CastleDefense-UpdateChecker");
@@ -150,20 +184,11 @@ public class UpdateChecker : MonoBehaviour
                             }
                         }
                     }
-                    delay = Mathf.Max(60f, checkIntervalSeconds);
-                    if (newestVersion != null && newestVersion.CompareTo(installedVersion) > 0)
+                    if (newestVersion != null)
                     {
-                        if (dismissedVersion == null || newestVersion.CompareTo(dismissedVersion) > 0)
-                        {
-                            pendingVersion = newestVersion;
-                            downloadPageUrl = !string.IsNullOrWhiteSpace(newest.html_url)
-                                ? newest.html_url : ReleasesPage;
-                        }
-                    }
-                    else
-                    {
-                        pendingVersion = null;
-                        if (updatePanel != null) updatePanel.SetActive(false);
+                        Receive(newestVersion,newest.html_url,"GitHub API");
+                        received=true;
+                        delay=Mathf.Max(60f,checkIntervalSeconds);
                     }
                 }
                 catch (Exception ex)
@@ -180,6 +205,43 @@ public class UpdateChecker : MonoBehaviour
             }
         }
 
+        if(!received)
+        {
+            // The public Atom feed also contains prereleases. Use only this repo's tag links.
+            using(var feed=UnityWebRequest.Get(ReleasesPage+".atom"))
+            {
+                feed.timeout=8;
+                feed.SetRequestHeader("Cache-Control","no-cache");
+                feed.SetRequestHeader("User-Agent","CastleDefense-UpdateChecker");
+                yield return feed.SendWebRequest();
+                if(feed.result==UnityWebRequest.Result.Success)
+                {
+                    try
+                    {
+                        string prefix=ReleasesPage+"/tag/";
+                        Version best=null;
+                        string page=null;
+                        var links=Regex.Matches(feed.downloadHandler.text,Regex.Escape(prefix)+@"([^""'<>\s?#/]+)",RegexOptions.IgnoreCase);
+                        foreach(Match link in links)
+                        {
+                            string tag=Uri.UnescapeDataString(link.Groups[1].Value);
+                            if(TryReadVersion(tag,out var v) && (best==null||v.CompareTo(best)>0))
+                            {best=v;page=prefix+Uri.EscapeDataString(tag);}
+                        }
+                        if(best!=null)
+                        {
+                            received=true;
+                            Receive(best,page,"GitHub Atom");
+                            delay=Mathf.Max(delay,checkIntervalSeconds);
+                        }
+                        else Debug.Log("Update check: no valid release tags in Atom");
+                    }
+                    catch(Exception error){Debug.Log("Update feed: "+error.Message);}
+                }
+                else Debug.Log($"Update feed unavailable: {feed.responseCode} {feed.error}");
+            }
+        }
+        if(!received)lastResult="Нет ответа с корректным тегом версии. Подробности в Console.";
         nextCheckAt = Time.unscaledTime + delay;
         requestRunning = false;
         requestRoutine = null;
@@ -203,10 +265,10 @@ public class UpdateChecker : MonoBehaviour
             }
             // Normal automatic inter-wave transitions take roughly 3.4 seconds.
             // Wait beyond that window instead of reading version-specific auto fields.
-            if (menuSince < 0f || Time.unscaledTime - menuSince < QuietMenuSeconds)
+            if (menuSince < 0f || Time.unscaledTime - menuSince < (firstMenu ? .5f : QuietMenuSeconds))
                 return;
         }
-        if (!updatePanel.activeSelf && WorldInputGuard.IsBlocked()) return;
+        if (updatePanel.activeSelf || WorldInputGuard.IsBlocked()) return;
 
         if (titleText != null) titleText.text = updateTitle;
         if (currentVersionText != null)
@@ -253,7 +315,7 @@ public class UpdateChecker : MonoBehaviour
 
     // Examples: 0.1.4, v0.1.4, Alpha 0.1.4, Alpha-0.1.4, v0.1.4-alpha.
     // Invalid release tags are ignored rather than being read as 0.0.0.
-    private static bool TryReadVersion(string input, out Version version)
+    public static bool TryReadVersion(string input, out Version version)
     {
         version = null;
         if (string.IsNullOrWhiteSpace(input)) return false;

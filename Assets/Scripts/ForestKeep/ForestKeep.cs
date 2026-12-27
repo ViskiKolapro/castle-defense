@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 // Scene-local composition. Coordinates in the art are measured from the top left.
@@ -258,6 +258,7 @@ public sealed class ForestKeep : MonoBehaviour
     }
     Quaternion[] fireAngles;
     float[] flamePower,treeBend,cloudX;
+    public static float SkyWind=>live ? live.skyDrift : 0f;
     float phase,breezeTime,gustTime,nextGust,peak,wind,heading=1,skyDrift;
     float windGoal=1,depthWind,depthGoal;
     bool firstGust=true;
@@ -269,7 +270,7 @@ public sealed class ForestKeep : MonoBehaviour
         gustTime=0;
         peak=preview?1f:Range(.57f,1f);
         breezeTime=preview?7:Range(5.5f,10.5f);
-        nextGust=breezeTime+Range(7f,18f);
+        nextGust=breezeTime+Range(10f,23f);
         // Alternate between banks. A varying depth component makes the wind
         // pass across the grove at different angles. Never jump at a reversal.
         windGoal=firstGust&&!preview?(weather.Next(2)==0?-1:1):-windGoal;

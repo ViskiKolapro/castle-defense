@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Globalization;
 using TMPro;
 using UnityEngine;
@@ -248,10 +248,10 @@ public static class CastleUITheme
             foreach(var b in h.heroListPanel.GetComponentsInChildren<Button>(true))
             {
                 StyleButton(b);
-                Hero listed=b.name=="BowMasterListButton"?h.bowMaster:b.name=="VictoriaListButton"?h.victoria:b.name=="CrossbowmanListButton"?h.crossbowman:b.name=="FireMageListButton"?h.fireMage:b.name==IceMageSetup.Name+"ListButton"?h.iceMage:SupportHeroSetup.FindByButton(b.name);
+                Hero listed=b.name=="BowMasterListButton"?h.bowMaster:b.name=="VictoriaListButton"?h.victoria:b.name=="CrossbowmanListButton"?h.crossbowman:b.name=="FireMageListButton"?h.fireMage:b.name==BeastMaster.Title+"ListButton"?h.beastHero:b.name==ShadowMage.Title+"ListButton"?h.shadeCasterHero:b.name==Necromancer.Title+"ListButton"?h.necroHero:b.name==VoidSummoner.Title+"ListButton"?h.voidHero:b.name==StormMage.Name+"ListButton"?h.stormMage:b.name==IceMageSetup.Name+"ListButton"?h.iceMage:SupportHeroSetup.FindByButton(b.name);
                 if(listed==null)continue;
                 var r=Rect(b.transform,"ListPortrait",new Vector2(0,0),new Vector2(.19f,1),new Vector2(8,3),new Vector2(-3,-3));
-                var image=ImageAt(r,Color.white,UIPortraitTrim.Visible(listed.readySprite!=null?listed.readySprite:listed.BaseReady));image.preserveAspect=true;image.type=Image.Type.Simple;
+                var image=ImageAt(r,Color.white,listed.IsBeast?BeastArt.Portrait(listed.Pack.Stage):listed.IsShadeCaster?UmbraArt.Form(listed.ShadeCaster.Stage,false):listed.IsNecro?GraveArt.Form(listed.Necro.Stage,false):listed.IsVoid?RiftArt.Portrait(true,listed.VoidUnit.Stage):listed.IsStorm?RiftArt.Portrait(false,listed.Storm.Stage):UIPortraitTrim.Visible(listed.readySprite!=null?listed.readySprite:listed.BaseReady));image.preserveAspect=true;image.type=Image.Type.Simple;
                 var t=b.GetComponentInChildren<TMP_Text>(true);
                 if(t!=null)
                 {
@@ -264,10 +264,11 @@ public static class CastleUITheme
                 }
             }
         }
-        Portrait(h.gameObject,hero!=null?hero.readySprite:null,!empty);
+        Portrait(h.gameObject,hero==null?null:hero.IsBeast?BeastArt.Portrait(hero.Pack.Stage):hero.IsShadeCaster?UmbraArt.Form(hero.ShadeCaster.Stage,false):hero.IsNecro?GraveArt.Form(hero.Necro.Stage,false):hero.IsVoid?RiftArt.Portrait(true,hero.VoidUnit.Stage):hero.IsStorm?RiftArt.Portrait(false,hero.Storm.Stage):hero.readySprite,!empty);
         Put(h.heroNameText,.04f,.73f,.46f,.12f,25,Gold,TextAlignmentOptions.Center);
         if(h.heroDamageText!=null)h.heroDamageText.gameObject.SetActive(false);
         HeroStatRows(h,hero,empty);
+        SpellCosts(h,hero,empty);
         var magic=h.transform.Find("FireMageUltimateInfo");
         if(magic!=null)magic.gameObject.SetActive(false);
         Put(h.heroLevelText,.53f,.20f,.41f,.11f,18,Gold,TextAlignmentOptions.Center);
@@ -276,13 +277,67 @@ public static class CastleUITheme
         Put(h.upgradeButton,.53f,.04f,.41f,.15f);
         if(h.upgradeCostText!=null)h.upgradeCostText.gameObject.SetActive(false);
     }
+    static void SpellCosts(HeroPanelController panel,Hero h,bool empty)
+    {
+        var block=Rect(panel.transform,"SpellCosts",new Vector2(.51f,.307f),new Vector2(.96f,.497f),Vector2.zero,Vector2.zero);
+        block.gameObject.SetActive(!empty&&h!=null);
+        if(empty||!h)return;
+        if(h.IsBeast){block.gameObject.SetActive(false);return;}
+        int count=0;
+        void Entry(int icon,float mana,float seconds,Sprite custom=null){
+            float y=.677f-.329f*count;
+            var row=Rect(block,"Spell"+count++,new Vector2(0,y),new Vector2(1,y+.315f),Vector2.zero,Vector2.zero);
+            row.gameObject.SetActive(true);
+            ImageAt(row,new Color(.07f,.108f,.16f));
+            RectTransform Slot(string key,float x,float w)=>Rect(row,key,new Vector2(x,.025f),new Vector2(x+w,.975f),Vector2.zero,Vector2.zero);
+            var glyph=ImageAt(Slot("Skill",.006f,.146f),Color.white,custom?custom:icon>=0?RiftArt.Icon(icon):null);
+            glyph.preserveAspect=true;glyph.enabled=icon>=0;
+            ImageAt(Slot("Drop",.174f,.12f),Color.white,RiftArt.Icon(3)).preserveAspect=true;
+            ImageAt(Slot("Clock",.543f,.12f),Color.white,RiftArt.Icon(2)).preserveAspect=true;
+            Label(Slot("Mana",.298f,.237f),"Mana",mana<0?"—":mana.ToString("0.##"),16,new Color(.54f,.82f,1),TextAlignmentOptions.Left);
+            Label(Slot("Cooldown",.67f,.325f),"Cooldown",seconds<0?"—":seconds.ToString("0.##").Replace('.',',')+" с",16,Ivory,TextAlignmentOptions.Left);
+        }
+        if(h.IsShadeCaster&&h.ShadeCaster){
+            Entry(13,h.ShadeCaster.Mana,ShadowMage.Cooldown);
+            Entry(12,0,ShadowMage.Period);
+        }else if(h.IsNecro&&h.Necro){
+            Entry(9,0,Necromancer.Period);
+            if(h.Necro.Stage==1)Entry(11,h.Necro.Mana,Necromancer.Cooldown);
+        }else if(h.IsVoid&&h.VoidUnit){
+            Entry(12,VoidSummoner.Mana,VoidSummoner.Cooldown);
+            Entry(10,0,h.VoidUnit.Interval);
+            if(h.VoidUnit.Stage==2)Entry(13,0,VoidSummoner.EchoInterval);
+        }else if(h.IsStorm&&h.Storm)Entry(h.Storm.Stage==3?6:5,h.Storm.Mana,h.Storm.Cooldown);
+        else if(h.IsIceMage&&h.Ice)Entry(7,h.Ice.Stats.Mana,h.Ice.Stats.Cooldown,FrostArt.Fx(h.Ice.Stage==1||h.Ice.Stage==2?4:3));
+        else if(h.IsFireMage&&h.FireMagic)Entry(0,h.FireMagic.ManaFor(h.fireActiveEvolution),h.FireMagic.CooldownFor(h.fireActiveEvolution),h.fireActiveEvolution==4?h.FireMagic.dragonSprite:h.FireMagic.meteorSprite);
+        else if(h.IsThunder)Entry(h.crossbowActiveEvolution==4?11:4,ThunderCombat.ManaFor(h.crossbowActiveEvolution),ThunderCombat.CooldownFor(h.crossbowActiveEvolution));
+        else if(h.IsSupport&&h.Support&&h.Support.stage==2)Entry(14,h.Support.ManaCost,SupportHero.Cooldown,h.Support.IsGold?Icon(false):SupportMarkVisual.Book());
+        else if(h.ultimateUnlocked&&h.evolution1Purchased)Entry(1,0,h.ultimateCooldown);
+        if(count==0)Entry(-1,-1,-1);
+        for(int i=count;i<block.childCount;i++)block.GetChild(i).gameObject.SetActive(false);
+    }
     static void HeroStatRows(HeroPanelController panel,Hero hero,bool empty)
     {
-        var block=Rect(panel.transform,"HeroStatRows",new Vector2(.51f,.40f),new Vector2(.96f,.72f),Vector2.zero,Vector2.zero);
+        var block=Rect(panel.transform,"HeroStatRows",new Vector2(.51f,.50f),new Vector2(.96f,.76f),Vector2.zero,Vector2.zero);
         block.gameObject.SetActive(!empty && hero!=null);
         if(empty||hero==null)return;
-        string[] names={(hero.IsFireMage||hero.IsIceMage)?"Маг. урон":"Урон","Интервал атаки"};
+        string[] names={(hero.IsStorm||hero.IsFireMage||hero.IsIceMage||hero.IsThunder)?"Маг. урон":"Урон","Интервал атаки"};
         string[] values={Mathf.RoundToInt(hero.EffectiveDamage).ToString(),hero.EffectiveAttackCooldown.ToString("0.##")+" с"};
+        if(hero.IsBeast){
+            names[0]="Урон медведя";values[0]=hero.Pack.Power(0).ToString();
+            names[1]=hero.Pack.Stage==0?"Интервал атаки":hero.Pack.Stage==1?"Урон кабана":"Кабан / ястреб";
+            values[1]=hero.Pack.Stage==0?"1 с":hero.Pack.Power(1).ToString()+(hero.Pack.Stage==2?" / "+hero.Pack.Power(2):"");
+        }else if(hero.IsShadeCaster&&hero.ShadeCaster){
+            names[0]="Крик за 0,25 с";names[1]="Поглощение";
+            values[0]=(hero.ShadeCaster.Stage+1)+"% ХП";values[1]=hero.ShadeCaster.Stage==0?"1 цель":"3 цели";
+            if(hero.ShadeCaster.Stage>0){names[1]="ХП и урон союз.";values[1]=(hero.ShadeCaster.Ratio*100).ToString("0.#")+"%";}
+        }else if(hero.IsNecro&&hero.Necro){
+            names[0]="ХП мечника";names[1]="Урон мечника";
+            values[0]=hero.Necro.Health(false).ToString();values[1]=hero.Necro.Damage(false).ToString();
+        }else if(hero.IsVoid&&hero.VoidUnit){
+            names[0]="ХП копии";names[1]="Урон копии";
+            values[0]=hero.VoidUnit.HP.ToString("0");values[1]=hero.VoidUnit.Power.ToString("0");
+        }
         bool supportOnly=hero.IsSupport&&hero.Support!=null;
         if(supportOnly){names[0]=hero.Support.IsGold?"Бонус золота":"Бонус опыта";values[0]="+"+(hero.Support.Bonus*100).ToString("0.##")+"%";}
         bool countBoss=supportOnly&&hero.Support.IsGold&&hero.Support.owned2;

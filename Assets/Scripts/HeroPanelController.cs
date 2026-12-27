@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -12,7 +12,7 @@ public class HeroPanelController : MonoBehaviour
     public Hero victoria;
     public Hero crossbowman;
     [HideInInspector] public Hero fireMage;
-    [HideInInspector] public Hero iceMage;
+    [HideInInspector] public Hero iceMage,stormMage,voidHero,necroHero,beastHero,shadeCasterHero;
     public HeroSlotManager heroSlotManager;
 
     [Header("Hero List")]
@@ -68,7 +68,7 @@ public class HeroPanelController : MonoBehaviour
         if (upgradeButton != null)
         {
             upgradeButton.onClick.AddListener(UpgradeSelectedHero);
-            HoldToRepeatButton.Ensure(upgradeButton);
+            
         }
 
         selectedHero = bowMaster;
@@ -178,10 +178,13 @@ public class HeroPanelController : MonoBehaviour
 
         CastleUITheme.HeroCard(this, selectedHero, false);
         if (evolutionButton != null)
-            evolutionButton.gameObject.SetActive(selectedHero == bowMaster || selectedHero == victoria || (selectedHero == crossbowman && crossbowman != null && crossbowman.CrossbowConfigured) || (selectedHero != null && selectedHero.IsFireMage && selectedHero.isPurchased && selectedHero.FireEvolutionConfigured) || (selectedHero!=null&&(selectedHero.IsSupport||selectedHero.IsIceMage)&&selectedHero.isPurchased));
+            evolutionButton.gameObject.SetActive(selectedHero == bowMaster || selectedHero == victoria || (selectedHero == crossbowman && crossbowman != null && crossbowman.CrossbowConfigured) || (selectedHero != null && selectedHero.IsFireMage && selectedHero.isPurchased && selectedHero.FireEvolutionConfigured) || (selectedHero!=null&&(selectedHero.IsBeast||selectedHero.IsShadeCaster||selectedHero.IsNecro||selectedHero.IsVoid||selectedHero.IsStorm||selectedHero.IsSupport||selectedHero.IsIceMage)&&selectedHero.isPurchased));
 
         if (heroNameText != null)
+        {
             heroNameText.text = selectedHero.heroName;
+            HeroClassBadges.Show(heroNameText,selectedHero);
+        }
 
         if (heroLevelText != null)
             heroLevelText.text = "Уровень: " + selectedHero.heroLevel;
@@ -247,7 +250,7 @@ public class HeroPanelController : MonoBehaviour
                 (selectedEmptySlot == 0 && selectedHero.isInstalled);
         }
 
-        CastleUITheme.PriceButton(upgradeButton,upgradeButtonText,selectedHero.IsMaxLevel?"MAX":"Улучшить",selectedHero.IsMaxLevel?(long?)null:selectedHero.CurrentUpgradeCost);
+        CastleUITheme.PriceButton(upgradeButton,upgradeButtonText,selectedHero.IsMaxLevel?"MAX":"Улучшить",null);
 
         if (upgradeButton != null)
             upgradeButton.interactable = !selectedHero.IsMaxLevel;
@@ -258,8 +261,7 @@ public class HeroPanelController : MonoBehaviour
         if (selectedHero == null)
             return;
 
-        selectedHero.TryUpgrade();
-        Refresh();
+        if(selectedHero.isPurchased&&!selectedHero.IsMaxLevel)UpgradePacks.ForHero(this,selectedHero);
     }
 
     void InstallOrRemoveSelectedHero()
@@ -325,7 +327,7 @@ public class HeroPanelController : MonoBehaviour
         if (installButton != null) installButton.gameObject.SetActive(visible);
         if (upgradeButton != null) upgradeButton.gameObject.SetActive(visible);
         if (evolutionButton != null)
-            evolutionButton.gameObject.SetActive(visible && (selectedHero == bowMaster || selectedHero == victoria || (selectedHero == crossbowman && crossbowman != null && crossbowman.CrossbowConfigured) || (selectedHero != null && selectedHero.IsFireMage && selectedHero.isPurchased && selectedHero.FireEvolutionConfigured) || (selectedHero!=null&&(selectedHero.IsSupport||selectedHero.IsIceMage)&&selectedHero.isPurchased)));
+            evolutionButton.gameObject.SetActive(visible && (selectedHero == bowMaster || selectedHero == victoria || (selectedHero == crossbowman && crossbowman != null && crossbowman.CrossbowConfigured) || (selectedHero != null && selectedHero.IsFireMage && selectedHero.isPurchased && selectedHero.FireEvolutionConfigured) || (selectedHero!=null&&(selectedHero.IsBeast||selectedHero.IsShadeCaster||selectedHero.IsNecro||selectedHero.IsVoid||selectedHero.IsStorm||selectedHero.IsSupport||selectedHero.IsIceMage)&&selectedHero.isPurchased)));
     }
 
     void FindAndHookEvolutionButton()
@@ -351,6 +353,7 @@ public class HeroPanelController : MonoBehaviour
     void OpenEvolutionForSelectedHero()
     {
         if(selectedHero!=null&&selectedHero.IsSupport){SupportEvolutionUI.Open(this,selectedHero.Support);return;}
+        if(selectedHero&&(selectedHero.IsStorm||selectedHero.IsBeast||selectedHero.IsShadeCaster||selectedHero.IsNecro||selectedHero.IsVoid)){FireMageEvolutionController.Open(this,selectedHero);return;}
         if(selectedHero!=null && (selectedHero.IsFireMage||selectedHero.IsIceMage)){FireMageEvolutionController.Open(this,selectedHero);return;}
         if (selectedHero == bowMaster)
         {
@@ -389,6 +392,11 @@ public class HeroPanelController : MonoBehaviour
             if(visible&&Application.isPlaying){
                 var slots=heroSlotManager!=null?heroSlotManager:FindAnyObjectByType<HeroSlotManager>();
                 if(slots!=null){
+                    if(beastHero)SupportHeroSetup.EnsureButton(this,beastHero);
+                    if(shadeCasterHero)SupportHeroSetup.EnsureButton(this,shadeCasterHero);
+                    if(necroHero)SupportHeroSetup.EnsureButton(this,necroHero);
+                    if(voidHero)SupportHeroSetup.EnsureButton(this,voidHero);
+                    if(stormMage)SupportHeroSetup.EnsureButton(this,stormMage);
                     if(iceMage!=null)SupportHeroSetup.EnsureButton(this,iceMage);
                     SupportHeroSetup.Ensure(slots);
                 }else SupportHeroSetup.Reflow(this);

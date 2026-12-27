@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 public static class WorldInputGuard
@@ -18,11 +18,11 @@ public static class WorldInputGuard
         "VictoriaBlueElfEvolution2InfoPanel",
         "CrossbowEvolutionModal",
         "SupportEvolutionModal", "FireMageEvolutionModal", "PausePanel",
-        "UpdatePanel"
+        "UpgradePacks","StormEvolution","UpdatePanel"
     };
     public static bool IsBlocked()
     {
-        if(BattleResultsUI.IsStatsOpen) return true;
+        if(SpellAim.Busy||BattleResultsUI.IsStatsOpen) return true;
         foreach(Transform t in Object.FindObjectsByType<Transform>(FindObjectsInactive.Exclude,FindObjectsSortMode.None))
             if(t!=null && names.Contains(t.name) && t.gameObject.scene.IsValid()) return true;
         return false;
