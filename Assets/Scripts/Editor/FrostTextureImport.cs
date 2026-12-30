@@ -28,7 +28,6 @@ public sealed class FrostTextureImport : AssetPostprocessor
         tex.maxTextureSize=4096;
         tex.textureCompression=TextureImporterCompression.Uncompressed;
         tex.isReadable=false;
-        // Old imported platform overrides can otherwise resize the atlas in the EXE.
         if(tex.GetPlatformTextureSettings("Standalone").overridden)
             tex.ClearPlatformTextureSettings("Standalone");
     }

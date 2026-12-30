@@ -1,7 +1,6 @@
 using UnityEngine;
 using System.Collections.Generic;
 
-// Render clock for cosmetic animation. Gameplay still runs on scaled time.
 [DefaultExecutionOrder(31500)]
 public sealed class MotionPass : MonoBehaviour
 {
@@ -53,8 +52,6 @@ public sealed class MotionPass : MonoBehaviour
         if(!instance)instance=new GameObject("Continuous flight").AddComponent<MotionPass>();
         if(instance.enabled && instance.points.Count<Limit*4)instance.Push(to,axis/distance,distance,kind);
     }
-    // A tapered stroke bridges a fraction of the displacement inside this frame.
-    // No trail objects or copies of the projectile are left behind.
     void Push(Vector3 tip,Vector3 dir,float length,int kind)
     {
         int n=points.Count;

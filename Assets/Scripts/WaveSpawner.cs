@@ -32,8 +32,6 @@ public class WaveSpawner : MonoBehaviour
     public int currentWave = 1;
     public int lastCompletedWave = 0;
 
-    // Если для теста вручную поставить currentWave = 10, логично считать,
-    // что волны 1-9 уже пройдены. Это делает быстрый тест через Inspector стабильным.
     public int EffectiveCompletedWave => Mathf.Max(lastCompletedWave, Mathf.Max(0, currentWave - 1));
     public float timeBetweenWaves = 2f;
 
@@ -44,21 +42,8 @@ public class WaveSpawner : MonoBehaviour
     public float wave99Duration = 55f;
     public float wave100PlusDuration = 60f;
 
-    [Header("Enemy Scaling Per Wave")]
-    public float enemyHealthGrowth = 1.035f;
-    public float enemyDamageGrowth = 1.025f;
-    public float enemyGoldGrowth = 1.025f;
-    public float enemyExperienceGrowth = 1.020f;
-
-    [Header("Boss Rewards & Scaling")]
-    public int firstBossGoldReward = 300;
-    public int firstBossExperienceReward = 100;
-    public float bossScalingPower = 5f;
-
     [Header("Boss Wave")]
-    public int bossEveryWaves = 10;
-    public float bossHealthMultiplier = 10f;
-    public float bossDamageMultiplier = 2f;
+    public readonly int bossEveryWaves = 5;
     public float bossScaleMultiplier = 2.5f;
 
     [Header("UI")]
@@ -68,9 +53,37 @@ public class WaveSpawner : MonoBehaviour
     private int enemiesAlive;
     private Enemy activeBoss;
     private bool spawnPhaseDone,failedGoldSpawn;
+    bool rosterComplete;
+    public bool Finishing { get; private set; }
+    internal static bool FinalScene {
+        get {var game=GameStateManager.Instance;return game&&game.waveSpawner&&game.waveSpawner.Finishing;}
+    }
+    IEnumerator FinishShots(){
+        float elapsed=0, speed=Time.timeScale;
+        var arrows=FindObjectsByType<Projectile>(FindObjectsInactive.Exclude,FindObjectsSortMode.None);
+        var fire=FindObjectsByType<FireMageCombat>(FindObjectsInactive.Exclude,FindObjectsSortMode.None);
+        var skeletons=FindObjectsByType<Necromancer>(FindObjectsSortMode.None);
+        var ice=FindObjectsByType<IceMageCombat>(FindObjectsInactive.Exclude,FindObjectsSortMode.None);
+        while(elapsed<5f){
+            if(Time.timeScale<=0){yield return null;continue;}
+            elapsed+=Time.unscaledDeltaTime;
+            Time.timeScale=Mathf.SmoothStep(speed,1f,elapsed/.23f);
+            if(elapsed>1.65f){
+                bool moving=false;
+                foreach(var p in arrows)if(p&&p.InFlight)moving=true;
+                foreach(var f in fire)if(f&&f.InFlight)moving=true;
+                foreach(var f in ice)if(f&&f.InFlight)moving=true;
+                foreach(var n in skeletons)if(n&&n.ArrowsInFlight)moving=true;
+                if(!moving)break;
+            }
+            yield return null;
+        }
+        Time.timeScale=1f;
+    }
     private readonly System.Collections.Generic.List<Enemy> bosses=new System.Collections.Generic.List<Enemy>();
 
     private float fullWaveBarWidth;
+    internal float FullBar37=>fullWaveBarWidth;
     private float fullWaveBarSizeDeltaX;
     private bool waveBarGeometryCaptured;
     private Vector2 fullWaveBarPosition;
@@ -114,12 +127,9 @@ public class WaveSpawner : MonoBehaviour
         SetWaveBar(1f);
 
         UpdateWaveText();
-        // Волны больше НЕ стартуют автоматически.
-        // Их запускает GameStateManager только после нажатия кнопки боя.
     }
 
     private bool battleStarted = false;
-    // False during the pause between waves and while returning/restarting.
     public bool IsWaveActive { get; private set; }
 
     public void BeginBattle()
@@ -135,7 +145,9 @@ public class WaveSpawner : MonoBehaviour
     public void StopBattle()
     {
         battleStarted = false;
+        Finishing=rosterComplete=false;
         IsWaveActive = false;
+        if(chests)chests.End();
         StopAllCoroutines();
         ClearBattleObjects();
         enemiesAlive = 0;
@@ -148,13 +160,13 @@ public class WaveSpawner : MonoBehaviour
 
     public void RestartCurrentWave()
     {
+        Finishing=rosterComplete=false;
         IsWaveActive = false;
+        if(chests)chests.End();
         StopAllCoroutines();
         ClearBattleObjects();
         enemiesAlive = 0;
         activeBoss = null; bosses.Clear();  spawnPhaseDone=false;
-        // Retry the SAME wave. Do not change level, gold, upgrades or save progress.
-        // Reset hero cooldowns/animations and refill castle HP/mana immediately.
         ResetCombatStateAfterWave();
         battleStarted = true;
         UpdateWaveText();
@@ -169,8 +181,6 @@ public class WaveSpawner : MonoBehaviour
         foreach (Enemy enemy in enemies)
         {
             if (enemy == null) continue;
-            // Destroy is deferred until end of frame. Deactivate immediately so
-            // the new round cannot target or receive damage from these enemies.
             enemy.gameObject.SetActive(false);
             Destroy(enemy.gameObject);
         }
@@ -190,24 +200,26 @@ public class WaveSpawner : MonoBehaviour
 
         if (!battleStarted) yield break;
         activeBoss=null;
-        nextBossAppearance=Mathf.Max(0,currentWave/Mathf.Max(1,bossEveryWaves)-1);
+        nextBossAppearance=Mathf.Max(0,(currentWave-10)/bossEveryWaves);
         bosses.Clear();
-        failedGoldSpawn=spawnPhaseDone=false;
+        Finishing=rosterComplete=failedGoldSpawn=spawnPhaseDone=false;
         SummonSites.Reset();
         IsWaveActive = true;
         WaveBattleStats.Begin(currentWave);
         UpdateWaveText();
 
-        // This second reset is a safeguard: victory already resets immediately,
-        // and retry resets immediately, but each wave must start with a ready ult.
         Hero[] heroes = FindObjectsByType<Hero>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
         foreach (Hero hero in heroes)
             if (hero != null) hero.ResetUltimateForNewWave();
+        foreach (Hero hero in heroes)
+            if(hero && hero.isPurchased && hero.isInstalled)hero.RefreshCombatHud();
 
         float waveDuration = GetWaveDuration(currentWave);
         int enemiesToSpawn = GetEnemyCount(currentWave);
+        if(!chests)chests=gameObject.AddComponent<WaveChest>();
+        chests.Begin(this,waveDuration,ChestPayout(currentWave));
         int extra=SupportHero.ExtraEnemies;
-        bool xpBoss=SupportHero.RollBoss();
+        bool xpBoss=currentWave!=5&&SupportHero.RollBoss();
         int total=enemiesToSpawn+extra;
 
         float elapsed = 0f;
@@ -219,21 +231,21 @@ public class WaveSpawner : MonoBehaviour
         SetWaveBarColor(normalWaveColor);
         SetWaveBar(1f);
 
-        // Обычная часть волны: враги появляются в течение заданного времени.
         while (elapsed < waveDuration)
         {
             while (spawned < total && elapsed >= spawnStep * spawned)
             {
                 SpawnWithExtra(spawned,enemiesToSpawn,total);
                 spawned++;
+                if(spawned==total&&!xpBoss&&!IsBossWave(currentWave))rosterComplete=true;
             }
 
+            if(Finishing)break;
             elapsed += Time.deltaTime;
             SetWaveBar(1f - (elapsed / waveDuration));
             yield return null;
         }
 
-        // На случай пропуска кадра гарантированно создаём весь состав волны.
         while (spawned < total)
         {
             SpawnWithExtra(spawned,enemiesToSpawn,total);
@@ -242,8 +254,6 @@ public class WaveSpawner : MonoBehaviour
 
         SetWaveBar(0f);
 
-        // На каждой 10-й волне босс появляется сразу после окончания времени спавна,
-        // даже если обычные враги ещё живы.
         if (IsBossWave(currentWave))
         {
             SpawnBoss(WaveBattleStats.BossSource.Wave);
@@ -252,24 +262,31 @@ public class WaveSpawner : MonoBehaviour
 
         if(xpBoss)SpawnBoss(WaveBattleStats.BossSource.Lorekeeper);
         spawnPhaseDone=true;
-        // Check even when the last enemy died during the same frame as cast five.
         while(battleStarted)
         {
+            if(Finishing)break;
             TrySpawnGoldBoss();
-            if(enemiesAlive<=0&&(!SupportHero.BossPending||failedGoldSpawn))break;
+            if(enemiesAlive<=0&&(currentWave==5||!SupportHero.BossPending||failedGoldSpawn))break;
             yield return null;
         }
 
-        IsWaveActive = false;
+        if(chests)chests.End();
+        if(!Finishing){Finishing=true;KeepAudio.Orc(true);}
+        WaveBattleStats.EndClock();
+        var game=GameStateManager.Instance;
+        if(game)game.GetComponent<BattleResultsUI>()?.PreviewVictory(currentWave);
+        foreach(var t in FindObjectsByType<ThunderCombat>(FindObjectsSortMode.None))t.ResetCombat();
+        foreach(var v in FindObjectsByType<VoidSummoner>(FindObjectsSortMode.None))v.ResetWave();
+        foreach(var s in FindObjectsByType<ShadowMage>(FindObjectsSortMode.None))s.ResetWave();
+        yield return FinishShots();
+        Finishing=rosterComplete=false;
+        IsWaveActive=false;
         lastCompletedWave = currentWave;
 
-        // Последний враг умер: сразу возвращаем бой в исходное состояние.
-        // Пауза timeBetweenWaves происходит уже ПОСЛЕ этого сброса, перед следующей волной.
         if (GameStateManager.Instance == null) ResetCombatStateAfterWave();
 
         OnWaveCompleted?.Invoke(lastCompletedWave);
 
-        // За завершение ЛЮБОЙ волны, включая боссовую, даём 1 изумруд.
         if (PlayerProgress.Instance != null)
             PlayerProgress.Instance.AddEmeralds(1);
 
@@ -285,35 +302,39 @@ public class WaveSpawner : MonoBehaviour
 
     void ResetCombatStateAfterWave()
     {
-        // Замок и глобальная мана сразу полностью восстанавливаются.
         Castle castle = FindAnyObjectByType<Castle>();
         if (castle != null)
             castle.RestoreToFull();
 
-        // Все герои: снять временную ульту/визуал, очистить цель и сделать ульту готовой.
         Hero[] heroes = FindObjectsByType<Hero>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
         foreach (Hero hero in heroes)
             if (hero != null) hero.ResetCombatStateAfterWave();
 
-        // Городские лучники тоже возвращаются в Ready и сбрасывают текущую атаку.
         CityArcherUnit[] archers = FindObjectsByType<CityArcherUnit>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
         foreach (CityArcherUnit archer in archers)
             if (archer != null) archer.ResetCombatStateAfterWave();
 
-        // Existing arrows finish their flight to the last target position, then fade.
-        // ClearBattleObjects still removes them when exiting/restarting battle.
+    }
+
+    WaveChest chests;
+    int ChestPayout(int wave)
+    {
+        GetSpawnChances(wave,out float normal,out float fast,out float tank);
+        double mean=8d*normal+5d*fast+15d*tank;
+        double total=GetEnemyCount(wave)*mean;
+        if(IsBossWave(wave))total+=100d+(wave==10?60d:(wave==20?8:10)*mean);
+        int tier=Mathf.Max(0,wave-10)/10;
+        return (int)System.Math.Floor(total*(1+.05*tier)*.5+.50001);
     }
 
     float GetWaveDuration(int wave)
     {
-        // До 100-й волны длительность плавно растёт от 2 до 55 секунд.
         if (wave < 100)
         {
             float t = Mathf.InverseLerp(1f, 99f, wave);
             return Mathf.Lerp(firstWaveDuration, wave99Duration, t);
         }
 
-        // С 100-й волны — минутные волны.
         return wave100PlusDuration;
     }
 
@@ -331,32 +352,22 @@ public class WaveSpawner : MonoBehaviour
         if (wave == 9) return 24;
         if (wave == 10) return 27;
 
-        // 11-30: +5 врагов за волну.
         if (wave <= 30)
             return 30 + (wave - 11) * 5;
 
-        // 31-60: +6 врагов за волну.
-        // 30-я = 125, поэтому 31-я = 131.
         if (wave <= 60)
             return 131 + (wave - 31) * 6;
 
-        // 61-80: +7 врагов за волну.
-        // 60-я = 305, поэтому 61-я = 312.
         if (wave <= 80)
             return 312 + (wave - 61) * 7;
 
-        // 81-90: +8 врагов за волну.
-        // 80-я = 445, поэтому 81-я = 453.
         if (wave <= 90)
             return 453 + (wave - 81) * 8;
 
-        // 91-100: +9 врагов за волну.
-        // 90-я = 525, поэтому 91-я = 534.
         if (wave <= 100)
             return 534 + (wave - 91) * 9;
 
-        // После 100-й пока продолжаем +9. Позже заменим отдельным алгоритмом.
-        return 615 + (wave - 100) * 9;
+        return 615;
     }
 
     void GetSpawnChances(int wave, out float normalChance, out float fastChance, out float tankChance)
@@ -393,7 +404,6 @@ public class WaveSpawner : MonoBehaviour
             return;
         }
 
-        // 31-100 и пока после 100 — стабильный состав.
         normalChance = 0.50f;
         fastChance = 0.35f;
         tankChance = 0.15f;
@@ -401,12 +411,11 @@ public class WaveSpawner : MonoBehaviour
 
     bool IsBossWave(int wave)
     {
-        return bossEveryWaves > 0 && wave % bossEveryWaves == 0;
+        return wave>=10 && wave%bossEveryWaves==0;
     }
 
     void SpawnWithExtra(int index,int normal,int total)
     {
-        // Spread the bonus roster across the same wave duration.
         bool bonus=(long)(index+1)*(total-normal)/total>(long)index*(total-normal)/total;
         if(!bonus){SpawnEnemyForWave(currentWave);return;}
         var options=new System.Collections.Generic.List<GameObject>();
@@ -416,7 +425,7 @@ public class WaveSpawner : MonoBehaviour
         if(options.Count>0)SpawnEnemy(options[Random.Range(0,options.Count)]);
     }
     void TrySpawnGoldBoss(){
-        if(!spawnPhaseDone||failedGoldSpawn||!SupportHero.BossPending)return;
+        if(currentWave==5||!spawnPhaseDone||failedGoldSpawn||!SupportHero.BossPending)return;
         if(!SpawnBoss(WaveBattleStats.BossSource.Treasurer)){failedGoldSpawn=true;return;}
         
         SupportHero.ConfirmBossSpawn();
@@ -495,20 +504,13 @@ public class WaveSpawner : MonoBehaviour
                 prefab==FastPrefab?EnemyAppearance.Fast:EnemyAppearance.Normal;
             enemy.SetAppearance(kind,this);
             enemy.PlaceInLane(spawnPosition.y);
-            enemy.ApplyWaveScaling(
-                currentWave,
-                enemyHealthGrowth,
-                enemyDamageGrowth,
-                enemyGoldGrowth,
-                enemyExperienceGrowth
-            );
+            enemy.ApplyBalance(currentWave, kind, false);
             enemiesAlive++;
         }
     }
 
     void SpawnBossEscort(int wave)
     {
-        // 10-я: строго 4 Tank.
         if (wave == 10)
         {
             for (int i = 0; i < 4; i++)
@@ -517,10 +519,8 @@ public class WaveSpawner : MonoBehaviour
             return;
         }
 
-        // 20-я: 8 случайных врагов по шансам текущей волны.
         int escortCount = wave == 20 ? 8 : 10;
 
-        // 30, 40, 50 ... 100: по 10 случайных врагов.
         for (int i = 0; i < escortCount; i++)
             SpawnEnemyForWave(wave);
     }
@@ -535,8 +535,19 @@ public class WaveSpawner : MonoBehaviour
             return false;
         }
         Vector3 spawnPosition=GetEnemySpawnPosition();
-        float lane=bosses.Count==0?0f:bosses.Count%2==1 ? .26f:-.26f;
-        spawnPosition.y=RoadDepth.Snap(this,roadCenterY+lane*Mathf.Max(0f,roadHeight));
+        int laneCount=RoadDepth.LaneCount(this);
+        int mid=laneCount/2;
+        float row=RoadDepth.LaneY(this,mid);
+        for(int i=0;i<laneCount;i++){
+            int pos=(mid+i*(laneCount/2))%laneCount;
+            if(laneCount%2==0)pos=(mid+i)%laneCount;
+            row=RoadDepth.LaneY(this,pos);
+            bool taken=false;
+            foreach(var other in bosses)
+                if(other && RoadDepth.NearestLane(this,other.GroundFeetY)==pos){taken=true;break;}
+            if(!taken)break;
+        }
+        spawnPosition.y=row;
         var camera=Camera.main;
         if(camera!=null&&camera.orthographic)
         {
@@ -561,8 +572,6 @@ public class WaveSpawner : MonoBehaviour
         if (boss != null)
         {
             boss.SetWaveSpawner(this);
-            // Both forms use the very same prefab, attributes, rewards and scaling.
-            // Alternate across waves and simultaneous extra bosses without consuming combat RNG.
             EnemyAppearance kind=(nextBossAppearance++&1)==0?EnemyAppearance.BossA:EnemyAppearance.BossB;
             boss.SetAppearance(kind,this);
             boss.PlaceInLane(spawnPosition.y);
@@ -572,51 +581,14 @@ public class WaveSpawner : MonoBehaviour
                 boss.transform.position+=Vector3.right*(edge+margin-boss.DisplayBounds.min.x);
                 boss.EnterRoad(edge);
             }
-            // Боссовые коэффициенты растут в 5 раз сильнее обычных.
-            // Например 1.035 -> 1.175 (+17.5% вместо +3.5%).
-            float bossHealthGrowth = 1f + (enemyHealthGrowth - 1f) * bossScalingPower;
-            float bossDamageGrowth = 1f + (enemyDamageGrowth - 1f) * bossScalingPower;
-            float bossGoldGrowth = 1f + (enemyGoldGrowth - 1f) * bossScalingPower;
-            float bossExperienceGrowth = 1f + (enemyExperienceGrowth - 1f) * bossScalingPower;
-
-            int bossIndex = Mathf.Max(0, (currentWave / Mathf.Max(1,bossEveryWaves)) - 1);
-
-            // Первый босс (10-я волна) имеет индекс 0 и не получает
-            // дополнительного роста. Каждый следующий босс получает один
-            // дополнительный шаг усиленных коэффициентов.
-            boss.ApplyWaveScaling(
-                10 + bossIndex,
-                bossHealthGrowth,
-                bossDamageGrowth,
-                bossGoldGrowth,
-                bossExperienceGrowth
-            );
-
-            boss.goldReward = Mathf.Max(
-                1,
-                Mathf.RoundToInt(
-                    firstBossGoldReward *
-                    Mathf.Pow(bossGoldGrowth, bossIndex)
-                )
-            );
-
-            boss.experienceReward = Mathf.Max(
-                1,
-                Mathf.RoundToInt(
-                    firstBossExperienceReward *
-                    Mathf.Pow(bossExperienceGrowth, bossIndex)
-                )
-            );
-
-            boss.SetAsBoss(bossHealthMultiplier, bossDamageMultiplier);
-            activeBoss = boss;bosses.Add(boss);
+            boss.ApplyBalance(currentWave, kind, true);
+            activeBoss = boss;bosses.Add(boss); 
             enemiesAlive++;
 
-            // После окончания таймера та же полоса становится HP босса.
             SetWaveBarColor(bossWaveColor);
             UpdateBossHealth(boss.currentHealth,boss.maxHealth);
             WaveBattleStats.BossSpawned(source);
-            Debug.Log("Босс появился. Волна "+currentWave+" · "+source,boss);
+            Debug.Log("Босс создан #"+boss.GetEntityId()+" · Волна "+currentWave+" · "+source,boss);
             return true;
         }
         Destroy(bossObject);
@@ -626,6 +598,8 @@ public class WaveSpawner : MonoBehaviour
     public void EnemyDied(Enemy enemy)
     {
         enemiesAlive = Mathf.Max(0, enemiesAlive - 1);
+        if(IsWaveActive&&enemiesAlive==0&&(spawnPhaseDone||rosterComplete)
+            &&(currentWave==5||!SupportHero.BossPending||failedGoldSpawn))Finishing=true;
 
         if(enemy.IsBoss){if(bosses.Remove(enemy)&&bosses.Count==0)bossNoticeEnd=Time.unscaledTime+2.8f;activeBoss=bosses.Count>0?bosses[0]:null;UpdateBossHealth(0,1);}
     }
@@ -647,8 +621,6 @@ public class WaveSpawner : MonoBehaviour
     void EnsureWaveBarGeometry()
     {
         if (waveBarGeometryCaptured || waveBarFill == null) return;
-        // StopBattle can be called by GameStateManager.Start before our own
-        // Start. Capture the original width BEFORE any SetWaveBar modifies it.
         float actualWidth = waveBarFill.rect.width;
         if (actualWidth <= 0.01f) actualWidth = waveBarFill.sizeDelta.x;
         if (actualWidth <= 0.01f) return;

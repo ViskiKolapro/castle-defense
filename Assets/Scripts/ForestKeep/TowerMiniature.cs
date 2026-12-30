@@ -1,7 +1,5 @@
 ﻿using UnityEngine;
 
-// The original Hero sprites remain the sources for cards/portraits, colliders and firing logic.
-// These assets are imported in advance. No blits, readbacks or transient render targets.
 public static class TowerMiniature
 {
     const string Path="ForestKeep/Watch/";

@@ -7,7 +7,6 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-// This list belongs to CastleReview_20261225_023835. Files outside it are never moved.
 public static class CastleCleanup11
 {
     const string Menu="Tools/Castle Defense/Forest Keep/";

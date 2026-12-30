@@ -4,8 +4,6 @@ using UnityEngine;
 
 public class Projectile : MonoBehaviour
 {
-    // The same prefab may carry ordinary arrows and four different kinds
-    // of crossbow bolts. Never exchange their materials or child renderers.
     static readonly Dictionary<(GameObject,int),Stack<Projectile>> bins=new Dictionary<(GameObject,int),Stack<Projectile>>();
     Stack<Projectile> home;
     bool asleep,artReady;
@@ -35,7 +33,6 @@ public class Projectile : MonoBehaviour
         var go=Instantiate(prefab,start,rotation);
         Created++;
         if(go.TryGetComponent<Projectile>(out var flight))flight.home=bin;
-        // Legacy prefabs with a missing flight script retain the caller's fallback.
         if(!go.activeSelf)go.SetActive(true);
         return go;
     }
@@ -107,11 +104,12 @@ public class Projectile : MonoBehaviour
     private Component feedbackAttacker;
     private string statsSource, statsOwner;
     private bool thunder, thunderSpirit, thunderUpgraded;
+    private int thunderShotLevel;
     private float thunderOwnerDamage, thunderRadius;
-    public void SetThunder(Enemy enemy,float prepared,float ownerDamage,float shotSpeed,CombatHitFlags flags,bool upgraded,bool spirit,float radius,Sprite bolt,Material material,float glow,Component attacker=null,string ownerName=null)
+    public void SetThunder(Enemy enemy,float prepared,float ownerDamage,float shotSpeed,CombatHitFlags flags,bool upgraded,bool spirit,float radius,Sprite bolt,Material material,float glow,Component attacker=null,string ownerName=null,int shotLevel=1)
     {
         thunder=true; thunderSpirit=spirit; thunderUpgraded=upgraded;
-        thunderOwnerDamage=ownerDamage; thunderRadius=radius;
+        thunderShotLevel=shotLevel; thunderOwnerDamage=ownerDamage; thunderRadius=radius;
         var sr=GetComponent<SpriteRenderer>();
         if(!artReady && sr!=null && bolt!=null) {
             float width=sr.sprite!=null ? sr.sprite.bounds.size.x*Mathf.Abs(transform.localScale.x):0.35f;
@@ -129,7 +127,6 @@ public class Projectile : MonoBehaviour
     private Vector2 piercingDirection;
     private float piercingDistance;
     private int piercingHits;
-    // The first PHYSICAL contact consumes evasion/miss eligibility even if that target dodges.
     private bool firstContactResolved;
     private bool piercingCritical;
     private CombatHitFlags preparedOutcome;
@@ -201,16 +198,13 @@ public class Projectile : MonoBehaviour
             if (enemy == null || enemy.IsDead || !pierced.Add(enemy)) continue;
             bool firstContact = !firstContactResolved;
             firstContactResolved = true;
-            // After the first physical contact both miss and dodge are impossible,
-            // but damage reduction by block still works. Keep the old +20% / stun
-            // rule based on previous successful damaging hits.
             bool secondary = piercingHits > 0;
             float prepared = enemy.PrepareIncomingDamage(
                 damage * (empoweredPiercing && secondary ? 1.2f : 1f),
                 !firstContact, firstContact, out CombatHitFlags outcome);
             if (piercingCritical && prepared > 0f) outcome |= CombatHitFlags.Critical;
             ShowImpactFeedback(enemy,outcome);
-            float actual = enemy.TakePreparedDamage(prepared, statsSource);
+            float actual = enemy.TakePreparedDamage(prepared,statsSource,hit:outcome,ignoreArmor:!firstContact);
             if (actual <= 0f) continue;
             piercingHits++;
             if (empoweredPiercing && secondary && !enemy.IsDead) enemy.ApplyStun(0.2f);
@@ -229,6 +223,7 @@ public class Projectile : MonoBehaviour
     }
     private float damage;
     private Hero sourceHero;
+    internal bool InFlight=>isActiveAndEnabled&&launched&&!finished;
     private bool launched;
     private bool finished;
     private Vector3 lastKnownTargetPosition;
@@ -250,8 +245,6 @@ public class Projectile : MonoBehaviour
         feedbackAttacker=attacker!=null?attacker:source;
         statsSource=WaveBattleStats.Source(feedbackAttacker, thunderSpirit);
         preparedOutcome = outcome;
-        // Normal and thunder shots roll before launch, so show a miss on the
-        // actual shooter immediately, even if that enemy dies before arrival.
         if((preparedOutcome&CombatHitFlags.Miss)!=0&&feedbackAttacker!=null)
         {
             CombatFeedback.Show(feedbackAttacker,CombatHitFlags.Miss);
@@ -300,9 +293,9 @@ public class Projectile : MonoBehaviour
                 ShowImpactFeedback(target,preparedOutcome);
                 float actualDamage = thunder||(sourceHero&&sourceHero.lightningAligned)?
                     target.TakeMagic(damage,statsSource,thunderSpirit,null,statsOwner,true):
-                    target.TakePreparedDamage(damage, statsSource, thunderSpirit, null, statsOwner);
+                    target.TakePreparedDamage(damage, statsSource, thunderSpirit, null, statsOwner,hit:preparedOutcome);
                 if (sourceHero != null) sourceHero.OnProjectileHit(target, actualDamage);
-                if (thunder && actualDamage > 0f) ThunderCombat.Impact(target,thunderOwnerDamage,thunderUpgraded,thunderSpirit,thunderRadius,statsSource,statsOwner);
+                if (thunder && actualDamage > 0f) ThunderCombat.Impact(target,thunderOwnerDamage,thunderUpgraded,thunderSpirit,thunderRadius,statsSource,statsOwner,thunderShotLevel);
                 if (actualDamage <= 0f)
                     StickInGround();
                 else
@@ -319,9 +312,7 @@ public class Projectile : MonoBehaviour
     }
 
     void ShowImpactFeedback(Enemy target,CombatHitFlags flags)
-    {
-        // Penetrating bolts resolve at the first physical contact instead
-        // of at launch. The miss indicator still belongs to their shooter.
+    { 
         if((flags&CombatHitFlags.Miss)!=0&&feedbackAttacker!=null) {
             CombatFeedback.Show(feedbackAttacker,CombatHitFlags.Miss);
             flags&=~CombatHitFlags.Miss;
@@ -349,7 +340,6 @@ public class Projectile : MonoBehaviour
         int originalOrder = main.sortingOrder;
         int layer = main.sortingLayerID;
         int offset = sortingOrder - originalOrder;
-        // Move the whole arrow visual together: preserve relative glow/trail order.
         foreach (SpriteRenderer visual in arrowSprites)
             if (visual != null && visual.sortingLayerID == layer)
                 visual.sortingOrder += offset;
@@ -357,7 +347,6 @@ public class Projectile : MonoBehaviour
         {
             if (trail == null) continue;
             if (trail.sortingLayerID == layer) trail.sortingOrder += offset;
-            // Projectile owns its lifetime, not the optional trail.
             trail.autodestruct = false;
         }
     }
@@ -381,8 +370,6 @@ public class Projectile : MonoBehaviour
 
     void ApplyGroundSorting()
     {
-        // Use all enemy types, including the next wave's enemies, rather than an
-        // arbitrary negative order that could put an arrow behind the entire map.
         if(!wavesCache)wavesCache=FindAnyObjectByType<WaveSpawner>();
         WaveSpawner waves=wavesCache;
         if (waves != null)
@@ -458,7 +445,6 @@ public class Projectile : MonoBehaviour
 
     void OnDestroy()
     {
-        // A cancelled shot (e.g. on leaving battle) must not leave reserved damage.
         if (launched && !finished && target != null)
             target.ReleaseIncomingDamage(damage);
     }

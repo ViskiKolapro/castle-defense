@@ -1,17 +1,18 @@
 using UnityEngine;
 using System.Collections.Generic;
 
-// Common target used by the enemy AI. Ranged miss was already rolled by Enemy.
 internal abstract class AlliedSummon
 {
     internal Vector2 pos;
     internal abstract void Hit(float damage,float fromX,bool ranged,float fromY);
-    protected static float Defend(float incoming,bool melee,SpriteRenderer unit){
-        if(Random.value<Enemy.UniversalDodgeChance){
+    internal virtual float Mitigate(float raw,bool magic)=>raw;
+    protected static float Defend(float incoming,bool melee,SpriteRenderer unit,
+        float dodge=Enemy.UniversalDodgeChance,float block=.25f,float blockedShare=.5f){
+        if(Random.value<dodge){
             CombatFeedback.Show(unit,CombatHitFlags.Dodge);return 0;
         }
-        if(melee&&Random.value<.25f){
-            CombatFeedback.Show(unit,CombatHitFlags.Block);return incoming*.5f;
+        if(melee&&Random.value<block){
+            CombatFeedback.Show(unit,CombatHitFlags.Block);return incoming*(1f-blockedShare);
         }
         return incoming;
     }
@@ -22,13 +23,18 @@ public sealed class Necromancer:MonoBehaviour
 {
     internal const float ArcherReach=1.46f;
     public const string Title="Некромант",Sword="Скелеты-мечники",Bow="Скелеты-лучники";
-    public const float Period=15,Cooldown=20;
-    public int Stage{get;private set;}
-    public int Mask{get;private set;}
-    public int Mana=>50+hero.heroLevel-1;
+    public const float Period=15,Cooldown=25,Interval=.8f,Regen=1f,Armor=1f;
+    public const int PassiveCount=3;
+    public const float UndeadResistance=-.20f;
+    public static float UndeadHit(float raw,bool magic)=>raw*(magic?1f-UndeadResistance:Enemy.ArmorFactor(Armor));
+    [field: SerializeField] public int Stage{get;private set;}
+    [field: SerializeField] public int Mask{get;private set;}
+    public int Mana=>75+hero.heroLevel;
     public int Life=>Stage==1?10:7;
-    public int Health(bool bow)=>(bow?90:100)+25*(hero.heroLevel-1);
-    public int Damage(bool bow)=>(bow?100:50)+5*(hero.heroLevel-1);
+    public static float HealthAt(bool bow,int level)=>bow?40f+.5f*level:50f+level;
+    public static int DamageAt(bool bow,int level)=>(bow?80:25)+level;
+    public float Health(bool bow)=>HealthAt(bow,hero.heroLevel);
+    public int Damage(bool bow)=>DamageAt(bow,hero.heroLevel);
     Hero hero;
     static Necromancer active;
     WaveSpawner wave;
@@ -51,8 +57,8 @@ public sealed class Necromancer:MonoBehaviour
         if(slots.bowMaster&&slots.bowMaster.TryGetComponent<SpriteRenderer>(out var b)){
             r.sortingLayerID=b.sortingLayerID;r.sharedMaterial=b.sharedMaterial;r.sortingOrder=b.sortingOrder;
         }
-        var h=go.AddComponent<Hero>();h.heroName=Title;h.heroLevel=1;h.maxHeroLevel=300;
-        h.damage=h.damagePerLevel=0;h.attackCooldown=1;h.purchasePrice=20;h.firstUpgradeCost=20;h.upgradeCostIncrease=10;
+        var h=go.AddComponent<Hero>();h.heroName=Title;h.heroLevel=0;h.maxHeroLevel=300;
+        h.damage=h.damagePerLevel=0;h.attackCooldown=1;h.purchasePrice=Hero.SummonerGold;h.firstUpgradeCost=20;h.upgradeCostIncrease=10;
         h.isInstalled=h.isPurchased=false;h.installedSlot=0;h.ultimateCooldown=Cooldown;
         h.readySprite=h.releaseSprite=h.aimSprite=r.sprite;
         go.AddComponent<BoxCollider2D>().size=Vector2.one;
@@ -76,6 +82,7 @@ public sealed class Necromancer:MonoBehaviour
         r.sortingLayerID=GetComponent<SpriteRenderer>().sortingLayerID;return r;
     }
     public void Begin(){
+        if(WaveSpawner.FinalScene)return;
         if(active==this||!Battle||!Castle.BattleCastle)return;
         wave=GameStateManager.Instance.waveSpawner;road=IceMageCombat.Road(Castle.BattleCastle);
         if(!root){
@@ -88,13 +95,13 @@ public sealed class Necromancer:MonoBehaviour
         }
         GraveArt.Warm(Stage==1);
         root.SetActive(true);active=this;ready=0;next=Time.time+Period;
-        Summon(4,false);hero.PlayCastPose();Bars();
+        KeepAudio.Play("bones");Summon(PassiveCount,false);hero.PlayCastPose();Bars();
     }
     public bool Cast(){
         if(!Battle||Stage!=1||SpellAim.Busy||Time.time<ready||!Castle.BattleCastle)return false;
         Begin();
         if(active!=this||!Castle.BattleCastle.SpendMana(Mana))return false;
-        ready=Time.time+Cooldown;Summon(5,false);Summon(5,true);hero.PlayCastPose();Bars();return true;
+        ready=Time.time+Cooldown;KeepAudio.Play("army"); Summon(5,false);Summon(5,true);hero.PlayCastPose();Bars();return true;
     }
     void Bars(){
         var sr=GetComponent<SpriteRenderer>();
@@ -139,13 +146,21 @@ public sealed class Necromancer:MonoBehaviour
         }
         return target;
     }
+    internal bool ArrowsInFlight {
+        get {foreach(var a in flying)if(a.landed<0)return true;return false;}
+    }
     void Update(){
         if(GameStateManager.Instance&&GameStateManager.Instance.currentState==GameStateManager.GameState.Paused)return;
         if(!Battle){if(active==this)ResetWave();return;}
         if(SpellAim.Busy||Time.deltaTime<=0)return;
-        Begin();if(active!=this)return;
+        if(!WaveSpawner.FinalScene)Begin();
+        if(active!=this)return;
+        if(WaveSpawner.FinalScene){
+            foreach(var b in army){b.Hide();free.Push(b);}
+            army.Clear();
+        }
         float now=Time.time;
-        if(now>=next){next+=Period;Summon(4,false);hero.PlayCastPose();}
+        if(!WaveSpawner.FinalScene&&now>=next){next+=Period;KeepAudio.Play("bones");Summon(PassiveCount,false);hero.PlayCastPose();}
         Bars();
         for(int i=army.Count-1;i>=0;i--){
             var b=army[i];
@@ -155,6 +170,7 @@ public sealed class Necromancer:MonoBehaviour
                 b.body.transform.rotation=Quaternion.Euler(0,0,62*b.face*f);continue;
             }
             if(b.hp<=0||now>=b.end){b.Hide();army.RemoveAt(i);free.Push(b);continue;}
+            b.hp=Mathf.Min(b.maximum,b.hp+Regen*Time.deltaTime);
             b.Step(this);
             if(active!=this)return;
         }
@@ -166,10 +182,10 @@ public sealed class Necromancer:MonoBehaviour
             if(active!=this)return;
         }
     }
-    void Strike(Enemy e,bool bow){
+    void Strike(Enemy e,bool bow){if(!bow)KeepAudio.Play("sword");
         float amount=e.PrepareIncomingDamage(Damage(bow)*(Random.value<.01f?2:1),false,bow,out var result);
         CombatFeedback.Show(e,result);
-        if(amount>0)e.TakePreparedDamage(amount,bow?Bow:Sword,true,null,Title);
+        if(amount>0)e.TakePreparedDamage(amount,bow?Bow:Sword,true,null,Title,hit:result);
     }
     sealed class Shot{
         internal SpriteRenderer r;
@@ -179,7 +195,7 @@ public sealed class Necromancer:MonoBehaviour
         internal float start,duration,ground,face,landed,dropArc;
         internal bool falling;
     }
-    void Fire(Bone b){
+    void Fire(Bone b){ KeepAudio.Play("bonearrow");
         var a=arrows.Count>0?arrows.Pop():new Shot{r=Make("Стрела скелета",GraveArt.Arrow,32)};
         float h=road.height*.217f;
         a.r.enabled=true;a.r.sortingOrder=32;a.r.color=Color.white;
@@ -210,7 +226,6 @@ public sealed class Necromancer:MonoBehaviour
         float angle=Mathf.Atan2(d.y+4*arc*(1-2*t),d.x);
         Vector2 axis=new Vector2(Mathf.Cos(angle),Mathf.Sin(angle));
         float half=.5f*a.r.transform.localScale.x;
-        // On the descent the tip, not the centre of the shaft, reaches the soil.
         if(a.falling)p-=axis*(half*.90f*t*t);
         a.r.transform.SetPositionAndRotation(p,Quaternion.Euler(0,0,angle*Mathf.Rad2Deg));
         MotionPass.Sweep(a.last,p,0);a.last=p;
@@ -226,22 +241,19 @@ public sealed class Necromancer:MonoBehaviour
                 if(a.shooter&&a.shooter.gameObject.activeInHierarchy)CombatFeedback.Show(a.shooter,flags);
             }else CombatFeedback.Show(a.target,flags);
             if(amount>0){
-                a.target.TakePreparedDamage(amount,Bow,true,null,Title);
+                a.target.TakePreparedDamage(amount,Bow,true,null,Title,hit:flags);
                 return active!=this;
             }
         }
-        // Continue beyond the last known position on miss, dodge or death.
         a.target=null;a.falling=true;a.from=p;a.start=now;
         a.to=new Vector2(Mathf.Clamp(p.x+a.face*road.height*.21f,road.xMin,road.xMax),
                          Mathf.Clamp(a.ground,road.yMin,road.yMax));
-        // Match the approach slope at the join, then accelerate down to the road.
         float slope=(d.y-4*arc)/Mathf.Max(.001f,Mathf.Abs(d.x));
         float run=Mathf.Abs(a.to.x-p.x);
         a.dropArc=Mathf.Clamp((run*slope+p.y-a.to.y)*.25f,.002f*road.height,.055f*road.height);
         a.duration=Mathf.Clamp(run/(road.height*2.2f),.075f,.15f);
         return true;
     }
-    // Bind the planted bow stance once. No per-frame sprite replacement.
     sealed class BowRig {
         const int N=28;
         static Mesh mesh;
@@ -286,8 +298,6 @@ public sealed class Necromancer:MonoBehaviour
             Rect r=sprite.rect;
             for(int j=0;j<=N;j++)for(int i=0;i<=N;i++){
                 float u=i/(float)N,v=j/(float)N;int id=j*(N+1)+i;
-                // Follow the gap between the jaw and the string in the 179 x 201
-                // planted archer. All skull vertices share a single rigid transform.
                 if(j>=15){
                     float seam=j==15?132f:j==16?134f:j==17?137f:j==18?142.6f:
                                j==19?144.4f:j==20?144.6f:j==21?146f:j==22?148f:148.3f;
@@ -369,11 +379,8 @@ public sealed class Necromancer:MonoBehaviour
         internal SpriteRenderer body;
         readonly SpriteRenderer bar,baseBar,shade;
         BowRig rig;
-        BattleParts parts;
         readonly UnityEngine.Rendering.SortingGroup depth;
         internal void ReadyRig(){
-            if(!parts)parts=BattleParts.Attach(body,1);
-            if(parts){body.forceRenderingOff=true;return;}
             if(bow&&rig==null){
                 Shader shader=Resources.Load<Shader>("ForestKeep/OrcSkin");
                 if(shader&&shader.isSupported)rig=new BowRig(body,shader);
@@ -386,13 +393,14 @@ public sealed class Necromancer:MonoBehaviour
             baseBar=n.Make("Здоровье",ThunderFx.Pixel,34);baseBar.color=new Color(.04f,.06f,.04f,.9f);
             bar.color=EnemyStatusLayout.Friendly;shade=n.Make("Тень",EnemyVisual.MakeShadow(),RoadDepth.BackOrder-1);
         }
+        internal override float Mitigate(float raw,bool magic)=>UndeadHit(raw,magic);
         internal override void Hit(float damage,float fromX,bool ranged,float fromY){
             if(hp<=0||Time.time>=end)return;
             damage=Defend(damage,!bow,body);
             if(damage<=0)return;
             hp=Mathf.Max(0,hp-damage);hurt=Time.time;if(hp<=0)bar.enabled=baseBar.enabled=false;
         }
-        internal void FadeShadow(float f){if(parts)parts.Fall(body.color);else if(bow)rig?.Fade(body.color);shade.color=new Color(1,1,1,1-f);}        internal void Hide(){if(!body)return;body.gameObject.SetActive(false);bar.enabled=baseBar.enabled=shade.enabled=false;foe=null;}
+        internal void FadeShadow(float f){if(bow)rig?.Fade(body.color);shade.color=new Color(1,1,1,1-f);}        internal void Hide(){if(!body)return;body.gameObject.SetActive(false);bar.enabled=baseBar.enabled=shade.enabled=false;foe=null;}
         internal void Step(Necromancer n){
             float t=Time.time;bool moving=false;
             if(!Alive(foe)){pending=false;foe=null;}
@@ -403,8 +411,8 @@ public sealed class Necromancer:MonoBehaviour
                     face=d.x>=0?1:-1;
                     if(d.sqrMagnitude>reach*reach){
                         var step=Vector2.ClampMagnitude(d,Mathf.Min(d.magnitude-reach*.94f,n.road.height*.85f*Time.deltaTime));
-                        pos+=step;walk+=parts?Mathf.Min(step.magnitude/(n.road.height*.15f),Time.unscaledDeltaTime*4.2f):step.magnitude/(n.road.height*.31f);moving=true;
-                    }else if(t>=ready){swing=t;ready=t+1;pending=true;}
+                        pos+=step;walk+=step.magnitude/(n.road.height*.31f);moving=true;
+                    }else if(t>=ready){swing=t;ready=t+Interval;pending=true;}
                 }
                 if(pending&&t-swing>=.26f){
                     pending=false;
@@ -419,10 +427,9 @@ public sealed class Necromancer:MonoBehaviour
             float h=n.road.height*.217f,t=Time.time-swing;
             bool attacking=t<.49f;
             int frame=attacking?Mathf.Min(5,(int)(t*12)):moving?(int)(walk*6)%6:0;
-            // Archer attack cell 0 is the planted ready stance. Walk cell 0 is mid-stride.
             bool planted=bow&&!moving;
             bool skinned=bow&&rig!=null;
-            body.sprite=parts?GraveArt.Bone(bow,true,0):skinned?GraveArt.Bone(true,true,0):GraveArt.Bone(bow,attacking||planted,frame);
+            body.sprite=skinned?GraveArt.Bone(true,true,0):GraveArt.Bone(bow,attacking||planted,frame);
             float stride=Mathf.Sin(walk*Mathf.PI*2);
             float step=moving&&!skinned?stride*stride:0;
             float thrust=attacking?Mathf.Sin(Mathf.PI*t/.49f):0;
@@ -433,11 +440,7 @@ public sealed class Necromancer:MonoBehaviour
             body.transform.rotation=Quaternion.Euler(0,0,bow?0:face*(-thrust*6+(moving?1.9f*stride:0)));
             Color color=Color.Lerp(new Color(1,.32f,.26f),Color.white,Mathf.Clamp01((Time.time-hurt)/.16f));
             color.a=Mathf.Clamp01((end-Time.time)*3);body.color=color;
-            if(parts){
-                body.transform.SetPositionAndRotation(pos,Quaternion.identity);
-                body.transform.localScale=Vector3.one*h;
-                parts.Soldier(bow,walk,moving,t,face,color);
-            }else if(skinned)rig.Pose(body,walk,moving,t,face);
+            if(skinned)rig.Pose(body,walk,moving,t,face);
             shade.enabled=true;shade.color=new Color(1,1,1,color.a);
             shade.transform.position=pos-Vector2.up*(.021f*h)+Vector2.right*(face*(bow?0:.07f)*thrust*h);
             shade.transform.localScale=new Vector3(h*(bow?1.22f:1.34f),h*.62f,1);

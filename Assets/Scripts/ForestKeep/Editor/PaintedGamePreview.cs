@@ -5,8 +5,6 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 
-// Castle Defense Test03. Only affects the editor, before Play.
-// No GameObject is disabled. No scene, sprite, sorting order or prefab is rewritten.
 [InitializeOnLoad]
 internal static class PaintedGamePreview
 {
@@ -27,8 +25,6 @@ internal static class PaintedGamePreview
     static readonly HashSet<CanvasRenderer> culled = new HashSet<CanvasRenderer>();
     static Camera owner;
 
-    // Only visual proxies. Do not move the real ExecuteAlways objects, create
-    // colliders, run setup code or read the player's save in edit mode.
     const string SlotMenu = MenuPath + "5 - Show slot outlines";
     static bool outlines = SessionState.GetBool(Key + "stableSlots", true);
     const string RestoreMenu = MenuPath + "6 - Restore hero and slots";
@@ -117,7 +113,7 @@ internal static class PaintedGamePreview
         border = MakeFrame(64,64,out borderTexture);
         for (int i=0;i<cells.Length;i++)
         {
-            cells[i] = Proxy(i < 12 ? "Hero slot "+(i+1) : i==14 ? "Castle upgrade" : "Archer squad "+(i-11), 19);
+            cells[i] = Proxy(i < 12 ? "Hero slot "+(i+1) : i==14 ? "Castle upgrade" : "Archer squad "+(i-11), i<12?30:19);
             cells[i].sprite = border;
             cells[i].color = Color.white;
         }
@@ -144,7 +140,6 @@ internal static class PaintedGamePreview
         return layout.gate.TransformPoint(new Vector3((x-520f)/94.1f,(1449f-y)/94.1f,0));
     }
 
-    // Mirror ForestKeep.Apply and HeroSlotManager.PositionSlotsOnCastle.
     static void ShowOverlay()
     {
         if (!overlay || !border) return;
@@ -167,7 +162,6 @@ internal static class PaintedGamePreview
         cells[14].transform.position=layout.UpgradePoint;
         cells[14].transform.localScale=new Vector3(side,side,1);
         cells[14].enabled=outlines;
-        // One square at the center of each squad.
         for (int i=0;i<2;i++)
         {
             var r = cells[12+i];
@@ -328,8 +322,6 @@ internal static class PaintedGamePreview
                !BuildPipeline.isBuildingPlayer && !EditorApplication.isCompiling;
     }
 
-    // Keep preview sprites visible for the entire edit session. Never set
-    // transforms, assign art or toggle preview renderers in a camera callback.
     static void Watch()
     {
         if (hidden.Count != 0 || owner) RestoreSprites();
@@ -375,7 +367,6 @@ internal static class PaintedGamePreview
             scene.GetRootGameObjects(roots);
             foreach (var root in roots)
             {
-                // Unity can rename the imported root to "Painted". Use the component.
                 if (root == overlay) continue;
                 if (root.TryGetComponent<HeroSlotManager>(out var manager)) slots = manager;
                 if (root.TryGetComponent<Hero>(out var actor))
@@ -439,7 +430,6 @@ internal static class PaintedGamePreview
         owner = null;
     }
 
-    // Overlay UI is drawn separately from the camera. Only track changes we made.
     static void Hud()
     {
         if (showHud || !Ready()) { RestoreHud(); return; }

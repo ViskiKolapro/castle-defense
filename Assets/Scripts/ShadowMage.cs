@@ -4,11 +4,21 @@ using System.Collections.Generic;
 [DefaultExecutionOrder(-48)]
 public sealed class ShadowMage:MonoBehaviour {
     public const string Title="Тень",Reborn="Перерождённые";
-    public const float Period=5,Cooldown=20;
-    public int Mask{get;private set;}
-    public int Stage{get;private set;}
-    public int Mana=>(Stage+1)*200+hero.heroLevel-1;
-    public float Ratio=>1+.5f*(hero.heroLevel-1)/299f;
+    public const int Gold=7500,Cap=100;
+    public const float Cooldown=20f,ArmorLoss=5f,ConeFraction=.8f;
+    public static float CapturePeriod(int stage)=>stage==0?10f:15f;
+    public float Period=>CapturePeriod(Stage);
+    public static float CryPercent(int stage)=>.5f+.25f*stage;
+    public static int ManaAt(int stage,int level)=>100+50*stage+level;
+    public static float Strength(int stage,int level){
+        if(stage==0)return 0f;
+        int unlock=stage==1?10:20;
+        return Mathf.Lerp(stage==1?.5f:1.1f,1.5f,Mathf.InverseLerp(unlock,Cap,level));
+    }
+    [field: SerializeField] public int Mask{get;private set;}
+    [field: SerializeField] public int Stage{get;private set;}
+    public int Mana=>ManaAt(Stage,hero.heroLevel);
+    public float Ratio=>Strength(Stage,hero.heroLevel);
     Hero hero;
     static ShadowMage active;
     WaveSpawner wave;
@@ -36,8 +46,8 @@ public sealed class ShadowMage:MonoBehaviour {
         if(slots.bowMaster&&slots.bowMaster.TryGetComponent<SpriteRenderer>(out var b)){
             r.sortingLayerID=b.sortingLayerID;r.sharedMaterial=b.sharedMaterial;r.sortingOrder=b.sortingOrder;
         }
-        var h=go.AddComponent<Hero>();h.heroName=Title;h.heroLevel=1;h.maxHeroLevel=300;
-        h.damage=h.damagePerLevel=0;h.attackCooldown=1;h.purchasePrice=20;h.firstUpgradeCost=20;h.upgradeCostIncrease=10;
+        var h=go.AddComponent<Hero>();h.heroName=Title;h.heroLevel=0;h.maxHeroLevel=Cap;
+        h.damage=h.damagePerLevel=0;h.attackCooldown=1;h.purchasePrice=Gold;h.firstUpgradeCost=20;h.upgradeCostIncrease=10;
         h.isInstalled=h.isPurchased=false;h.installedSlot=0;h.ultimateUnlocked=true;h.ultimateCooldown=Cooldown;
         h.readySprite=h.releaseSprite=h.aimSprite=r.sprite;
         go.AddComponent<BoxCollider2D>().size=Vector2.one;
@@ -73,6 +83,7 @@ public sealed class ShadowMage:MonoBehaviour {
         GameStateManager.Instance.currentState==GameStateManager.GameState.Battle&&
         GameStateManager.Instance.waveSpawner&&GameStateManager.Instance.waveSpawner.IsWaveActive;
     public void Begin(){
+        if(WaveSpawner.FinalScene)return;
         if(active==this||!Battle||!Castle.BattleCastle)return;
         wave=GameStateManager.Instance.waveSpawner;road=IceMageCombat.Road(Castle.BattleCastle);
         if(!root){
@@ -108,16 +119,15 @@ public sealed class ShadowMage:MonoBehaviour {
         origin=new Vector2(wall+road.height*.21f,road.center.y);
         var cam=Camera.main;
         float spawn=cam&&cam.orthographic?road.xMax+wave.spawnOutsideScreen:wave.spawnPoint?wave.spawnPoint.position.x:road.xMax;
-        range=.9f*Mathf.Max(.01f,spawn-origin.x);
+        range=ConeFraction*Mathf.Max(.01f,spawn-origin.x);
         bool found=false;
         foreach(var e in EnemyRoster.All)if(Alive(e)&&Inside(e)){found=true;break;}
-        if(!found||!Castle.BattleCastle.SpendMana(Mana))return false;
+        if(!found||!Castle.BattleCastle.SpendMana(Mana))return false; KeepAudio.Play("cry");
         start=Time.time;ready=start+Cooldown;ticks=0;
 
         illusion.sprite=UmbraArt.Form(Stage,true);
         contact.enabled=illusion.enabled=aura.enabled=true;
         var bounds=illusion.sprite.bounds;
-        // Only trim the near edge of the wave. Keep the original hit cone and endpoint.
         float hood=Stage==0?.864f:Stage==1?.848f:.838f;
         float trim=Mathf.Min(range*.5f,(hood-.665f)*bounds.size.x*road.height*.325f);
         visibleStart=origin.x+trim;
@@ -168,7 +178,7 @@ public sealed class ShadowMage:MonoBehaviour {
         while(ticks<20&&age>=(ticks+1)*.25f){
             ticks++;
             foreach(var e in EnemyRoster.All){
-                if(Alive(e)&&Inside(e))e.TakeMagic(e.maxHealth*((Stage+1)*.01f),Title,false,null,Title);
+                if(Alive(e)&&Inside(e))e.TakeMagic(e.maxHealth*(CryPercent(Stage)*.01f),Title,false,null,Title);
                 if(active!=this)return;
             }
         }
@@ -179,7 +189,7 @@ public sealed class ShadowMage:MonoBehaviour {
         targets.Clear();
         foreach(var e in EnemyRoster.All)if(Alive(e)&&!e.IsBoss&&road.Contains(Feet(e)))targets.Add(e);
         int count=Mathf.Min(targets.Count,Stage==0?1:3);
-        if(count>0)hero.PlayCastPose();
+        if(count>0){hero.PlayCastPose();}
         for(int i=0;i<count;i++){
             int pick=Random.Range(0,targets.Count);var e=targets[pick];targets.RemoveAt(pick);
             if(!Alive(e))continue;
@@ -192,6 +202,7 @@ public sealed class ShadowMage:MonoBehaviour {
         targets.Clear();
     }
     void Update(){
+        if(WaveSpawner.FinalScene)return;
         if(GameStateManager.Instance&&GameStateManager.Instance.currentState==GameStateManager.GameState.Paused)return;
         if(!Battle){if(active==this)ResetWave();return;}
         if(SpellAim.Busy||Time.deltaTime<=0)return;
@@ -199,7 +210,7 @@ public sealed class ShadowMage:MonoBehaviour {
         float now=Time.time;
         if(ticks<20)Scream(now);
         if(active!=this)return;
-        if(now>=next){next+=Period;Capture();}
+        if(!WaveSpawner.FinalScene&&now>=next){next+=Period;Capture();}
         if(active!=this)return;
         Bars();
         for(int i=souls.Count-1;i>=0;i--){
@@ -225,6 +236,9 @@ public sealed class ShadowMage:MonoBehaviour {
         readonly EnemyVisual model;
         readonly SpriteRenderer body,oval,hands,bar;
         readonly float born,power,speed,interval,crit,mult,max;
+        readonly float armor,resist,magicArmor,regen,dodge,block,blockedShare;
+        internal override float Mitigate(float raw,bool magic)=>magic?
+            raw*(1f-resist)*Enemy.ArmorFactor(magicArmor):raw*Enemy.ArmorFactor(armor);
         readonly bool melee;
         readonly Vector2 exit;
         readonly MaterialPropertyBlock props=new MaterialPropertyBlock();
@@ -234,8 +248,14 @@ public sealed class ShadowMage:MonoBehaviour {
         bool rising;
         internal Bound(ShadowMage n,Enemy e){
             born=Time.time;pos=Feet(e);exit=SummonSites.Next(n.road,n.wave);
-            hp=max=e.maxHealth*n.Ratio;power=e.attackDamage*n.Ratio;
-            speed=e.moveSpeed;interval=Mathf.Max(.05f,e.attackCooldown);crit=.01f;mult=2f;
+            float scale=n.Stage==0?1f:n.Ratio;
+            hp=max=e.maxHealth*scale;power=e.attackDamage*scale;
+            speed=e.moveSpeed*scale;interval=Mathf.Max(.05f,e.attackCooldown/scale);
+            armor=e.physicalArmor*scale;magicArmor=e.magicArmor*scale;
+            resist=Mathf.Clamp01(e.magicResistance*scale);regen=e.BaseRegen*scale;
+            crit=Mathf.Clamp01(e.critChance*scale);mult=1f+(e.critMultiplier-1f)*scale;
+            dodge=Mathf.Clamp01(Enemy.UniversalDodgeChance*scale);
+            block=Mathf.Clamp01(e.blockChance*scale);blockedShare=Mathf.Clamp01(e.blockDamageReduction*scale);
             melee=e.combatType==CombatUnitType.Melee;
             body=n.Make(Reborn,null,25);
             model=body.gameObject.AddComponent<EnemyVisual>();
@@ -258,7 +278,7 @@ public sealed class ShadowMage:MonoBehaviour {
         }
         internal override void Hit(float damage,float fromX,bool ranged,float fromY){
             if(!live||hp<=0)return;
-            float hit=Defend(damage,melee,body);
+            float hit=Defend(damage,melee,body,dodge,block,blockedShare);
             if(hit>0){hp-=hit;model.Hit();if(hp<=0){deadAt=Time.time;bar.enabled=false;model.Death();}}
         }
         internal bool Tick(ShadowMage n,float now){
@@ -266,9 +286,10 @@ public sealed class ShadowMage:MonoBehaviour {
             if(age<.48f){Portal(age/.48f);return true;}
             if(hp<=0)return now-deadAt<.28f;
             if(n.Stage==0||age>=11.48f)return false;
-            if(!rising){rising=true;pos=exit;model.Returned=model.LookRight=true;Place();}
+            if(!rising){rising=true; KeepAudio.Play("reborn");pos=exit;model.Returned=model.LookRight=true;Place();}
             if(age<1.48f){Portal(1-(age-.48f));return true;}
             if(!live){live=true;model.Depth=0;oval.enabled=hands.enabled=false;bar.enabled=true;}
+            hp=Mathf.Min(max,hp+regen*Time.deltaTime);
             if(!Alive(foe)&&winding){winding=false;model.Windup(false);}
             if(!winding&&(now>=scan||!Alive(foe))){
                 scan=now+.2f;foe=null;float best=float.PositiveInfinity;
@@ -295,7 +316,7 @@ public sealed class ShadowMage:MonoBehaviour {
                     if(diff.magnitude<=reach*1.28f){
                     float dmg=foe.PrepareIncomingDamage(power*(Random.value<crit?mult:1),false,!melee,out var flags);
                     CombatFeedback.Show(foe,flags);
-                    if(dmg>0)foe.TakePreparedDamage(dmg,Reborn,true,null,Title);
+                    if(dmg>0)foe.TakePreparedDamage(dmg,Reborn,true,null,Title,hit:flags);
                     if(active!=n)return false;
                     }
                     }

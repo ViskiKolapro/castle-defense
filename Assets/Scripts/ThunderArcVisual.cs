@@ -1,7 +1,5 @@
 ﻿using UnityEngine;
 
-// A bright white lightning core, wider transparent bloom and tapering branches.
-// Endpoints track the visual centers, while damage remains instantaneous.
 public sealed class ThunderArcVisual : MonoBehaviour
 {
     static int effectSequence;
@@ -26,11 +24,22 @@ public sealed class ThunderArcVisual : MonoBehaviour
         else {arc.gameObject.SetActive(true);Reused++;}
         return arc;
     }
+    UnityEngine.Rendering.SortingGroup depthGroup;
+    static WaveSpawner road;
+    void Depth(Enemy hit, Vector3 contact)
+    {
+        if(!road)road=Object.FindAnyObjectByType<WaveSpawner>();
+        if(!depthGroup)depthGroup=gameObject.AddComponent<UnityEngine.Rendering.SortingGroup>();
+        float y=hit ? hit.GroundFeetY : contact.y;
+        transform.position=new Vector3(contact.x,y,0);
+        depthGroup.sortingLayerID=RoadDepth.Layer(road);
+        depthGroup.sortingOrder=RoadDepth.Order(y,road);
+    }
     StormMage caster;
     bool direct;
     public static void Bolt(Vector3 start,Vector3 end,StormMage hand,Enemy victim,int index){
         var arc=Acquire();arc.caster=hand;arc.direct=true;
-        arc.source=null;arc.target=victim;arc.a=start;arc.b=end;
+        arc.Depth(victim,end);arc.source=null;arc.target=victim;arc.a=start;arc.b=end;
         arc.born=MotionPass.Now;arc.delay=index*.018f;arc.life=index==0?.19f:.33f;
         arc.scale=index==0?1.28f:2.7f;arc.width=index==0?.034f:.072f;
         arc.seed=(++effectSequence%10000)*.3187f;arc.simple=false;
@@ -69,7 +78,7 @@ public sealed class ThunderArcVisual : MonoBehaviour
     bool initialized;
     public void Setup(Enemy from,Enemy to,int stage,bool spirit)
     {
-        source=from;target=to;a=ThunderFx.EnemyCenter(from);b=ThunderFx.EnemyCenter(to);
+        Depth(to,ThunderFx.EnemyCenter(to));source=from;target=to;a=ThunderFx.EnemyCenter(from);b=ThunderFx.EnemyCenter(to);
         born=MotionPass.Now;delay=stage==1?0f:.055f;life=stage==1?.29f:.23f;
         var sr=to.BodySprite;
         int layer=sr!=null?sr.sortingLayerID:0;
@@ -109,13 +118,12 @@ public sealed class ThunderArcVisual : MonoBehaviour
         if(t>=life){Release();return;}
         if(caster)a=caster.Hand;
         if(source!=null)a=ThunderFx.EnemyCenter(source);
-        if(target!=null)b=ThunderFx.EnemyCenter(target);
+        if(target!=null){b=ThunderFx.EnemyCenter(target);Depth(target,b);}
         if(!visible)SetVisible(true);
         Render(t);
     }
     float Noise(float k,float time)
     {
-        // Perlin noise avoids perturbing Unity's shared combat RNG.
         return Mathf.PerlinNoise(seed+k*1.721f,time*19f+seed*.11f)*2f-1f;
     }
     void Render(float t)

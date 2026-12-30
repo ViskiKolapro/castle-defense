@@ -17,14 +17,18 @@ public static class WaveBattleStats
     }
     [Serializable] public sealed class Report
     {
-        public int Wave, Kills;
+        public int Wave, Kills, ChestGold, ChestEmeralds, ChestBoosts;
         public int BossesFromWave, BossesFromGold, BossesFromXp;
         public bool Victory;
         public float StartTime, Duration;
         public double CastleDamage;
+        public bool HasDefense, HasAvoidance;
+        public double MissSaved, DodgeSaved, BlockSaved;
+        public bool HasVampirismData;
+        public double HealthDrained, ManaDrained;
+        public double ArmorSaved, MagicSaved;
+        public int ProtectedOrcs, ProtectedBosses;
         public long Gold, Experience, Emeralds;
-        // Subsets of Gold/Experience, never an additional payout.
-        // Older reports lack these fields; the UI shows a dash for them.
         public long TreasurerActiveGold, LorekeeperActiveExperience;
         public bool HasActiveSupportRewards;
         public List<DamageRow> Units = new List<DamageRow>();
@@ -98,7 +102,7 @@ public static class WaveBattleStats
     }
     public static void Begin(int wave)
     {
-        LoadHistory();active=new Report{Wave=wave,StartTime=Time.time,HasActiveSupportRewards=true};
+        endedAt=-1;LoadHistory();active=new Report{Wave=wave,StartTime=Time.time,HasActiveSupportRewards=true,HasDefense=true,HasAvoidance=true,HasVampirismData=true};
         foreach(var h in UnityEngine.Object.FindObjectsByType<Hero>(FindObjectsInactive.Include,FindObjectsSortMode.None))
         {
             if(h==null||!h.isInstalled||!h.isPurchased)continue;
@@ -131,7 +135,6 @@ public static class WaveBattleStats
     static string SquadName(string key)
     {
         if(string.IsNullOrEmpty(key))return "Другой источник";
-        // Upgrade old archived per-archer names, without changing total damage.
         if(key.StartsWith("Лучник ",StringComparison.Ordinal))
         {
             var parts=key.Substring("Лучник ".Length).Split('/');
@@ -153,8 +156,6 @@ public static class WaveBattleStats
         if(row==null){row=new DamageRow{Name=key};rows.Add(row);}
         row.Amount+=amount;
     }
-    // Each actual HP deduction contributes once to precisely one detail tab,
-    // and once to the owning unit's total. Never sum the total tab into details.
     public static void Damage(string key,bool summoned,float amount,string effect=null,string owner=null)
     {
         if(active==null||amount<=0||float.IsNaN(amount)||float.IsInfinity(amount))return;
@@ -163,6 +164,26 @@ public static class WaveBattleStats
         if(!string.IsNullOrEmpty(effect))Add(active.Effects,effect,amount);
         else Add(summoned?active.Summons:active.Units,key,amount);
         Add(active.Totals,owner,amount);
+    }
+    public static void Vampirism(float health,float mana)
+    {
+        if(active==null)return;
+        if(health>0 && !float.IsInfinity(health))active.HealthDrained+=health;
+        if(mana>0 && !float.IsInfinity(mana))active.ManaDrained+=mana;
+    }
+    public static bool Defense(float saved,bool magic,bool boss,bool firstHit,CombatHitFlags cause=CombatHitFlags.None)
+    {
+        if(active==null || saved<=0f || float.IsNaN(saved) || float.IsInfinity(saved))return false;
+        if(cause==CombatHitFlags.Miss) active.MissSaved+=saved;
+        else if(cause==CombatHitFlags.Dodge) active.DodgeSaved+=saved;
+        else if(cause==CombatHitFlags.Block) active.BlockSaved+=saved;
+        else if(magic)active.MagicSaved+=saved;
+        else active.ArmorSaved+=saved;
+        if(firstHit){
+            if(boss)active.ProtectedBosses++;
+            else active.ProtectedOrcs++;
+        }
+        return true;
     }
     public static void Reward(long gold,long xp,long emeralds)
     {
@@ -174,6 +195,15 @@ public static class WaveBattleStats
         active.TreasurerActiveGold+=Math.Max(0L,gold);
         active.LorekeeperActiveExperience+=Math.Max(0L,xp);
     }
+    public static void Chest(int coins,int gems,int boost)
+    {
+        if(active==null)return;
+        active.ChestGold+=coins;
+        active.ChestEmeralds+=gems;
+        if(boost>0)active.ChestBoosts++;
+    }
+    static float endedAt=-1;
+    public static void EndClock(){endedAt=Time.time;}
     public static void Kill(){if(active!=null)active.Kills++;}
     public static void CastleDamage(float amount){if(active!=null)active.CastleDamage+=Math.Max(0,amount);}
     public static void Cancel(){active=null;}
@@ -181,7 +211,7 @@ public static class WaveBattleStats
     {
         LoadHistory();
         if(active==null)active=new Report{Wave=wave,StartTime=Time.time};
-        active.Victory=victory;active.Wave=wave;active.Duration=Mathf.Max(0,Time.time-active.StartTime);
+        active.Victory=victory;active.Wave=wave;active.Duration=Mathf.Max(0,(victory&&endedAt>=0?endedAt:Time.time)-active.StartTime);
         history.Reports.RemoveAll(r=>r.Wave==wave);
         history.Reports.Insert(0,active);active=null;
         if(history.Reports.Count>Limit)history.Reports.RemoveRange(Limit,history.Reports.Count-Limit);

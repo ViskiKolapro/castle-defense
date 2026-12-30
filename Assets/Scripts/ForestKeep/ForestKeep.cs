@@ -1,8 +1,6 @@
 ﻿using System.Collections.Generic;
 using UnityEngine;
 
-// Scene-local composition. Coordinates in the art are measured from the top left.
-// The gameplay managers consume this layout in Start, after sceneLoaded.
 [DefaultExecutionOrder(-8000)]
 public sealed class ForestKeep : MonoBehaviour
 {
@@ -11,7 +9,6 @@ public sealed class ForestKeep : MonoBehaviour
     public static float ContactX(float footY,float fallback)
     {
         if(!live) return fallback;
-        // In the rear lanes the wall itself is a valid 2D attack surface.
         float k=Mathf.InverseLerp(live.nearY,live.kneeY,footY);
         return Mathf.Lerp(live.nearX,live.farX,k);
     }
@@ -29,7 +26,6 @@ public sealed class ForestKeep : MonoBehaviour
         var b=r.sprite.bounds;
         if(archer && archer.Rigged && r.sprite==ArcherSkin.Guard)
         {
-            // Cell centre and boot contact are defined in the same coordinate system.
             float fit=47*live.ux/b.size.y;
             t.localScale=new Vector3(fit,fit,1);
             t.position-=Vector3.right*(4*live.ux);
@@ -62,7 +58,6 @@ public sealed class ForestKeep : MonoBehaviour
         var b=source.bounds;
         return new Vector3(b.center.x,b.min.y,source.transform.position.z);
     }
-    // Existing scenes are unpacked. Never rebuild them or move hand-placed props.
     [SerializeField,HideInInspector] bool yardSplit;
     public Vector3 UpgradePoint
     {
@@ -149,7 +144,6 @@ public sealed class ForestKeep : MonoBehaviour
     public bool Raised=>roadRaised;
     HeroSlotManager slots;
     public Vector3 YardCenter=>roadMesh.TransformPoint(new Vector3(-664f*1671/1672/P,142.5f/P,0));
-    // Same offset in Scene and Play. Formation and two-row click areas stay put.
     const float SquadMarkerOffset=87f/1.5f;
     public Vector3 SquadMarker(int index,float unitY)
         =>YardCenter+Vector3.up*((index==0?-SquadMarkerOffset:SquadMarkerOffset)*unitY);
@@ -245,8 +239,6 @@ public sealed class ForestKeep : MonoBehaviour
             float w=sprite.texture.width,h=sprite.texture.height;
             windBlock.SetVector(TreeRect,new Vector4(rect.x/w,rect.y/h,rect.width/w,rect.height/h));
         }
-        // Pad the original quad along its own local axis. Root pixels always
-        // sample their original UV, including for manually mirrored trees.
         var size=sprite.bounds.size;
         var axis=tree.transform.TransformVector(Vector3.right*(tree.flipX?-size.x:size.x));
         float height=tree.transform.TransformVector(Vector3.up*size.y).magnitude;
@@ -263,7 +255,6 @@ public sealed class ForestKeep : MonoBehaviour
     float windGoal=1,depthWind,depthGoal;
     bool firstGust=true;
     System.Random weather;
-    // A local random stream keeps cosmetic weather out of the combat rolls.
     float Range(float low,float high)=>Mathf.Lerp(low,high,(float)weather.NextDouble());
     void StartGust(bool preview)
     {
@@ -271,8 +262,6 @@ public sealed class ForestKeep : MonoBehaviour
         peak=preview?1f:Range(.57f,1f);
         breezeTime=preview?7:Range(5.5f,10.5f);
         nextGust=breezeTime+Range(10f,23f);
-        // Alternate between banks. A varying depth component makes the wind
-        // pass across the grove at different angles. Never jump at a reversal.
         windGoal=firstGust&&!preview?(weather.Next(2)==0?-1:1):-windGoal;
         firstGust=false;
         depthGoal=Range(-.68f,.68f);
@@ -384,7 +373,6 @@ public sealed class ForestKeep : MonoBehaviour
         var shade=Resources.Load<Shader>("CastleWorld/WorldSprite");
         if(shade && shade.isSupported)
         {
-            // Also bend in Original mode, when the lighting manager restores materials.
             windMaterial=new Material(shade){name="Foliage · unlit",hideFlags=HideFlags.DontSave};
             foreach(var tree in trees)
             {
@@ -417,7 +405,6 @@ public sealed class ForestKeep : MonoBehaviour
         heading=Mathf.MoveTowards(heading,windGoal,dt*1.25f);
         depthWind=Mathf.MoveTowards(depthWind,depthGoal,dt*.65f);
         wind=heading*(.06f+.94f*strength);
-        // Integrate velocity, so changing directions never teleports the clouds.
         float drift=wind*(.38f-.033f)+.033f*heading;
         skyDrift=Mathf.Lerp(skyDrift,drift,1-Mathf.Exp(-dt*.95f));
         for(int i=0;i<initial.Length && i<clouds.Count;i++)
@@ -467,7 +454,6 @@ public sealed class ForestKeep : MonoBehaviour
         }
         if(night>0 && live.gate)
         {
-            // Turret and side windows in the original keep art.
             Vector3 amber=new Vector3(.92f,.426f,.119f)*night;
             field.Paint(live.At(165,301),new Vector2(.51f,.59f),amber);
             for(int i=0;i<3;i++)field.Paint(live.At(926,494+205*i),new Vector2(.41f,.54f),amber*.86f);

@@ -1,8 +1,5 @@
 using UnityEngine;
 
-// Original PNGs use a top-left origin. Sprite.rect uses the lower left.
-// Only the aiming poses need a non-rectangular outline (the hand of the
-// previous mage is above the hem of the next mage).
 public static class FrostArt
 {
     static readonly Sprite[] forms=new Sprite[10], effects=new Sprite[6],
@@ -19,8 +16,6 @@ public static class FrostArt
     static readonly int[] top={0,377,710,1062,1400,1774};
     static readonly int[] bottom={0,310,639,984,1312,1774};
     static readonly int[] foot={135,472,817,1162,1546};
-    // All full-width images are individual assets. The legacy atlas is accepted
-    // only as an alternative to the four separate support backgrounds.
     public static readonly string[] ResourceKeys={
         "Frost/MageForms","Frost/MageEffects","Frost/MagePanoramas",
         "Treasurer/TreasurerEvolution1Background","Treasurer/TreasurerEvolution2Background",
@@ -59,9 +54,6 @@ public static class FrostArt
         if(textures.TryGetValue(key,out var tex)&&tex!=null)return tex;
         tex=LoadResourceTexture(key);
 #if UNITY_EDITOR
-        // As with the Fire Mage, imported PNGs also work in Play Mode if
-        // accidentally placed under Sprites or Scripts. The build check still
-        // requires real Resources assets, and Prepare copies them there.
         if(tex==null)
         {
             string canonical="Assets/Resources/"+key+".png";
@@ -91,8 +83,6 @@ public static class FrostArt
         if(tex!=null)return tex;
         foreach(var obj in UnityEditor.AssetDatabase.LoadAllAssetsAtPath(path))
             if(obj is Sprite sprite&&sprite.texture!=null)return sprite.texture;
-        // Last-resort editor recovery when Unity has not imported the PNG yet.
-        // Never read outside the project or use this in a Windows build.
         Texture2D decoded=null;
         try{
             decoded=new Texture2D(2,2,TextureFormat.RGBA32,false);
@@ -178,8 +168,6 @@ public static class FrostArt
         var tex=LoadTexture(key);
         if(tex!=null)
         {
-            // Use every pixel of the full 3:2 artwork. No portrait crop,
-            // no mirrored silhouette and no replacement right-hand strip.
             var sprite=Sprite.Create(tex,new Rect(0,0,tex.width,tex.height),
                 new Vector2(.5f,.5f),100,0,SpriteMeshType.FullRect);
             sprite.name=key;

@@ -3,7 +3,6 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 #endif
 
-// Optional measurement in Editor and player. Display only after the sample.
 public sealed class FrameSample:MonoBehaviour
 {
     readonly float[] times=new float[8192];

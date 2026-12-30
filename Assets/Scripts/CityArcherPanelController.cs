@@ -95,9 +95,9 @@ public class CityArcherPanelController : MonoBehaviour
             attackSpeedText.text = "Скорость атаки: " + squad.AttackCooldown.ToString("0.##");
         }
         if (costText != null) costText.gameObject.SetActive(false);
-        CastleUITheme.PriceButton(actionButton,actionButtonText,squad.purchased?"Улучшить":"Купить",squad.purchased?(long?)null:squad.CurrentCost,false,!squad.purchased);
+        CastleUITheme.PriceButton(actionButton,actionButtonText,squad.level>=CityArcherSquad.LevelCap?"MAX":squad.purchased?"Улучшить":"Купить",squad.purchased?(long?)null:squad.CurrentCost,false,!squad.purchased);
         if (actionButton != null)
-            actionButton.interactable = manager.IsUnlocked && PlayerProgress.Instance != null && (squad.purchased||PlayerProgress.Instance.gold >= squad.CurrentCost);
+            actionButton.interactable = squad.level<CityArcherSquad.LevelCap && manager.IsUnlocked && PlayerProgress.Instance != null && (squad.purchased||PlayerProgress.Instance.gold >= squad.CurrentCost);
 
         if (installButton != null)
         {
@@ -228,7 +228,6 @@ public class CityArcherPanelController : MonoBehaviour
             return t != null ? t.GetComponent<Button>() : null;
         }
 
-        // Эти имена совпадают с твоей текущей CityArcherPanel.
         titleText = FindText("SquadNameText") ?? titleText;
         levelText = FindText("SquadLevelText") ?? levelText;
         countText = FindText("ArcherCountText") ?? countText;

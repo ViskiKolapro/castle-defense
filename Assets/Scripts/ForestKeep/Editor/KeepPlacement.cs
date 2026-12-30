@@ -2,7 +2,6 @@
 using UnityEngine;
 using UnityEditor;
 
-// Move along the local ground plane even with Scene view locked to 2D.
 public sealed class KeepPlacement : EditorWindow
 {
     float step=.3f;

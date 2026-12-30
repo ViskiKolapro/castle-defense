@@ -1,7 +1,5 @@
 ﻿using UnityEngine;
 
-// Cheap shared, purely cosmetic footstep particles. No particles are actors,
-// no physics, no gameplay RNG, no instantiate/destroy for individual steps.
 public sealed class EnemyFootDust : MonoBehaviour
 {
     const int Capacity=72;
@@ -66,7 +64,7 @@ public sealed class EnemyFootDust : MonoBehaviour
             int j=(cursor+i)%Capacity;
             if(!pool[j].active){slot=j;break;}
         }
-        if(slot<0)return; // visual budget, never a CPU/GC workload per monster
+        if(slot<0)return; 
         cursor=(slot+1)%Capacity;
         var p=pool[slot];
         if(p.sprite==null)

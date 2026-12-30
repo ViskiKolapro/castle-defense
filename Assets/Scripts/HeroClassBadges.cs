@@ -6,7 +6,6 @@ using TMPro;
 [System.Flags]
 public enum HeroClassTag { Auto=0, Summoner=1, Physical=2, Magic=4, Lightning=8, Fire=16, Poison=32, Ice=64, Support=128 }
 
-// Display only. Damage resolution and spell scaling never read the labels.
 public sealed class HeroClassBadges : MonoBehaviour
 {
     static readonly string[] names={"Призыватель","Физический урон","Магия","Молнии","Огонь","Яд","Лёд","Поддержка"};
@@ -24,11 +23,11 @@ public sealed class HeroClassBadges : MonoBehaviour
     const float Gap=7;
     static HeroClassTag Tags(Hero h)
     {
+        if(h.IsCrossbowman)return h.IsThunder?(HeroClassTag.Magic|HeroClassTag.Lightning):HeroClassTag.Physical;
         if(h.IsBeast)return HeroClassTag.Summoner;
         if(h.IsSupport)return HeroClassTag.Support;
         if(h.cardClasses!=HeroClassTag.Auto){
             int tags=(int)h.cardClasses;
-            // Map the former knowledge bit on existing serialized prefabs.
             return (HeroClassTag)((tags&255)|((tags&256)!=0?128:0));
         }
 
@@ -36,8 +35,7 @@ public sealed class HeroClassBadges : MonoBehaviour
         if(h.IsNecro||h.IsVoid)return HeroClassTag.Summoner;
         if(h.IsFireMage)return HeroClassTag.Magic|HeroClassTag.Fire;
         if(h.IsIceMage)return HeroClassTag.Magic|HeroClassTag.Ice;
-        if(h.IsLightning)return HeroClassTag.Magic|HeroClassTag.Lightning|
-            (h.IsThunder&&h.crossbowActiveEvolution==4?HeroClassTag.Summoner:HeroClassTag.Auto);
+        if(h.IsLightning)return HeroClassTag.Magic|HeroClassTag.Lightning;
         return HeroClassTag.Physical;
     }
     static RectTransform Child(Transform parent,string id)
@@ -106,7 +104,6 @@ public sealed class HeroClassBadges : MonoBehaviour
     }
     void OnDestroy(){if(title)title.OnPreRenderText-=Position;}
 
-    // Normalized silhouettes. Generated once per class at first use.
     static bool Mark(int id,float x,float y)
     {
         float a=Mathf.Abs(x),b=Mathf.Abs(y);
@@ -125,7 +122,7 @@ public sealed class HeroClassBadges : MonoBehaviour
             case 5:return y>-.58f&&y<.64f&&a<Mathf.Min(.50f,.34f-y*.54f)&&
                 x*x+(y+.15f)*(y+.15f)<.25f+Mathf.Max(0,y)*.66f&&
                 (x+.13f)*(x+.13f)+(y+.17f)*(y+.17f)>.017f;
-            case 7: // One shield and cross for both support heroes.
+            case 7: 
                 float edge=Mathf.Min(.555f,.685f+y*.99f);
                 bool shield=y>-.68f&&y<.62f-.28f*a&&a<edge;
                 bool rim=a>edge-.105f||y>.51f-.28f*a;

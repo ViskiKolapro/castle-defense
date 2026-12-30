@@ -2,7 +2,6 @@ using System;
 using UnityEngine;
 using UnityEngine.UI;
 
-// Runtime registration: no scene or prefab overwrites, and runs before SaveSystem.Load.
 public static class FireMageSetup
 {
     public static void Ensure(HeroSlotManager slots)
@@ -18,8 +17,6 @@ public static class FireMageSetup
             if(h.IsFireMage){hero=h;break;}
         if(hero==null)
         {
-            // Alpha silhouette bounds measured from the delivered unmodified PNGs.
-            // Both poses occupy exactly one world unit high, anchored at the same foot/body center.
             Sprite ready=Load("FireMageReady",1333,1180,300,139,1021,1140,635);
             Sprite aim=Load("FireMageAim",1122,1402,98,166,1094,1292,475);
             Sprite shot=Load("FireMageProjectile",1254,1254,145,75,1090,1100,617);
@@ -44,10 +41,10 @@ public static class FireMageSetup
             else sr.sortingOrder=21;
             hero=go.AddComponent<Hero>();
             hero.heroName="Fire Mage";hero.combatType=CombatUnitType.Ranged;
-            hero.damage=75f;hero.damagePerLevel=20f;hero.attackCooldown=1.5f;
+            hero.damage=50f;hero.damagePerLevel=1f;hero.attackCooldown=1.5f;
             hero.critChance=.01f;hero.critMultiplier=2f;
-            hero.heroLevel=1;hero.maxHeroLevel=Hero.GlobalMaxHeroLevel;hero.firstUpgradeCost=20;hero.upgradeCostIncrease=10;
-            hero.purchasePrice=20;hero.isPurchased=false;hero.isInstalled=false;hero.installedSlot=0;
+            hero.heroLevel=0;hero.maxHeroLevel=Hero.GlobalMaxHeroLevel;hero.firstUpgradeCost=20;hero.upgradeCostIncrease=10;
+            hero.purchasePrice=Hero.MageGold;hero.isPurchased=false;hero.isInstalled=false;hero.installedSlot=0;
             hero.ultimateUnlocked=true;hero.ultimateCooldown=15f;
             hero.readySprite=ready;hero.aimSprite=aim;hero.releaseSprite=aim;hero.drawTime=.20f;hero.releaseTime=.08f;
             Hero cross=panel.crossbowman;
@@ -108,8 +105,6 @@ public static class FireMageSetup
         var tex=Resources.Load<Texture2D>(path);
         if(tex==null){var source=Resources.Load<Sprite>(path);if(source!=null)tex=source.texture;}
 #if UNITY_EDITOR
-        // In Play Mode use existing imported assets even if the project stores
-        // its art under Assets/Sprites/FireMage rather than Resources.
         if(tex==null)tex=FindEditorTexture(name);
 #endif
         if(tex==null)return null;
@@ -123,7 +118,6 @@ public static class FireMageSetup
 #if UNITY_EDITOR
     static string NormalizeName(string value)
     {
-        // Accept harmless filename variants such as Fire Mage Ready or Fire_Mage_Ready.
         var result=new System.Text.StringBuilder();
         foreach(char c in value)if(char.IsLetterOrDigit(c))result.Append(char.ToLowerInvariant(c));
         return result.ToString();
@@ -166,8 +160,6 @@ public static class FireMageSetup
         return texture;
     }
 
-    // Optional for a standalone build: create canonical Resources copies without
-    // touching the original sprite folder or overwriting any existing texture.
     [UnityEditor.MenuItem("Tools/Castle Defense/Prepare Fire Mage Resources")]
     public static void PrepareBuildResources()
     {
@@ -193,8 +185,6 @@ public static class FireMageSetup
         {
             string destination=folder+"/"+names[i]+".png";
             if(UnityEditor.AssetDatabase.LoadMainAssetAtPath(destination)!=null)continue;
-            // An existing nested Resources folder with the same load key is
-            // already sufficient; never introduce duplicate resource keys.
             if(paths[i].EndsWith("/Resources/FireMage/"+names[i]+".png",StringComparison.Ordinal))continue;
             if(!UnityEditor.AssetDatabase.CopyAsset(paths[i],destination))failed.Add(names[i]);
         }

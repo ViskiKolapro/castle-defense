@@ -101,15 +101,7 @@ public class HeroSlotManager : MonoBehaviour
         {
             waveSpawner.OnWaveCompleted -= HandleWaveCompleted;
             waveSpawner.OnWaveCompleted += HandleWaveCompleted;
-            // At startup recalculate slots from actual progress instead of keeping
-            // a stale Inspector value from a previous test.
             int completedWave = waveSpawner.EffectiveCompletedWave;
-            int waveSlots = completedWave >= 3 ? 3 : completedWave >= 2 ? 2 : 1;
-            int castleSlots = 1;
-            Castle castleComponent = FindAnyObjectByType<Castle>();
-            if (castleComponent != null && castleComponent.castleLevel >= 20)
-                castleSlots = Mathf.Clamp(4 + (castleComponent.castleLevel - 20) / 5, 4, TotalSlots);
-            unlockedSlots = Mathf.Max(waveSlots, castleSlots);
             ApplyEarlyProgress(completedWave);
             RefreshSlots();
         }
@@ -128,12 +120,9 @@ public class HeroSlotManager : MonoBehaviour
 
     void ApplyEarlyProgress(int completedWave)
     {
-        // Слот 1 открыт сразу. Слот 2 — после волны 2, слот 3 — после волны 3.
-        // Слоты 4-12 этот код не открывает: позже ими управляет только прокачка замка.
-        int waveSlots = completedWave >= 3 ? 3 : completedWave >= 2 ? 2 : 1;
-        if (unlockedSlots < waveSlots)
-            SetUnlockedSlots(waveSlots);
-
+        if (!slotCastle) slotCastle = FindAnyObjectByType<Castle>();
+        int count = SlotsFor(completedWave, slotCastle ? slotCastle.castleLevel : 1);
+        if (unlockedSlots != count) SetUnlockedSlots(count);
         bool earlySystemsUnlocked = completedWave >= 3;
         castleUpgradeUnlocked = earlySystemsUnlocked;
         cityArchersUnlocked = earlySystemsUnlocked;
@@ -141,8 +130,6 @@ public class HeroSlotManager : MonoBehaviour
 
     void OnEnable()
     {
-        // ExecuteAlways позволяет видеть правильную расстановку прямо в редакторе,
-        // ещё до нажатия Play.
         editorInitialized = false;
     }
 
@@ -150,8 +137,6 @@ public class HeroSlotManager : MonoBehaviour
     {
         if (Application.isPlaying)
         {
-            // Поддержка быстрого теста: если currentWave вручную поставлен, например, на 10,
-            // сразу считаем ранние разблокировки так, будто предыдущие волны уже пройдены.
             if (waveSpawner == null)
                 waveSpawner = FindAnyObjectByType<WaveSpawner>();
 
@@ -206,7 +191,6 @@ public class HeroSlotManager : MonoBehaviour
 
     void PositionInstalledHeroes()
     {
-        // Bow Master стартует в первом слоте.
         if (bowMaster != null && bowMaster.isInstalled)
         {
             if (bowMaster.installedSlot <= 0 || bowMaster.installedSlot > TotalSlots)
@@ -265,7 +249,6 @@ public class HeroSlotManager : MonoBehaviour
         }
         else
         {
-            // Запасной вариант для обычного белого Square.
             Vector3 size = new Vector3(Mathf.Abs(castle.lossyScale.x), Mathf.Abs(castle.lossyScale.y), 0f);
             bounds = new Bounds(castle.position, size);
         }
@@ -277,7 +260,6 @@ public class HeroSlotManager : MonoBehaviour
             cellWidth = Mathf.Max(0.05f, manualSlotSize.x);
             cellHeight = Mathf.Max(0.05f, manualSlotSize.y);
 
-            // gridOffset указывает на центр всей сетки 3x4 относительно Castle.
             Vector2 center = (Vector2)castle.position + gridOffset;
             float leftX = center.x - slotSpacing.x;
             float bottomY = center.y - slotSpacing.y * 1.5f;
@@ -306,8 +288,8 @@ public class HeroSlotManager : MonoBehaviour
 
         for (int i = 0; i < TotalSlots; i++)
         {
-            int row = i / Columns;      // 0 = нижний ряд
-            int column = i % Columns;   // 0 = левый столбец
+            int row = i / Columns;      
+            int column = i % Columns;   
 
             float x = left + cellWidth * (column + 0.5f);
             float y = bottom + cellHeight * (row + 0.5f);
@@ -331,7 +313,6 @@ public class HeroSlotManager : MonoBehaviour
         RefreshSlots();
     }
 
-    // Позже Castle Upgrade просто будет вызывать этот метод.
     public void SetUnlockedSlots(int count)
     {
         unlockedSlots = Mathf.Clamp(count, 1, TotalSlots);
@@ -339,17 +320,18 @@ public class HeroSlotManager : MonoBehaviour
     }
 
 
+    Castle slotCastle;
+    public static int SlotsFor(int completedWave, int level)
+    {
+        if (completedWave < 3) return completedWave >= 2 ? 2 : 1;
+        return Mathf.Clamp(2 + level / 2, 3, TotalSlots);
+    }
+
     public void ApplyLoadedProgress()
     {
+        if (!waveSpawner) waveSpawner = FindAnyObjectByType<WaveSpawner>();
         int completedWave = waveSpawner != null ? waveSpawner.EffectiveCompletedWave : 0;
         ApplyEarlyProgress(completedWave);
-
-        Castle castleComponent = FindAnyObjectByType<Castle>();
-        int waveSlots = completedWave >= 3 ? 3 : completedWave >= 2 ? 2 : 1;
-        int castleSlots = 1;
-        if (castleComponent != null && castleComponent.castleLevel >= 20)
-            castleSlots = Mathf.Clamp(4 + (castleComponent.castleLevel - 20) / 5, 4, TotalSlots);
-        unlockedSlots = Mathf.Max(waveSlots, castleSlots);
 
         PositionInstalledHeroes();
         RefreshSlots();
@@ -405,11 +387,10 @@ public class HeroSlotManager : MonoBehaviour
         if (hero == null || !hero.isPurchased || !IsSlotUnlocked(slotIndex))
             return false;
 
-        // Установка уже установленного героя в новый слот = перенос, не копия.
         if (IsSlotOccupied(slotIndex) && hero.installedSlot != slotIndex)
             return false;
 
-        hero.installedSlot = slotIndex;
+        hero.installedSlot = slotIndex; KeepAudio.Play("equip");
         hero.SetInstalled(true);
         MoveHeroToSlot(hero, slotIndex);
         RefreshSlots();
@@ -486,9 +467,6 @@ public class HeroSlotManager : MonoBehaviour
             if (slotVisuals[i] == null)
                 continue;
 
-            // В редакторе всегда видим все 12 слотов для удобной разработки.
-            // В запущенной игре в меню видим ТОЛЬКО уже открытые слоты.
-            // Во время боя рамки полностью скрыты.
             bool shouldShow;
 
             if (!Application.isPlaying)
@@ -500,8 +478,6 @@ public class HeroSlotManager : MonoBehaviour
                           GameStateManager.Instance.currentState == GameStateManager.GameState.Battle;
             bool occupied = IsSlotOccupied(slotIndex);
 
-            // In battle the slot square stays as an invisible click area for ultimates.
-            // Its renderer is hidden, so the player never sees the square.
             slotVisuals[i].gameObject.SetActive(shouldShow || (battle && occupied));
             slotVisuals[i].enabled = shouldShow && !battle;
             if (ForestKeep.Active) slotVisuals[i].color = Color.white;
@@ -545,7 +521,7 @@ public class HeroSlotManager : MonoBehaviour
 
         renderer.sprite = ForestKeep.Active ? ForestKeep.MenuSquare() : CreateOutlinedSquareSprite();
         renderer.color = Color.white;
-        renderer.sortingOrder = slotSortingOrder;
+        renderer.sortingOrder = ForestKeep.Active ? Mathf.Max(30,slotSortingOrder) : slotSortingOrder;
 
         BoxCollider2D collider = visual.GetComponent<BoxCollider2D>();
         if (collider == null)

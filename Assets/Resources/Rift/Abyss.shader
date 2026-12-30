@@ -36,7 +36,6 @@ Shader "Rift/Abyss" {
     float3 spectral=lerp(float3(.29,.08,.87),float3(.09,.81,1),.5+.5*wave);
     float3 rgb=spectral*(.33*glow+arc+rim)+float3(.78,.94,1)*(filament+rim*.56);
     float alpha=saturate(glow*.78+rim+filament+arc);
-    // Each angular lane has an independent radial phase. Curvature increases inward.
     float lane=(a/6.2831853+.5+.085*curve-.12*t)*38;
     float seed=frac(sin(floor(lane)*45.13)*231.87);
     float rad=.68+.32*(1-frac(t*1.62+seed));

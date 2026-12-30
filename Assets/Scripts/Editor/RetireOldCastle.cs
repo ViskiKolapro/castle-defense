@@ -9,8 +9,8 @@ using UnityEngine.SceneManagement;
 internal static class RetireOldCastle
 {
     const string ScenePath = "Assets/Scenes/BattleScene.unity";
-    const string Old = "Assets/Sprites/Castle/ec3d0678-8e63-416d-b5fa-18548c5bb3d1.png";
-    const string Id = "42b0bb296d7b7434a8cba259c95f8846";
+    internal const string Old = "Assets/Sprites/Castle/ec3d0678-8e63-416d-b5fa-18548c5bb3d1.png";
+    internal const string Id = "42b0bb296d7b7434a8cba259c95f8846";
     const string Painted = "Assets/Resources/ForestKeep/Painted.paintkeep";
     const string Title = "Castle Defense · Замена старого замка";
     static void Require(bool ok,string error)
@@ -35,7 +35,7 @@ internal static class RetireOldCastle
             Require(!File.ReadAllText(p).Contains(Id),"Ссылка в "+p);
     }
     [MenuItem("Tools/Castle Defense/Forest Keep/25 - Retire old castle")]
-    static void Run()
+    internal static void Run()
     {
         string backup=null;
         try
@@ -90,7 +90,6 @@ internal static class RetireOldCastle
             File.Copy(ScenePath+".meta",Path.Combine(backup,ScenePath+".meta"));
             if (!migrated)
             {
-                // Mount needs a valid sprite. Keep the renderer enabled for bounds queries.
                 body.sprite=gate.sprite;
                 var tint=body.color;
                 tint.a=0f;

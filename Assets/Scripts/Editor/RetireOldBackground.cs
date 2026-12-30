@@ -9,7 +9,7 @@ using UnityEngine.SceneManagement;
 internal static class RetireOldBackground
 {
     const string ScenePath = "Assets/Scenes/BattleScene.unity";
-    const string Old = "Assets/Sprites/Background.png";
+    internal const string Old = "Assets/Sprites/Background.png";
     const string Id = "b89d95a5758cf164d847a66d02884024";
     const string Painted = "Assets/Resources/ForestKeep/Painted.paintkeep";
     const string Title = "Castle Defense · Замена старого фона";
@@ -35,7 +35,7 @@ internal static class RetireOldBackground
             Require(!File.ReadAllText(p).Contains(Id),"Ссылка в "+p);
     }
     [MenuItem("Tools/Castle Defense/Forest Keep/26 - Retire old background")]
-    static void Run()
+    internal static void Run()
     {
         string backup=null;
         try
@@ -94,7 +94,6 @@ internal static class RetireOldBackground
             File.Copy(ScenePath+".meta",Path.Combine(backup,ScenePath+".meta"));
             if (!migrated)
             {
-                // Mount needs a valid sprite. Keep the renderer enabled for bounds queries.
                 body.sprite=gate.sprite;
                 var tint=body.color;
                 tint.a=0f;

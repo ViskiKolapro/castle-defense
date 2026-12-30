@@ -1,12 +1,8 @@
 ﻿using UnityEngine;
 using System.Collections.Generic;
 
-// Local to one caster. An inactive pool holds only renderer objects, no timers.
-// Scaled battle time drives flight, fade and thaw even at 3x.
 public sealed class FrostEffects
 {
-    // One equipped ice mage. Publish the ground mark in road coordinates;
-    // new fire patches also see it when the order of the casts is reversed.
     static readonly int SealRect=Shader.PropertyToID("_KeepSealRect");
     static readonly int SealTime=Shader.PropertyToID("_KeepSealTime");
     static FrostEffects currentSeal;
@@ -115,33 +111,47 @@ public sealed class FrostEffects
         Shader.SetGlobalVector(SealRect,new Vector4(center.x,center.y,
             2f/Mathf.Max(.001f,size.x),2f/Mathf.Max(.001f,size.y)));
         Shader.SetGlobalVector(SealTime,new Vector4(Time.time,1f/Mathf.Max(.001f,seconds),strip?1f:0f,1f));
-        var rim=Acquire(4,pos,size.x,size.y,order);
-        rim.sortingLayerID=layer;
-        rim.sprite=GroundMark(strip);
-        var dims=rim.sprite.bounds.size;
-        rim.transform.localScale=new Vector3(size.x/dims.x,size.y/dims.y,1);
-        Fade(rim,seconds,1,0,Vector3.zero,0,0,.87f);
-        int cells=strip?Mathf.Max(2,Mathf.CeilToInt(size.x/(size.y*2f))):1;
-        float dx=size.x/cells;
-        for(int i=0;i<cells;i++)
-        {
-            var spot=pos+Vector3.right*((i+.5f)*dx-size.x*.5f);
-            var rune=Acquire(4,spot,dx*.96f,Mathf.Min(dx*IceBalance.GroundAspect,size.y)*.96f,order);
-            rune.sortingLayerID=layer;
-            Fade(rune,seconds,.91f,.15f,Vector3.zero,0,0,.88f);
-            for(int k=0;k<12;k++)
-            {
-                float a=2*Mathf.PI*(k+.31f*i)/12;
-                var v=new Vector3(dx*Mathf.Cos(a)*.455f,size.y*Mathf.Sin(a)*.455f,0);
-                float scale=.085f+.075f*Mathf.Abs(Mathf.Sin(3.7f*i+2.2f*k));
-                var glint=Acquire(2,spot+v,scale,scale,order);
-                glint.sortingLayerID=layer;
-                Fade(glint,seconds*(.53f+2.7f*scale),.94f,.40f,Vector3.up*(scale*1.5f),a*57.3f,84f,.28f);
+        if(!surface){
+            var shader=Resources.Load<Shader>("ForestKeep/RoadIce");
+            if(shader && shader.isSupported)surface=new Material(shader);
+        }
+        if(surface){
+            if(root==null)root=new GameObject("Ice Mage · effects");
+            if(!sheet){
+                var go=new GameObject("Road ice");
+                go.transform.SetParent(root.transform,false);
+                sheet=go.AddComponent<SpriteRenderer>();
+                sheet.sprite=ThunderFx.Pixel;
+                sheet.sharedMaterial=surface;
             }
+            sheet.sortingLayerID=layer;
+            sheet.sortingOrder=order;
+            sheet.transform.position=pos;
+            sheet.transform.localScale=new Vector3(size.x,size.y,1);
+            sheet.enabled=true;
+            startTime=Time.time;
+            lifetime=Mathf.Max(.001f,seconds);
+            surface.SetVector("_IceShape",new Vector4(size.x,size.y,strip?1:0,Mathf.Repeat(center.x*7f+Time.time,29f)));
+            surface.SetFloat("_IceAge",0f);
+        }else{
+            var rim=Acquire(4,pos,size.x,size.y,order);
+            rim.sortingLayerID=layer;
+            rim.sprite=GroundMark(strip);
+            var dims=rim.sprite.bounds.size;
+            rim.transform.localScale=new Vector3(size.x/dims.x,size.y/dims.y,1);
+            Fade(rim,seconds,1,0,Vector3.zero,0,0,.87f);
         }
     }
+    Material surface;
+    SpriteRenderer sheet;
+    float startTime,lifetime;
     public void Tick()
     {
+        if(sheet && sheet.enabled && surface){
+            float age=Mathf.Clamp01((Time.time-startTime)/lifetime);
+            surface.SetFloat("_IceAge",age);
+            if(age>=1f)sheet.enabled=false;
+        }
         for(int i=live.Count-1;i>=0;i--)
         {
             var p=live[i];
@@ -153,12 +163,12 @@ public sealed class FrostEffects
             t.localScale=p.scale*grow;
             t.SetPositionAndRotation(p.start+p.drift*(2*f-f*f),Quaternion.Euler(0,0,p.angle+p.spin*f));
             p.sr.color=new Color(1,1,1,p.opacity*fade);
-            if(p.sr.sprite!=null&&p.sr.sprite==FrostArt.Fx(4))CastleWorld.ColdField(p.start,p.sr.bounds.size,p.opacity*fade);
         }
     }
     public void Clear()
     {
         if(currentSeal==this)ResetSeal();
+        if(sheet)sheet.enabled=false;
         live.Clear();
         foreach(var sr in all)Release(sr);
     }
@@ -166,6 +176,7 @@ public sealed class FrostEffects
     {
         if(currentSeal==this)ResetSeal();
         live.Clear();free.Clear();all.Clear();
+        if(surface)Object.Destroy(surface);
         if(root!=null)Object.Destroy(root);
     }
 }

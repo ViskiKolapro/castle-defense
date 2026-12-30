@@ -37,10 +37,6 @@ public class VictoriaEvolutionController : MonoBehaviour
         blue2Info = Find("VictoriaBlueElfEvolution2InfoPanel");
         if (tree == null) return;
 
-        // Info panels were created as children of VictoriaEvolutionPanel in the scene.
-        // Disabling the tree would therefore also disable the info panel and leave only
-        // the modal blocker active. Move them beside the tree once, preserving their
-        // current world-space UI layout, exactly like the Bow Master evolution UI.
         DetachInfoPanel(red1Info);
         DetachInfoPanel(red2Info);
         DetachInfoPanel(blue1Info);
@@ -72,8 +68,6 @@ public class VictoriaEvolutionController : MonoBehaviour
         EnsureBlocker(); Refresh();
     }
 
-    // Keep the original tree and its button anchors. Connect all six strips
-    // behind their sprites. The horizontal strip overlaps both joint corners.
     void ConnectLines()
     {
         var root=FindImage(tree,"VictoriaBaseImage");
@@ -125,7 +119,74 @@ public class VictoriaEvolutionController : MonoBehaviour
 
     void CloseTree(){ BaseEvolutionCard.Hide(tree); if(tree!=null) tree.SetActive(false); HideInfos(); SetBlock(false); }
     void ReturnToTree(){ HideInfos(); if(tree!=null){tree.SetActive(true); tree.transform.SetAsLastSibling();} SetBlock(true); Refresh(); }
-    void OpenInfo(GameObject info){ if(info==null)return; if(tree!=null)tree.SetActive(false); HideInfos(); info.SetActive(true); SetBlock(true); info.transform.SetAsLastSibling(); Refresh(); }
+    void OpenInfo(GameObject info)
+    {
+        if(!info)return;
+        if(tree)tree.SetActive(false);
+        HideInfos();info.SetActive(true);SetBlock(true);info.transform.SetAsLastSibling();
+        Refresh();
+        Canvas.ForceUpdateCanvases();
+        UpdateCard(info,info==red1Info?1:info==red2Info?2:info==blue1Info?3:4);
+    }
+
+    internal static Sprite DrainArt(bool blue){
+        GameObject card=instance?(blue?instance.blue1Info:instance.red1Info):null;
+        if(!card)card=Find(blue?"VictoriaBlueElfEvolution1InfoPanel":"VictoriaRedElfEvolution1InfoPanel");
+        var art=CardImage(card);
+        return art?art.sprite:null;
+    }
+    static Image CardImage(GameObject info)
+    {
+        if(!info)return null;
+        Image art=null;
+        float largest=0;
+        foreach(var im in info.GetComponentsInChildren<Image>(true)){
+            if(!im.sprite || im.GetComponent<Button>())continue;
+            Rect rect=im.sprite.rect;
+            if(rect.width<300 || rect.height<220 || rect.width<rect.height*1.05f)continue;
+            if(rect.width*rect.height>largest){largest=rect.width*rect.height;art=im;}
+        }
+        return art;
+    }
+
+    void UpdateCard(GameObject info,int stage)
+    {
+        var art=CardImage(info);
+        if(!art||art.transform.Find("VictoriaBalance"))return;
+        var root=CastleUITheme.Rect(art.transform,"VictoriaBalance",Vector2.zero,Vector2.one,Vector2.zero,Vector2.zero);
+        if(art.preserveAspect){
+            var fit=root.gameObject.AddComponent<AspectRatioFitter>();
+            fit.aspectMode=AspectRatioFitter.AspectMode.FitInParent;
+            fit.aspectRatio=art.sprite.rect.width/art.sprite.rect.height;
+        }
+        bool blue=stage>=3;
+        var first=stage==2?CardImage(red1Info):stage==4?CardImage(blue1Info):art;
+        if(!first)return;
+        var src=first.sprite;
+        if(stage==1){
+            CardPrint.Slice(root,"Health",src,479,121,18,29,476,186,19,29);
+        }else if(stage==3){
+            for(int i=0;i<2;i++){
+                int y=207+73*i;
+                CardPrint.Slice(root,"Ink"+i,src,466,y-17,20,34,498,y-17,22,34);
+                CardPrint.Type(root,"Drain"+i,"3",498,y-21,24,42,new Color(.065f,.716f,1f),true);
+            }
+        }else if(blue){
+            CardPrint.Fill(root,"Backing",54,3,540,469,new Color(.005f,.016f,.042f));
+            CardPrint.Slice(root,"Vampirism",src,40,169,552,149,56,27,536,157);
+            CardPrint.Slice(root,"ExtraHit",art.sprite,56,243,536,104,56,192,536,122);
+            CardPrint.Slice(root,"Accuracy",src,40,314,552,103,56,322,536,119);
+        }else{
+            CardPrint.Fill(root,"Backing",40,-2,548,460,new Color(.047f,.014f,.012f));
+            CardPrint.Slice(root,"Vampirism",src,39,167,550,89,42,26,544,89);
+            CardPrint.Slice(root,"Critical",src,39,44,550,66,42,125,544,66);
+            CardPrint.Slice(root,"ClearCrit",src,257,55,160,44,146,134,420,46);
+            CardPrint.Type(root,"CriticalName","Шанс критического удара",154,139,322,36,new Color(.79f,.77f,.74f),false,TextAnchor.MiddleLeft);
+            CardPrint.Type(root,"CriticalValue","+5%",477,136,83,42,new Color(1f,.12f,.20f),true);
+            CardPrint.Slice(root,"Bleeding",src,39,266,550,174,39,214,550,174);
+            CardPrint.Slice(root,"Chance",src,479,121,18,29,518,235,11.8f,20);
+        }
+    }
     void OpenRed2(){ OpenInfo(red2Info); }
     void OpenBlue2(){ OpenInfo(blue2Info); }
     void HideInfos(){ if(red1Info!=null)red1Info.SetActive(false); if(red2Info!=null)red2Info.SetActive(false); if(blue1Info!=null)blue1Info.SetActive(false); if(blue2Info!=null)blue2Info.SetActive(false); }
@@ -135,13 +196,11 @@ public class VictoriaEvolutionController : MonoBehaviour
         if(victoria==null)return;
         if(!victoria.victoriaRedEvolution1Purchased){ if(!Spend(10))return; victoria.victoriaRedEvolution1Purchased=true; victoria.SetVictoriaActiveEvolution(1); }
         else victoria.SetVictoriaActiveEvolution(victoria.victoriaActiveEvolution==1 ? 0 : 1);
-        SaveEvolutionState(); Refresh();
+        KeepAudio.Play("robe"); SaveEvolutionState(); Refresh();
     }
     void ToggleRed2()
     {
         if(victoria==null)return;
-        // Evolution II can always be inspected/bought. Buying II also unlocks I,
-        // but II itself becomes active immediately (never stop on Evolution I).
         if(!victoria.victoriaRedEvolution2Purchased)
         {
             if(!Spend(20))return;
@@ -149,20 +208,18 @@ public class VictoriaEvolutionController : MonoBehaviour
             victoria.victoriaRedEvolution2Purchased=true;
         }
         victoria.SetVictoriaActiveEvolution(victoria.victoriaActiveEvolution == 2 ? 0 : 2);
-        SaveEvolutionState(); Refresh();
+        KeepAudio.Play("robe"); SaveEvolutionState(); Refresh();
     }
     void ToggleBlue1()
     {
         if(victoria==null)return;
         if(!victoria.victoriaBlueEvolution1Purchased){ if(!Spend(10))return; victoria.victoriaBlueEvolution1Purchased=true; victoria.SetVictoriaActiveEvolution(3); }
         else victoria.SetVictoriaActiveEvolution(victoria.victoriaActiveEvolution==3 ? 0 : 3);
-        SaveEvolutionState(); Refresh();
+        KeepAudio.Play("robe"); SaveEvolutionState(); Refresh();
     }
     void ToggleBlue2()
     {
         if(victoria==null)return;
-        // Same rule for the blue branch: II is directly available. Buying it
-        // unlocks I as ownership history, while II becomes active immediately.
         if(!victoria.victoriaBlueEvolution2Purchased)
         {
             if(!Spend(20))return;
@@ -170,24 +227,16 @@ public class VictoriaEvolutionController : MonoBehaviour
             victoria.victoriaBlueEvolution2Purchased=true;
         }
         victoria.SetVictoriaActiveEvolution(victoria.victoriaActiveEvolution == 4 ? 0 : 4);
-        SaveEvolutionState(); Refresh();
+        KeepAudio.Play("robe"); SaveEvolutionState(); Refresh();
     }
     void SaveEvolutionState(){ var s=FindAnyObjectByType<SaveSystem>(); if(s!=null) s.Save(); }
-    bool Spend(int amount){ return PlayerProgress.Instance!=null && PlayerProgress.Instance.SpendEmeralds(amount); }
+    bool Spend(int amount){ return EvolutionButtonFace.Allows(victoria,amount==10?1:2) && PlayerProgress.Instance!=null && PlayerProgress.Instance.SpendEmeralds(amount); }
 
     void Refresh()
     {
         if(victoria==null)return;
-        // Gold means ACTIVE path, not merely purchased.
         for(int i=0;i<lines.Length;i++) if(lines[i]!=null) lines[i].color=dark;
         int a=victoria.victoriaActiveEvolution;
-        // Exact visual mapping for the real scene geometry:
-        // Red I   = Line1 + Line2 + Line3
-        // Red II  = Line1 + Line2 + Line3 + Line4
-        // Blue I  = Line1 + Line5
-        // Blue II = Line1 + Line5 + Line6
-        // Line2 and Line5 overlap near the branch. On the red branch Line2 must
-        // render above Line5; on the blue branch Line5 must render above Line2.
         if(a==1 || a==2)
         {
             Paint(0); Paint(1); Paint(2);
@@ -204,17 +253,16 @@ public class VictoriaEvolutionController : MonoBehaviour
         if(red2Buy!=null) red2Buy.interactable=victoria.victoriaRedEvolution2Purchased || CanAfford(20);
         if(blue1Buy!=null) blue1Buy.interactable=victoria.victoriaBlueEvolution1Purchased || CanAfford(10);
         if(blue2Buy!=null) blue2Buy.interactable=victoria.victoriaBlueEvolution2Purchased || CanAfford(20);
-        EvolutionButtonFace.Refresh(red1Buy, victoria.victoriaRedEvolution1Purchased, a == 1, heroPanel);
-        EvolutionButtonFace.Refresh(red2Buy, victoria.victoriaRedEvolution2Purchased, a == 2, heroPanel);
-        EvolutionButtonFace.Refresh(blue1Buy, victoria.victoriaBlueEvolution1Purchased, a == 3, heroPanel);
-        EvolutionButtonFace.Refresh(blue2Buy, victoria.victoriaBlueEvolution2Purchased, a == 4, heroPanel);
+        EvolutionButtonFace.Refresh(red1Buy, victoria.victoriaRedEvolution1Purchased, a == 1, heroPanel,0,victoria,1);
+        EvolutionButtonFace.Refresh(red2Buy, victoria.victoriaRedEvolution2Purchased, a == 2, heroPanel,0,victoria,2);
+        EvolutionButtonFace.Refresh(blue1Buy, victoria.victoriaBlueEvolution1Purchased, a == 3, heroPanel,0,victoria,3);
+        EvolutionButtonFace.Refresh(blue2Buy, victoria.victoriaBlueEvolution2Purchased, a == 4, heroPanel,0,victoria,4);
     }
     void Paint(int i){ if(i>=0&&i<lines.Length&&lines[i]!=null) lines[i].color=gold; }
     void BringLineToFront(int i)
     {
         if(i<0 || i>=lines.Length || lines[i]==null) return;
         lines[i].transform.SetAsLastSibling();
-        // Keep evolution character nodes clickable/visible above the line artwork.
         if(red1Node!=null) red1Node.transform.SetAsLastSibling();
         if(red2Node!=null) red2Node.transform.SetAsLastSibling();
         if(blue1Node!=null) blue1Node.transform.SetAsLastSibling();
@@ -246,4 +294,81 @@ public class VictoriaEvolutionController : MonoBehaviour
     static Image FindImage(GameObject root,string n){ if(root==null)return null; foreach(var t in root.GetComponentsInChildren<Transform>(true)) if(t.name==n)return t.GetComponent<Image>(); return null; }
     static void Hook(Button b,UnityEngine.Events.UnityAction a){ if(b==null)return; b.onClick.RemoveAllListeners(); b.onClick.AddListener(a); }
     static void AddPressEffect(Button b){ if(b!=null && b.GetComponent<SimplePressScale>()==null) b.gameObject.AddComponent<SimplePressScale>(); }
+}
+
+internal static class CardPrint
+{
+    internal static void Attack(Transform row,bool speed,bool blue,string bonus)
+    {
+        var src=VictoriaEvolutionController.DrainArt(blue);
+        string label=speed?"Скорость атаки":"Урон";
+        void TextPart(string key,string text,float x,float width,Color color,bool heavy){
+            var rt=CastleUITheme.Rect(row,key,new Vector2(x,.10f),new Vector2(x+width,.90f),Vector2.zero,Vector2.zero);
+            var t=rt.gameObject.AddComponent<Text>();
+            t.raycastTarget=false;t.text=text;t.color=color;t.alignByGeometry=true;
+            t.font=Resources.Load<Font>("CardType/LiberationSerif-"+(heavy?"Bold":"Regular"));
+            t.alignment=heavy?TextAnchor.MiddleRight:TextAnchor.MiddleLeft;
+            t.resizeTextForBestFit=true;t.resizeTextMinSize=4;t.resizeTextMaxSize=48;
+        }
+        Color accent=blue?new Color(.1f,.77f,1):new Color(1,.22f,.28f);
+        if(!src){
+            var icon=CastleUITheme.ImageAt(CastleUITheme.Rect(row,"Symbol",new Vector2(.02f,.06f),new Vector2(.15f,.94f),Vector2.zero,Vector2.zero),Color.white,RiftArt.Icon(speed?1:0));
+            icon.preserveAspect=true;
+            TextPart("Label",label,.18f,.48f,Color.white,false);
+            TextPart("Value",bonus,.68f,.28f,accent,true);return;
+        }
+        var uv=UnityEngine.Sprites.DataUtility.GetOuterUV(src);
+        void Part(string key,float x,float y,float w,float h,float dest,float top){
+            var rect=CastleUITheme.Rect(row,key,new Vector2(dest/550f,1-(top+h)/62f),
+                new Vector2((dest+w)/550f,1-top/62f),Vector2.zero,Vector2.zero);
+            var img=rect.gameObject.AddComponent<RawImage>();img.raycastTarget=false;
+            img.texture=src.texture;
+            float dx=(uv.z-uv.x)/1536f,dy=(uv.w-uv.y)/1024f;
+            img.uvRect=new Rect(uv.x+(896+x)*dx,uv.y+(640-y-h)*dy,w*dx,h*dy);
+        }
+        float sy=speed?107:46;
+        Part(label,41,sy,397,62,0,0);
+        Part("Blank1",362,sy,62,62,397,0);
+        Part("Blank2",362,sy,61,62,459,0);
+        Part("Border",561,sy,30,62,520,0);
+        if(bonus=="+50%"){
+            Part("Plus",448,116,20,42,435,10);
+            Part("Amount",479,116,71,42,457,10);
+        }else if(bonus=="+100%"||bonus=="+150%")
+            Part("Amount",444,bonus=="+100%"?55:116,109,42,403,10);
+        else TextPart("Value",bonus,.68f,.26f,accent,true);
+    }
+    internal static RectTransform Area(Transform parent,string name,float x,float y,float w,float h)
+        => CastleUITheme.Rect(parent,name,new Vector2((896+x)/1536,(640-y-h)/1024),
+            new Vector2((896+x+w)/1536,(640-y)/1024),Vector2.zero,Vector2.zero);
+
+    internal static void Fill(Transform parent,string name,float x,float y,float w,float h,Color ink)
+        => CastleUITheme.ImageAt(Area(parent,name,x,y,w,h),ink);
+
+    internal static void Slice(Transform parent,string name,Sprite source,float sx,float sy,float sw,float sh,
+        float x,float y,float w,float h)
+    {
+        var view=Area(parent,name,x,y,w,h).gameObject.AddComponent<RawImage>();
+        view.raycastTarget=false;
+        var uv=UnityEngine.Sprites.DataUtility.GetOuterUV(source);
+        float ax=(uv.z-uv.x)/1536f,ay=(uv.w-uv.y)/1024f;
+        view.texture=source.texture;
+        view.uvRect=new Rect(uv.x+(896+sx)*ax,uv.y+(640-sy-sh)*ay,sw*ax,sh*ay);
+    }
+
+    internal static void Type(Transform parent,string name,string value,float x,float y,float w,float h,
+        Color color,bool heavy,TextAnchor alignment=TextAnchor.MiddleCenter)
+    {
+        var label=Area(parent,name,x,y,w,h).gameObject.AddComponent<UnityEngine.UI.Text>();
+        label.raycastTarget=false;
+        label.font=Resources.Load<Font>("CardType/LiberationSerif-"+(heavy?"Bold":"Regular"));
+        label.color=color;
+        label.alignment=alignment;
+        label.alignByGeometry=true;
+        label.horizontalOverflow=HorizontalWrapMode.Wrap;
+        label.resizeTextForBestFit=true;
+        label.resizeTextMinSize=4;
+        label.resizeTextMaxSize=96;
+        label.text=value;
+    }
 }

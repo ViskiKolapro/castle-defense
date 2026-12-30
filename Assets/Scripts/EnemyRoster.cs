@@ -1,8 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// Immutable membership snapshots keep nested damage callbacks safe. Dead units
-// are ignored by each query, even during their short death animation.
 internal static class EnemyRoster
 {
     static readonly List<Enemy> members=new List<Enemy>(256);
@@ -12,8 +10,6 @@ internal static class EnemyRoster
     static int lastFrame=-1;
     internal static void Reserved(Enemy e){if(e!=best)Changed();}
     internal static void Changed(){lastFrame=-1;best=null;}
-    // At the gate, finish the lowest remaining HP first. On the road compare
-    // actual wall gaps, not X positions (diagonal wall and different body sizes).
     internal static bool Ahead(Enemy e,Enemy other)
     {
         if(!other)return true;
@@ -24,8 +20,6 @@ internal static class EnemyRoster
     }
     public static Enemy Defend()
     {
-        // Reserving on the current best only lowers its remaining health.
-        // Once lethal, the very next archer must rescan even in the same frame.
         if(lastFrame==Time.frameCount && (object.ReferenceEquals(best,null) ||
            (best && !best.IsExpectedDead)))return best;
         lastFrame=Time.frameCount;

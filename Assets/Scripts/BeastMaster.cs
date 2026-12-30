@@ -3,15 +3,19 @@ using UnityEngine.Rendering;
 public sealed class BeastMaster:MonoBehaviour {
     public const string Title="Повелитель зверей";
     internal static readonly string[] Names={"Медведь","Кабаны","Ястреб"};
-    public int Mask{get;private set;}
-    public int Stage{get;private set;}
+    [field: SerializeField] public int Mask{get;private set;}
+    [field: SerializeField] public int Stage{get;private set;}
     Hero hero;
     WaveSpawner wave;
     Rect road;
     GameObject root;
     readonly Pet[] pets=new Pet[4];
     bool running;
-    public int Power(int kind)=>(kind==1?50:100)+(hero.heroLevel-1)*(kind==0?50:25);
+    public const int HawkBounces=2;
+    public const float HawkRetention=.30f;
+    public static float Interval(int kind)=>kind==0?1f:kind==1?.8f:1.25f;
+    public static int PowerAt(int kind,int level)=>(kind==1?25:75)+level;
+    public int Power(int kind)=>PowerAt(kind,hero.heroLevel);
     public static void Ensure(HeroSlotManager slots){
         var panel=slots.heroPanel;
         if(!panel)foreach(var p in FindObjectsByType<HeroPanelController>(FindObjectsInactive.Include,FindObjectsSortMode.None))
@@ -22,8 +26,8 @@ public sealed class BeastMaster:MonoBehaviour {
         if(slots.bowMaster&&slots.bowMaster.TryGetComponent<SpriteRenderer>(out var b)){
             r.sortingLayerID=b.sortingLayerID;r.sharedMaterial=b.sharedMaterial;r.sortingOrder=b.sortingOrder;
         }
-        var h=go.AddComponent<Hero>();h.heroName=Title;h.heroLevel=1;h.maxHeroLevel=300;
-        h.damage=h.damagePerLevel=0;h.attackCooldown=1;h.purchasePrice=20;h.firstUpgradeCost=20;h.upgradeCostIncrease=10;
+        var h=go.AddComponent<Hero>();h.heroName=Title;h.heroLevel=0;h.maxHeroLevel=300;
+        h.damage=h.damagePerLevel=0;h.attackCooldown=1;h.purchasePrice=Hero.SummonerGold;h.firstUpgradeCost=20;h.upgradeCostIncrease=10;
         h.isInstalled=h.isPurchased=false;h.installedSlot=0;h.ultimateUnlocked=false;
         h.readySprite=h.releaseSprite=h.aimSprite=r.sprite;
         go.AddComponent<BoxCollider2D>().size=Vector2.one;
@@ -48,10 +52,16 @@ public sealed class BeastMaster:MonoBehaviour {
         GameStateManager.Instance.currentState==GameStateManager.GameState.Battle&&
         GameStateManager.Instance.waveSpawner&&GameStateManager.Instance.waveSpawner.IsWaveActive;
     public void Begin(){
-        if(running||!Battle||!Castle.BattleCastle)return;
+        if(WaveSpawner.FinalScene||running||!Battle||!Castle.BattleCastle)return;
         wave=GameStateManager.Instance.waveSpawner;
         road=IceMageCombat.Road(Castle.BattleCastle);
-        if(!root)root=new GameObject("Звери");
+        bool rebuild=!root;
+        foreach(var pet in pets)if(pet!=null&&!pet.Intact)rebuild=true;
+        if(rebuild){
+            if(root){root.SetActive(false);Destroy(root);}
+            System.Array.Clear(pets,0,pets.Length);
+            root=new GameObject("Звери");
+        }
         root.SetActive(true);
         running=true;
         activePack=this;
@@ -66,13 +76,16 @@ public sealed class BeastMaster:MonoBehaviour {
         running=false;
         if(activePack==this)activePack=null;
         if(root)root.SetActive(false);
-        foreach(var p in pets)p?.Hide();
+        for(int i=0;i<pets.Length;i++){
+            if(!root){pets[i]=null;continue;}
+            pets[i]?.Hide();
+        }
     }
     static BeastMaster activePack;
     internal static void ProjectPack(WorldShadows shadows){
-        if(!activePack||!activePack.running)return;
+        if(WaveSpawner.FinalScene||!activePack||!activePack.running)return;
         foreach(var p in activePack.pets)
-            if(p!=null&&p.kind<=activePack.Stage)p.Project(shadows);
+            if(p!=null&&p.Intact&&p.kind<=activePack.Stage)p.Project(shadows);
     }
     void OnDisable()=>ResetWave();
     void OnDestroy(){if(root)Destroy(root);}
@@ -81,7 +94,7 @@ public sealed class BeastMaster:MonoBehaviour {
         if(!Battle){if(running)ResetWave();return;}
         if(SpellAim.Busy||Time.deltaTime<=0)return;
         Begin();
-        foreach(var p in pets)if(running&&p!=null&&p.kind<=Stage)p.Tick();
+        foreach(var p in pets)if(running&&p!=null&&p.Intact&&p.kind<=Stage)p.Tick();
     }
     static bool Live(Enemy e)=>e&&e.isActiveAndEnabled&&!e.IsDead;
     static Vector2 Feet(Enemy e)=>new Vector2(e.transform.position.x,e.GroundFeetY);
@@ -99,7 +112,6 @@ public sealed class BeastMaster:MonoBehaviour {
         internal readonly int kind;
         readonly SpriteRenderer body,shade,spike;
         readonly WildRig rig;
-        readonly BattleParts parts;
         readonly SortingGroup ground;
         readonly SpriteRenderer contacts;
         readonly float height;
@@ -109,12 +121,13 @@ public sealed class BeastMaster:MonoBehaviour {
         float next,hit,scan,impact,flight,chain,phase,face,wind;
         float altitude,wingClock,stepClock;
         int jumps;
+        internal bool Intact=>body&&shade&&(kind==2||(ground&&contacts))&&(kind!=1||spike);
         public Pet(BeastMaster master,int type){
             owner=master;kind=type;
             height=owner.road.height*(type==0?.42f:type==1?.24f:.21f);
             body=owner.Make(Names[type],BeastArt.Form(3+type),26);
             shade=owner.Make("Тень зверя",EnemyVisual.MakeShadow(),RoadDepth.BackOrder-1);
-            shade.transform.localScale=new Vector3(height*1.91f,height*.64f,1);
+            shade.transform.localScale=new Vector3(height*1.91f,height*.64f,1)*(type==0?.83f:1f);
             if(type!=2){
                 var foot=new GameObject("Опора зверя");
                 foot.transform.SetParent(owner.root.transform,false);
@@ -124,18 +137,16 @@ public sealed class BeastMaster:MonoBehaviour {
                 ground.sortingLayerID=body.sortingLayerID=shade.sortingLayerID=RoadDepth.Layer(owner.wave);
                 contacts=owner.Make("Под лапами",EnemyVisual.MakeShadow(),RoadDepth.BackOrder-1);
                 contacts.sortingLayerID=ground.sortingLayerID;
-                contacts.transform.localScale=new Vector3(1.66f*height,.34f*height,1);
+                contacts.transform.localScale=new Vector3(1.66f*height,.34f*height,1)*(type==0?.83f:1f);
                 contacts.color=new Color(1,1,1,.88f);
             }
             if(type==2)shade.color=new Color(1,1,1,.52f);
             if(type==1)spike=owner.Make("Шип",BeastArt.Spike,32);
             var shader=Resources.Load<Shader>("ForestKeep/OrcSkin");
-            parts=BattleParts.Attach(body,1,type==2?35:0);
-            if(parts&&type==1)parts.transform.localPosition=Vector3.down*.5f;
-            if(!parts&&type==1&&shader&&shader.isSupported)rig=new WildRig(body,shader,type);
+            if(type==1&&shader&&shader.isSupported)rig=new WildRig(body,shader,type);
         }
         public void Hide(){
-            body.gameObject.SetActive(false);shade.enabled=false;if(contacts)contacts.enabled=false;
+            if(body)body.gameObject.SetActive(false);if(shade)shade.enabled=false;if(contacts)contacts.enabled=false;
             if(spike)spike.enabled=false;
             lastShot=victim=previous=target=null;inReach=false;
         }
@@ -167,15 +178,7 @@ public sealed class BeastMaster:MonoBehaviour {
             float age=wind<0?10:now-wind;
             float action=Mathf.Sin(Mathf.PI*Mathf.Clamp01(age/.44f));
             Vector2 at=pos;
-            if(parts){
-                if(kind==2){
-                    wingClock=Mathf.Repeat(wingClock+MotionPass.Step*1.33f,1);
-                    at.y=altitude+height*(.085f*Mathf.Sin(6.283185f*wingClock-.8f)+.16f*Mathf.Sin(MotionPass.Now*1.6f)-.14f*action);
-                    body.transform.rotation=Quaternion.Euler(0,0,-face*action*10);
-                }
-                if(kind==1)at.y+=height*.5f;
-                parts.Animal(kind,phase,moving,age,wingClock,MotionPass.Step);
-            }else if(kind==0){
+            if(kind==0){
                 int frame=0;
                 if(age<.51f){
                     frame=age<.08f?8:age<.205f?9:age<.295f?10:age<.405f?11:8;
@@ -197,7 +200,8 @@ public sealed class BeastMaster:MonoBehaviour {
                 contacts.transform.position=pos+Vector2.down*(height*.018f);
             }
             body.transform.position=at;
-            body.transform.localScale=new Vector3(face*height,height,height);
+            float drawn=kind==0?height*.83f:height;
+            body.transform.localScale=new Vector3(face*drawn,drawn,drawn);
             body.sortingOrder=kind==2?35:0;
             shade.transform.position=pos-Vector2.up*(height*.026f);
             if(kind==2){
@@ -207,15 +211,22 @@ public sealed class BeastMaster:MonoBehaviour {
             }
             rig?.Pose(body,phase,moving,action,now);
         }
+        float hawkPower;
         void Strike(Enemy e){
-            bool crit=Random.value<.01f;
-            float damage=e.PrepareIncomingDamage(owner.Power(kind)*(crit?2:1),false,kind!=0,out var flags,kind==2);
+            bool crit=(kind!=2||jumps==HawkBounces)&&Random.value<.01f;
+            float power=owner.Power(kind)*(crit?2:1);
+            if(kind==2){
+                hawkPower=jumps==HawkBounces?power:hawkPower*HawkRetention;
+                power=hawkPower;
+                crit=crit&&jumps==HawkBounces;
+            }
+            float damage=e.PrepareIncomingDamage(power,false,kind!=0,out var flags,kind==2);
             if(crit&&damage>0)flags|=CombatHitFlags.Critical;
             CombatFeedback.Show(e,flags);
             if(damage<=0)return;
             if(kind==2)e.TakeMagic(damage,Names[2],true,null,Title,true);
             else{
-                float actual=e.TakePreparedDamage(damage,Names[kind],true,null,Title);
+                float actual=e.TakePreparedDamage(damage,Names[kind],true,null,Title,hit:flags);
                 if(kind==1&&actual>0&&Live(e))e.QuillSlow();
             }
         }
@@ -225,6 +236,7 @@ public sealed class BeastMaster:MonoBehaviour {
             Strike(e);
         }
         void Fire(Enemy e,float now){
+            if(kind!=0)KeepAudio.Play(kind==1?"quill":"hawk");
             Vector2 from=(Vector2)body.transform.position+Vector2.right*face*height*.46f;
             if(kind==0){
                 if((Feet(e)-pos).magnitude<=height*1.2f)Strike(e);
@@ -235,7 +247,7 @@ public sealed class BeastMaster:MonoBehaviour {
                 spike.transform.localScale=Vector3.one*height*.81f;
             }else{
                 from=body.transform.TransformPoint(new Vector3(.435f,.015f,0));
-                jumps=3;chain=now+.25f;Zap(from,e);
+                jumps=HawkBounces;chain=now+.25f;Zap(from,e);
             }
         }
         bool Available(Enemy e)=>Live(e)&&e.transform.position.x<=owner.road.xMax;
@@ -246,7 +258,6 @@ public sealed class BeastMaster:MonoBehaviour {
             }
             return false;
         }
-        // Roll only on a new shot. A chain may revisit A after A -> B.
         Enemy Choose(float rangeSquared,Enemy skip=null){
             int best=-1,count=0;
             Enemy pick=null;
@@ -273,6 +284,11 @@ public sealed class BeastMaster:MonoBehaviour {
                 spike.transform.position=p;spike.transform.right=last-launch+Vector2.up*height*(1-2*t);
                 if(now>=impact){spike.enabled=false;if(Live(victim))Strike(victim);}
             }
+            if(WaveSpawner.FinalScene){
+                if(body)body.gameObject.SetActive(false);if(shade)shade.enabled=false;
+                if(contacts)contacts.enabled=false;
+                return;
+            }
             while(owner.running&&jumps>0&&now>=chain){
                 Enemy bounce=Choose(float.PositiveInfinity,previous);
                 if(!bounce){jumps=0;break;}
@@ -290,7 +306,6 @@ public sealed class BeastMaster:MonoBehaviour {
             }
             float reach=kind==0?height*.79f:owner.road.height*Necromancer.ArcherReach;
             float limit=reach*reach;
-            // Keep a target in reach. While approaching, stop for any closer enemy in reach.
             bool valid=Available(target);
             if(!valid||(Feet(target)-pos).sqrMagnitude>limit){
                 if(inReach||(!valid&&target!=null)||now>=scan){
@@ -308,13 +323,13 @@ public sealed class BeastMaster:MonoBehaviour {
             if(moving){
                 Face(delta.x);
                 float step=Mathf.Min(distance-reach*.975f,owner.road.height*Time.deltaTime*1.07f);
-                pos+=delta.normalized*step;phase+=parts?Mathf.Min(step*9.85f/height,Time.unscaledDeltaTime*23f):step*5f/height;
+                pos+=delta.normalized*step;phase+=step*5f/height;
                 stepClock=Mathf.Repeat(stepClock+step*6.25f/height,8);
             }else if(now>=next){
                 if(kind!=0)target=Choose(limit);
                 if(!target){Pose(false);return;}
                 Face(Feet(target).x-pos.x);
-                wind=now;hit=now+(kind==0?.215f:.19f);next=now+(kind==0?1:kind==1?1.25f:1.5f);
+                wind=now;hit=now+(kind==0?.215f:.19f);next=now+Interval(kind);
             }
             Pose(moving);
         }
@@ -334,7 +349,6 @@ internal static class BeastArt {
         if(!forms[3+i])forms[3+i]=Sprite.Create(mini,tower[i],Vector2.one*.5f,708,0,SpriteMeshType.FullRect);
         return forms[3+i];
     }
-    // Left, top, width, height, body centre and lowest weight-bearing paw.
     static readonly int[,] bearsXY={
         {11,76,357,222,190,294},{400,76,356,221,578,293},{780,75,360,222,960,293},{1168,80,360,217,1348,293},
         {20,400,357,218,199,614},{407,398,354,219,584,613},{801,396,344,222,973,614},{1186,395,341,223,1357,614},
@@ -361,10 +375,34 @@ internal static class BeastArt {
         if(!forms[i])forms[i]=Sprite.Create(units,people[i],Vector2.one*.5f,people[i].height,0,SpriteMeshType.FullRect);
         return forms[i];
     }
+    static void PaintFur(Texture2D sheet){
+        int w=sheet.width,h=sheet.height;
+        var src=sheet.GetPixels32();
+        var dst=(Color32[])src.Clone();
+        for(int y=2;y<h-2;y++)for(int x=2;x<w-2;x++){
+            int i=y*w+x;
+            var p=src[i];if(p.a<32)continue;
+            var l=src[i-2];var r=src[i+2];var t=src[i+2*w];var b=src[i-2*w];
+            if(l.a<92||r.a<92||t.a<92||b.a<92){
+                dst[i]=new Color32(57,35,32,p.a);continue;
+            }
+            int red=(p.r*4+l.r+r.r+t.r+b.r)/8;
+            int green=(p.g*4+l.g+r.g+t.g+b.g)/8;
+            int blue=(p.b*4+l.b+r.b+t.b+b.b)/8;
+            int lum=(red*3+green*6+blue)/10;
+            int step=((lum+9)/18*18-lum)/2;
+            dst[i]=new Color32((byte)Mathf.Clamp((red*84+lum*11)/100+step+3,0,255),
+                (byte)Mathf.Clamp((green*91+lum*8)/100+step+1,0,255),
+                (byte)Mathf.Clamp((blue*88+lum*10)/100+step+5,0,255),p.a);
+        }
+        sheet.SetPixels32(dst);sheet.Apply(true,true);
+    }
     static Texture2D Load(string name){
         var src=Resources.Load<TextAsset>("Beasts/"+name);
         var tex=new Texture2D(2,2,TextureFormat.RGBA32,name!="I"&&name!="II");
-        tex.LoadImage(src.bytes,true);Resources.UnloadAsset(src);tex.filterMode=FilterMode.Trilinear;tex.wrapMode=TextureWrapMode.Clamp;
+        tex.LoadImage(src.bytes,name!="Paws");
+        if(name=="Paws")PaintFur(tex);
+        Resources.UnloadAsset(src);tex.filterMode=FilterMode.Trilinear;tex.wrapMode=TextureWrapMode.Clamp;
         return tex;
     }
     internal static Sprite Form(int i){

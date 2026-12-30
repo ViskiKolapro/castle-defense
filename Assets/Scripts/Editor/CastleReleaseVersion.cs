@@ -6,8 +6,6 @@ using UnityEngine;
 
 public sealed class CastleReleaseVersion : IPreprocessBuildWithReport
 {
-    // Increase this minimum with the next source release. Never infer the installed
-    // build's version from a GitHub response or an old player's save.
     const string Minimum="0.1.6";
     const string Path="Tools/Castle Defense/";
     public int callbackOrder=>-100;

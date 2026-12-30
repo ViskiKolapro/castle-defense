@@ -74,7 +74,6 @@ public class BowMasterEvolutionController : MonoBehaviour
         evolutionLine2 = FindImage("EvolutionLine2", evolutionPanel);
         evolutionLine3 = FindImage("EvolutionLine3", evolutionPanel);
         evolutionLine4 = FindImage("EvolutionLine4", evolutionPanel);
-        // Extend the two corners to the outer edges of the vertical strokes.
         if(evolutionLine2 && evolutionLine3 && evolutionLine4)
         {
             var near=evolutionLine2.rectTransform;
@@ -116,7 +115,6 @@ public class BowMasterEvolutionController : MonoBehaviour
 
     public void ResetPanelsForPlay()
     {
-        // Scene objects may have been left active in Edit Mode. Never let that block world input on Play.
         if (infoPanel1 != null) infoPanel1.SetActive(false);
         if (infoPanel2 != null) infoPanel2.SetActive(false);
         if (evolutionPanel != null) evolutionPanel.SetActive(false);
@@ -149,8 +147,7 @@ public class BowMasterEvolutionController : MonoBehaviour
     void OpenInfo1() { OpenInfo(infoPanel1); }
     void OpenInfo2()
     {
-        // Physical Evolution II is a continuation of Evolution I.
-        if (bowMaster == null || !bowMaster.evolution1Purchased) return;
+        if (bowMaster == null) return;
         OpenInfo(infoPanel2);
     }
     void OpenInfo(GameObject panel)
@@ -175,15 +172,14 @@ public class BowMasterEvolutionController : MonoBehaviour
         if (bowMaster == null) return;
         if (!bowMaster.evolution1Purchased)
         {
-            if (PlayerProgress.Instance == null || !PlayerProgress.Instance.SpendEmeralds(10)) return;
+            if (!EvolutionButtonFace.Allows(bowMaster,1) || PlayerProgress.Instance == null || !PlayerProgress.Instance.SpendEmeralds(10)) return;
             bowMaster.ApplyEvolution1();
         }
         else
         {
-            // Purchased forever: click installs it; clicking the active form removes it back to base.
             bowMaster.SetActiveEvolution(bowMaster.activeEvolution == 1 ? 0 : 1);
         }
-        SaveEvolutionState();
+        KeepAudio.Play("robe"); SaveEvolutionState();
         RefreshVisualState(); if (heroPanel != null) heroPanel.Refresh();
     }
 
@@ -192,15 +188,14 @@ public class BowMasterEvolutionController : MonoBehaviour
         if (bowMaster == null || !bowMaster.evolution1Purchased) return;
         if (!bowMaster.evolution2Purchased)
         {
-            if (PlayerProgress.Instance == null || !PlayerProgress.Instance.SpendEmeralds(20)) return;
+            if (!EvolutionButtonFace.Allows(bowMaster,2) || PlayerProgress.Instance == null || !PlayerProgress.Instance.SpendEmeralds(20)) return;
             bowMaster.ApplyEvolution2();
         }
         else
         {
-            // Removing an evolution returns the hero to its base form.
             bowMaster.SetActiveEvolution(bowMaster.activeEvolution == 2 ? 0 : 2);
         }
-        SaveEvolutionState();
+        KeepAudio.Play("robe"); SaveEvolutionState();
         RefreshVisualState(); if (heroPanel != null) heroPanel.Refresh();
     }
 
@@ -208,7 +203,6 @@ public class BowMasterEvolutionController : MonoBehaviour
     {
         if (bowMaster == null) return;
         Color gold = new Color(1f, 0.78f, 0.12f, 1f), dark = new Color(0.25f, 0.25f, 0.25f, 1f);
-        // Gold means ACTIVE evolution path, not merely purchased ownership.
         if (evolutionLine1 != null) evolutionLine1.color = bowMaster.activeEvolution >= 1 ? gold : dark;
         Color physical = bowMaster.activeEvolution == 2 ? gold : dark;
         if (evolutionLine2 != null) evolutionLine2.color = physical;
@@ -216,8 +210,8 @@ public class BowMasterEvolutionController : MonoBehaviour
         if (evolutionLine4 != null) evolutionLine4.color = physical;
         if (buy1Button != null) buy1Button.interactable = bowMaster.evolution1Purchased || (PlayerProgress.Instance != null && PlayerProgress.Instance.emeralds >= 10);
         if (buy2Button != null) buy2Button.interactable = bowMaster.evolution1Purchased && (bowMaster.evolution2Purchased || (PlayerProgress.Instance != null && PlayerProgress.Instance.emeralds >= 20));
-        EvolutionButtonFace.Refresh(buy1Button, bowMaster.evolution1Purchased, bowMaster.activeEvolution == 1, heroPanel);
-        EvolutionButtonFace.Refresh(buy2Button, bowMaster.evolution2Purchased, bowMaster.activeEvolution == 2, heroPanel);
+        EvolutionButtonFace.Refresh(buy1Button, bowMaster.evolution1Purchased, bowMaster.activeEvolution == 1, heroPanel,0,bowMaster,1);
+        EvolutionButtonFace.Refresh(buy2Button, bowMaster.evolution2Purchased, bowMaster.activeEvolution == 2, heroPanel,0,bowMaster,2);
     }
 
     void SaveEvolutionState()
@@ -310,12 +304,9 @@ public class SimplePressScale : MonoBehaviour, UnityEngine.EventSystems.IPointer
     {
         image=GetComponent<Image>();
         var button=GetComponent<Button>();
-        // Prevent Unity's ColorTint from repainting transparent click areas.
         if(button!=null) button.transition=Selectable.Transition.None;
     }
     bool IsCloseControl => gameObject.name.IndexOf("CloseButton", System.StringComparison.OrdinalIgnoreCase)>=0;
-    // Printed close buttons are beveled octagons, not large rectangular areas.
-    // Preserve existing card-specific RectTransforms and trim their corners only.
     public bool IsRaycastLocationValid(Vector2 screenPoint, Camera eventCamera)
     {
         if (!IsCloseControl) return true;
@@ -352,13 +343,10 @@ public class SimplePressScale : MonoBehaviour, UnityEngine.EventSystems.IPointer
         }
         if(opaque)
         {
-            // Actual visible buttons/sprites compress only inward, retaining their alpha and silhouette.
             transform.localScale=normalScale*.94f;
             image.color=new Color(normalColor.r*.83f,normalColor.g*.83f,normalColor.b*.83f,normalColor.a);
             return;
         }
-        // The transparent hitbox must NEVER become a white rectangle.
-        // Equipped cards can darken the exact masked button art.
         Transform f=transform.Find("EvolutionActionFace");
         face=f!=null&&f.gameObject.activeInHierarchy ? f.GetComponent<Image>() : null;
         if(face!=null)
@@ -367,7 +355,6 @@ public class SimplePressScale : MonoBehaviour, UnityEngine.EventSystems.IPointer
             face.color=new Color(faceColor.r*.78f,faceColor.g*.78f,faceColor.b*.78f,faceColor.a);
             return;
         }
-        // Printed buy/close controls: feedback is clipped and inset inside the hitbox.
         if(feedback==null)
         {
             var go=new GameObject("PressFeedback",typeof(RectTransform),typeof(Image));

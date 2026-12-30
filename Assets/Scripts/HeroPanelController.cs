@@ -42,8 +42,6 @@ public class HeroPanelController : MonoBehaviour
 
     void Awake()
     {
-        // EvolutionPanel был создан дубликатом HeroPanel и мог сохранить этот компонент.
-        // Только настоящий HeroPanel имеет право становиться activePanel и управлять меню героев.
         if (gameObject.name != "HeroPanel")
         {
             enabled = false;
@@ -71,11 +69,12 @@ public class HeroPanelController : MonoBehaviour
             
         }
 
-        selectedHero = bowMaster;
-        Refresh();
-
-        // При запуске все модальные панели должны быть в чистом состоянии.
-        ClosePanel();
+        if(selectedEmptySlot==0 && !selectedHero)
+        {
+            selectedHero=bowMaster;
+            Refresh();
+            ClosePanel();
+        }
         BowMasterEvolutionController evo = BowMasterEvolutionController.EnsureFor(this);
         if (evo != null) evo.ResetPanelsForPlay();
         VictoriaEvolutionController victoriaEvo = VictoriaEvolutionController.EnsureFor(this);
@@ -83,9 +82,8 @@ public class HeroPanelController : MonoBehaviour
         CrossbowEvolutionController.EnsureFor(this);
     }
 
-    // Открытие по клику на установленного героя: статистика + список героев справа.
     public void OpenForHero(Hero hero)
-    {
+    { KeepAudio.Play("hero");
         bool switching = gameObject.activeSelf;
         CityArcherPanelController.CloseAnyOpenPanel();
         CastleUpgradePanelController.CloseAnyOpenPanel();
@@ -101,15 +99,13 @@ public class HeroPanelController : MonoBehaviour
         PlayPanelPulse(switching);
     }
 
-    // Совместимость со старым HeroClickOpenPanel.
     public void OpenPanel()
     {
         OpenForHero(bowMaster);
     }
 
-    // Пустой слот: только список героев, без статистики Bow Master.
     public void OpenForEmptySlot(int slotIndex)
-    {
+    { KeepAudio.Play("slot");
         bool switching = gameObject.activeSelf;
         CityArcherPanelController.CloseAnyOpenPanel();
         CastleUpgradePanelController.CloseAnyOpenPanel();
@@ -117,7 +113,7 @@ public class HeroPanelController : MonoBehaviour
         selectedHero = null;
 
         gameObject.SetActive(true);
-        SetPanelBackgroundVisible(false);
+        SetPanelBackgroundVisible(true);
         SetHeroListVisible(true);
         SetStatsVisible(false);
         CastleUITheme.HeroCard(this, null, true);
@@ -125,7 +121,6 @@ public class HeroPanelController : MonoBehaviour
         PlayPanelPulse(switching);
     }
 
-    // Эту функцию потом привяжем к кнопке Bow Master в правом списке.
     public void SelectBowMasterFromList()
     {
         SelectHeroFromList(bowMaster);
@@ -141,15 +136,13 @@ public class HeroPanelController : MonoBehaviour
         SelectHeroFromList(crossbowman);
     }
 
-    // Compatibility with the old TestHero button event.
-    // It now selects Victoria, so an existing Unity OnClick will not break.
     public void SelectTestHeroFromList()
     {
         SelectHeroFromList(victoria);
     }
 
     public void SelectHeroFromList(Hero hero)
-    {
+    { KeepAudio.Play("hero");
         if (hero == null)
             return;
 
@@ -164,8 +157,6 @@ public class HeroPanelController : MonoBehaviour
         selectedHero = null;
         selectedEmptySlot = 0;
 
-        // HeroListPanel находится отдельно от HeroPanel в Canvas,
-        // поэтому его нужно скрывать отдельно.
         SetHeroListVisible(false);
         SetModalState(false);
         gameObject.SetActive(false);
@@ -182,7 +173,7 @@ public class HeroPanelController : MonoBehaviour
 
         if (heroNameText != null)
         {
-            heroNameText.text = selectedHero.heroName;
+            heroNameText.text = Hero.EnglishName(selectedHero.heroName);
             HeroClassBadges.Show(heroNameText,selectedHero);
         }
 
@@ -192,7 +183,7 @@ public class HeroPanelController : MonoBehaviour
         if (heroDamageText != null)
         {
             string speed = selectedHero.EffectiveAttackCooldown.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',');
-            heroDamageText.text = "Урон: " + Mathf.RoundToInt(selectedHero.EffectiveDamage) +
+            heroDamageText.text = "Урон: " + selectedHero.DisplayDamage.ToString("0.##") +
                 "\nИнтервал атаки: " + speed + " с";
         }
 
@@ -203,11 +194,11 @@ public class HeroPanelController : MonoBehaviour
 
         if (!selectedHero.isPurchased)
         {
-            CastleUITheme.PriceButton(installButton,installButtonText,"Купить",selectedHero.purchasePrice,selectedHero.UsesEmeraldPurchase,true);
-
+            bool room=FreeSlotForPurchase()!=0;
+            CastleUITheme.PriceButton(installButton,installButtonText,room?"Купить":"Нет места",selectedHero.BuyPrice,false,true);
             if (installButton != null)
-                installButton.interactable = PlayerProgress.Instance != null &&
-                    (selectedHero.UsesEmeraldPurchase ? PlayerProgress.Instance.emeralds >= selectedHero.purchasePrice : PlayerProgress.Instance.gold >= selectedHero.purchasePrice);
+                installButton.interactable = room && PlayerProgress.Instance != null &&
+                    PlayerProgress.Instance.gold >= selectedHero.BuyPrice;
 
             if (upgradeButton != null)
                 upgradeButton.gameObject.SetActive(false);
@@ -269,17 +260,24 @@ public class HeroPanelController : MonoBehaviour
         if (selectedHero == null)
             return;
 
-        // Не куплен: эта же кнопка работает как "Купить".
         if (!selectedHero.isPurchased)
         {
-            if (PlayerProgress.Instance == null)
+            var progress=PlayerProgress.Instance;
+            int slot=FreeSlotForPurchase();
+            if(slot==0||!progress||!progress.SpendGold(selectedHero.BuyPrice)){
+                Refresh();
                 return;
-
-            if (!(selectedHero.UsesEmeraldPurchase ? PlayerProgress.Instance.SpendEmeralds(selectedHero.purchasePrice) : PlayerProgress.Instance.SpendGold(selectedHero.purchasePrice)))
+            }
+            selectedHero.isPurchased=true;
+            if(!heroSlotManager.InstallHero(selectedHero,slot)){
+                selectedHero.isPurchased=false;
+                progress.gold+=selectedHero.BuyPrice;
+                progress.RefreshUI();
+                Refresh();
                 return;
-
-            selectedHero.isPurchased = true;
-            PlayerProgress.Instance.GetComponent<SaveSystem>()?.Save();
+            }
+            selectedEmptySlot=0;
+            PersistRoster();
             Refresh();
             return;
         }
@@ -287,8 +285,6 @@ public class HeroPanelController : MonoBehaviour
         if (heroSlotManager == null)
             return;
 
-        // Если меню открыто через пустой слот — "Установить" всегда означает
-        // поставить/перенести выбранного героя именно в этот слот.
         if (selectedEmptySlot > 0)
         {
             if (heroSlotManager.InstallHero(selectedHero, selectedEmptySlot))
@@ -300,17 +296,24 @@ public class HeroPanelController : MonoBehaviour
             return;
         }
 
-        // Если открыли самого установленного героя на замке — можно снять.
         if (selectedHero.isInstalled)
         {
-            // Запоминаем тот же слот: после снятия кнопка сразу становится "Установить"
-            // и позволяет вернуть героя туда же без повторного клика по квадрату.
             int previousSlot = selectedHero.installedSlot;
             heroSlotManager.RemoveHero(selectedHero);
             selectedEmptySlot = previousSlot;
             PersistRoster();
             Refresh();
         }
+    }
+
+    int FreeSlotForPurchase()
+    {
+        if(!heroSlotManager)heroSlotManager=FindAnyObjectByType<HeroSlotManager>();
+        if(!heroSlotManager)return 0;
+        if(selectedEmptySlot>0 && heroSlotManager.CanInstallToSlot(selectedEmptySlot))return selectedEmptySlot;
+        for(int i=1;i<=HeroSlotManager.TotalSlots;i++)
+            if(heroSlotManager.CanInstallToSlot(i))return i;
+        return 0;
     }
 
     static void PersistRoster()
@@ -442,7 +445,6 @@ public class HeroPanelController : MonoBehaviour
             image.raycastTarget = true;
         }
 
-        // Блокировщик должен быть выше обычного UI, но ниже самой панели героя и списка героев.
         modalBlocker.transform.SetAsLastSibling();
         transform.SetAsLastSibling();
         if (heroListPanel != null)

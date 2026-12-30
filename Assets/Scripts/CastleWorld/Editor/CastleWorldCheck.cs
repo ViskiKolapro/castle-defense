@@ -4,7 +4,6 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEditor;
 
-// Read-only diagnostics. Never writes to a scene, a prefab or the save directory.
 public static class CastleWorldCheck
 {
     [MenuItem("Tools/Castle Defense/Forest Keep/13 - Compare tower sprites")]

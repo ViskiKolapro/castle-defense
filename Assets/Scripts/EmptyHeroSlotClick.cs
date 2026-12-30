@@ -39,8 +39,6 @@ public class EmptyHeroSlotClick : MonoBehaviour
         if (!slotManager.CanInstallToSlot(slotIndex))
             return;
 
-        // Пустой слот открывает только список героев.
-        // Если было открыто меню лучников, сразу переключаемся на героев.
         CityArcherPanelController.CloseAnyOpenPanel();
         if (clickAnimation != null) StopCoroutine(clickAnimation);
         clickAnimation = StartCoroutine(ClickPulse());

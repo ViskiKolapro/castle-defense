@@ -8,7 +8,6 @@ using System.Security.Cryptography;
 using UnityEditor;
 using UnityEngine;
 
-// Editor only. Review candidates and references without changing assets.
 public sealed class CastleAssetReview : EditorWindow
 {
     sealed class Row
@@ -17,12 +16,68 @@ public sealed class CastleAssetReview : EditorWindow
         public long bytes;
         public readonly List<string> refs=new List<string>();
         public List<Row> copies;
+        public bool Png=>path.EndsWith(".png",StringComparison.OrdinalIgnoreCase);
+        public bool Old=>path==RetireOldCastle.Old||path==RetireOldBackground.Old;
         public bool Candidate=>category=="" && refs.Count==0;
         public bool Duplicate=>copies!=null && copies.Count>1;
         public string Status=>category!=""?category:(refs.Count==0?"Нет явных ссылок":"Есть ссылки");
     }
     readonly List<Row> all=new List<Row>(), filtered=new List<Row>();
-    static readonly string[] filters={"К проверке","Дубликаты","Крупные","Все"};
+    static readonly string[] filters={"К проверке","Дубликаты","Крупные","Все","PNG без ссылок","Старые PNG","Старые WAV"};
+    static readonly Dictionary<string,string> retired=new Dictionary<string,string>{
+        {"hit","223BCCBD7A56FB3DE308CC0B7FB666D23EEA1E62E3F8FF804841EBD5580AF4B9"},
+        {"block","2882D090256C7CD17423A93A763FC2D4C0E9E5A894615319FC4A3F6473786BE1"},
+        {"evade","3877D0A9F957B43D0752B8562CC02A921A84164580C143044DB81F42E1F0BEC9"},
+        {"mad","65820C1C08E673DB1E89E462827418514C9364919DAB6285B9F4BEC2BB8DBE80"},
+        {"hands","A631F0237B7BCBDC87E638354E151FD2E7472DF644736CE77BA987219B07A176"},
+        {"boss","8F6CC4A6549A0247EDC0B01DAFED8B41CEBA3071BC1F1FD7E183F4B65F958C4A"},
+        {"bleed","0DCB5109308C25592F593D7E7DCDE7AD808D60AAFE1BB3B60003E6941EB73E3C"},
+        {"blue","900CB27BDCEB8CBC651ECFAB92374E63A2A48F79135C3B2AF9D32F5C33A05462"},
+        {"bow","4F5CEFD562B2ABFA1E3C6F85987D9557D0738990BD5E36771FB6E98F17274FEF"},
+        {"victoria","0DC7CC93CC70C55F2BBF488D36BDB348DD772AD6F72AA6ED234F37047C179E1D"},
+        {"ember","A1F743ACB961587686D91DB7C3EB3DF4B382E5222D2CAA6F3CA1F391339D98B6"},
+        {"aim","700EB362DAC6E6771C5EB6A57204924FBC7CD8032A5F330AE01BAD7E601B6562"},
+        {"bear","4BC9298A7A8087E4D7D8479F98A72C693739352A0C7577571F8883782D7B39E2"}
+    };
+    static bool OldSound(Row row){
+        if(!row.path.StartsWith("Assets/Resources/KeepAudio/FX/",StringComparison.Ordinal)||!row.path.EndsWith(".wav",StringComparison.Ordinal))return false;
+        string key=Path.GetFileNameWithoutExtension(row.path);
+        if(!retired.ContainsKey(key)||row.path!="Assets/Resources/KeepAudio/FX/"+key+".wav")return false;
+        foreach(var c in KeepAudio.Library)if(c.key==key)return false;
+        return true;
+    }
+    void ArchiveSounds(){
+        if(EditorApplication.isPlayingOrWillChangePlaymode||EditorApplication.isCompiling||BuildPipeline.isBuildingPlayer)return;
+        for(int index=0;index<UnityEngine.SceneManagement.SceneManager.sceneCount;index++)
+            if(UnityEngine.SceneManagement.SceneManager.GetSceneAt(index).isDirty){
+                EditorUtility.DisplayDialog("Проверка","Сохрани все сцены.","OK");return;
+            }
+        done=false;Scan();if(!done)return;
+        var move=new List<Row>();long bytes=0;
+        foreach(var row in filtered){
+            if(!OldSound(row)||row.refs.Count!=0||!File.Exists(row.path+".meta"))continue;
+            var importer=AssetImporter.GetAtPath(row.path);
+            if(!importer||!string.IsNullOrEmpty(importer.assetBundleName))continue;
+            using(var sha=SHA256.Create())using(var f=File.OpenRead(row.path))
+                if(BitConverter.ToString(sha.ComputeHash(f)).Replace("-","")!=retired[Path.GetFileNameWithoutExtension(row.path)])continue;
+            move.Add(row);bytes+=row.bytes;
+        }
+        if(move.Count==0){EditorUtility.DisplayDialog("Архив","Совпадений без ссылок нет.","OK");return;}
+        string folder=Path.Combine(Directory.GetParent(Application.dataPath).FullName+"_AudioBackup",DateTime.Now.ToString("yyyyMMdd_HHmmss_fff"));
+        if(!EditorUtility.DisplayDialog("Архив старых эффектов","Перенести "+move.Count+" WAV и их .meta ("+Size(bytes)+") в "+folder+"? Проверь дополнительные загрузчики по имени.","Перенести","Отмена"))return;
+        AssetDatabase.StartAssetEditing();
+        try{
+            foreach(var row in move){
+                string dest=Path.Combine(folder,row.path);
+                Directory.CreateDirectory(Path.GetDirectoryName(dest));
+                File.Move(row.path,dest);
+                try{File.Move(row.path+".meta",dest+".meta");}
+                catch{File.Move(dest,row.path);throw;}
+            }
+        }catch(Exception ex){Debug.LogException(ex);}
+        finally{AssetDatabase.StopAssetEditing();AssetDatabase.Refresh();}
+        Debug.Log("Архив звуков "+folder);Scan();
+    }
     const int PageSize=50;
     int tab,page;
     string query="",summary="Нажми «Проверить проект».";
@@ -94,6 +149,20 @@ public sealed class CastleAssetReview : EditorWindow
                     if(importer&&!string.IsNullOrEmpty(importer.assetBundleName))row.category="AssetBundle";
                 }
             }
+            var paths=new Regex(@"Assets/[^""\\\\\r\n]+?\.(?:png|wav)\b",RegexOptions.IgnoreCase);
+            var ids=new Regex(@"\b[a-fA-F0-9]{32}\b");
+            foreach(var source in rows.Values){
+                var ext=Path.GetExtension(source.path).ToLowerInvariant();
+                if(ext!=".cs"&&ext!=".json"&&ext!=".uxml"&&ext!=".uss")continue;
+                if(source.path.EndsWith("/CastleCompact54.cs")||source.path.EndsWith("/RetireOldCastle.cs")||source.path.EndsWith("/RetireOldBackground.cs"))continue;
+                string code=File.ReadAllText(source.path);
+                foreach(Match m in paths.Matches(code))
+                    if(rows.TryGetValue(m.Value,out var fileRow)&&!fileRow.refs.Contains(source.path))fileRow.refs.Add(source.path);
+                foreach(Match m in ids.Matches(code)){
+                    string idPath=AssetDatabase.GUIDToAssetPath(m.Value);
+                    if(!string.IsNullOrEmpty(idPath)&&rows.TryGetValue(idPath,out var matchRow)&&!matchRow.refs.Contains(source.path))matchRow.refs.Add(source.path);
+                }
+            }
             var guidPattern=new Regex(@"guid:\s*([a-fA-F0-9]{32})");
             if(Directory.Exists("ProjectSettings"))
                 foreach(var settings in Directory.EnumerateFiles("ProjectSettings","*.asset"))
@@ -137,6 +206,7 @@ public sealed class CastleAssetReview : EditorWindow
         foreach(var r in all)
         {
             if(tab==0&&!r.Candidate||tab==1&&!r.Duplicate||tab==2&&r.bytes<1048576)continue;
+            if(tab==4&&(!r.Png||!r.Candidate)||tab==5&&!r.Old||tab==6&&!OldSound(r))continue;
             if(query.Length>0&&r.path.IndexOf(query,StringComparison.OrdinalIgnoreCase)<0)continue;
             filtered.Add(r);
         }
@@ -179,10 +249,34 @@ public sealed class CastleAssetReview : EditorWindow
         GUILayout.Label("Поиск");
         var term=EditorGUILayout.TextField(query,GUILayout.Width(235));
         EditorGUILayout.EndHorizontal();
-        EditorGUILayout.HelpBox("Проверяй вне Play. Здесь нет удаления. Ссылки из кода и внешних пакетов могут быть не видны. Копии могут иметь разные GUID. Размеры указаны до сборки.",MessageType.Info);
+        EditorGUILayout.HelpBox("Размеры исходников до сборки. Код с составными путями и внешние пакеты могут быть не видны. Сначала проверь ссылки. Resources исключены из кандидатов PNG.",MessageType.Info);
+        using(new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode||EditorApplication.isCompiling))
+            if(GUILayout.Button("Объединить дубликаты и убрать старый замок",GUILayout.Height(29))){
+                CastleCompact54.Run();
+                Scan();
+                GUIUtility.ExitGUI();
+            }
         GUILayout.Label(summary,EditorStyles.boldLabel);
         int which=GUILayout.Toolbar(tab,filters);
         if(term!=query||which!=tab){query=term;tab=which;Filter();}
+        if(done&&(tab==0||tab==4))
+            EditorGUILayout.HelpBox("Это кандидаты для ручной проверки. Нажми на путь, чтобы увидеть файл. Начни со вкладок «Старые PNG» и «Старые WAV», где доступен перенос в резервную папку.",MessageType.Info);
+        if(done&&tab==1)
+            EditorGUILayout.HelpBox("Содержимое совпадает, но игра может использовать обе копии по разным GUID. Проверь связи каждой копии.",MessageType.Info);
+        if(tab==5){
+            EditorGUILayout.HelpBox("Открой и сохрани только BattleScene. Команды проверяют Painted, меняют ссылки и архивируют старые PNG вместе с .meta и копией сцены.",MessageType.Info);
+            EditorGUILayout.BeginHorizontal();
+            using(new EditorGUI.DisabledScope(!done||EditorApplication.isPlayingOrWillChangePlaymode)){
+                if(GUILayout.Button("25 · Старый замок")){RetireOldCastle.Run();Scan();}
+                if(GUILayout.Button("26 · Старый фон")){RetireOldBackground.Run();Scan();}
+            }
+            EditorGUILayout.EndHorizontal();
+        }
+        if(tab==6){
+            EditorGUILayout.HelpBox("Только отключённые эффекты Test49. Для переноса дополнительно проверяются отсутствие ссылок и точное совпадение файла.",MessageType.Info);
+            using(new EditorGUI.DisabledScope(!done||filtered.Count==0||EditorApplication.isPlayingOrWillChangePlaymode))
+                if(GUILayout.Button("Проверить и архивировать старые WAV из списка"))ArchiveSounds();
+        }
         int pages=Mathf.Max(1,(filtered.Count+PageSize-1)/PageSize);
         EditorGUILayout.BeginHorizontal();
         GUILayout.Label("Файлов  "+filtered.Count+"     ·     Размер по убыванию"+(tab==2?" от 1 МБ":""));
@@ -206,6 +300,12 @@ public sealed class CastleAssetReview : EditorWindow
         EditorGUILayout.EndScrollView();
         if(selected==null){GUILayout.Label("Нажми на путь для просмотра связей и выделения в Project.");return;}
         EditorGUILayout.LabelField(selected.path,EditorStyles.boldLabel);
+        string hint=selected.Old?"Используй команду на вкладке «Старые PNG». Не удаляй вручную.":
+            selected.refs.Count>0?"Оставить. Ниже показаны ссылки на файл.":
+            OldSound(selected)?"Проверь файл на вкладке «Старые WAV».":
+            !selected.Candidate?"Оставить. Файл может загружаться автоматически или по имени.":
+            "Нужна ручная проверка. Отсутствие явных ссылок не гарантирует, что файл лишний.";
+        EditorGUILayout.HelpBox(hint,MessageType.Info);
         detail=EditorGUILayout.BeginScrollView(detail,GUILayout.Height(126));
         if(selected.Duplicate)
         {

@@ -31,8 +31,6 @@ Shader "CastleDefense/OrcSkin"
             }
             half4 frag(OutV i):SV_Target{
                 #if defined(CD_MINI)
-                    // Centre-weighted coverage, then limited local contrast.
-                    // Use alpha-weighted neighbours to avoid a black fringe.
                     float2 dx=ddx(i.uv)*.64,dy=ddy(i.uv)*.64;
                     half4 mid=tex2Dbias(_MainTex,float4(i.uv,0,-.47));
                     half4 a=tex2Dbias(_MainTex,float4(i.uv-dx,0,-.34));

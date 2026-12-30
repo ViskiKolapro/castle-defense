@@ -8,8 +8,6 @@ using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
 
-// Runtime Resources.Load must resolve all new heroes in a standalone build.
-// Editor-only AssetDatabase fallbacks do not exist in the player.
 public sealed class CastleReleaseResources : IPreprocessBuildWithReport
 {
     public int callbackOrder => -1000;
@@ -106,8 +104,6 @@ public sealed class CastleReleaseResources : IPreprocessBuildWithReport
         string[] paths=AssetDatabase.GetAllAssetPaths().Where(p=>p.StartsWith("Assets/",StringComparison.Ordinal)).ToArray();
         foreach(Entry e in entries)
         {
-            // Reuse any valid nested Resources folder. Never silently duplicate
-            // a key or overwrite a different asset/GUID.
             if(paths.Any(p=>MatchKey(e,p)))continue;
             string source=paths
                 .Where(p=>p.EndsWith(e.ext,StringComparison.OrdinalIgnoreCase)
@@ -123,8 +119,6 @@ public sealed class CastleReleaseResources : IPreprocessBuildWithReport
         }
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
-        // Force the correct postprocessor even when Unity imported the PNGs
-        // before compiling the new scripts. Cover non-canonical Resources too.
         paths=AssetDatabase.GetAllAssetPaths();
         foreach(var e in entries)
         {

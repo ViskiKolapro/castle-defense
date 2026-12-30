@@ -1,7 +1,6 @@
 using UnityEngine;
 using System.Collections.Generic;
 
-// Random continuous coordinates. Keep a short reservation across overlapping casts.
 internal static class SummonSites {
     struct Spot {internal Vector2 at; internal float until;}
     static readonly List<Spot> used=new List<Spot>(32);

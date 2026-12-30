@@ -1,7 +1,5 @@
 using UnityEngine;
 
-// A single small atlas for objects held by heroes. The atlas contains parts,
-// never frames. Their pose and trajectory are evaluated in HeroMotion.
 internal static class HeroItems
 {
     internal enum Item { Arrow, Bolt, Feather, Flame, Frost, Gold, Book, Page, Spark, Light }

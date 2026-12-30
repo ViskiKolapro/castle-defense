@@ -71,8 +71,6 @@ public class CityArcherManager : MonoBehaviour
             BuildEditorObjects();
         else
         {
-            // Для обычной игры разблокировка происходит после прохождения 3-й волны.
-            // currentWave >= 4 также позволяет удобно тестировать, сразу выставив 4/5/50 волну в Inspector.
             if (!IsUnlocked && waveSpawner != null &&
                 waveSpawner.EffectiveCompletedWave >= 3)
             {
@@ -83,8 +81,6 @@ public class CityArcherManager : MonoBehaviour
             squad1.IsActiveInBattle = battle && !squad1.removed;
             squad2.IsActiveInBattle = battle && !squad2.removed;
 
-            // Видимость управляющих квадратов зависит от состояния Menu/Battle, поэтому обновляем её
-            // и при возврате из боя в меню, а не только в момент завершения волны.
             RefreshControlSlots();
         }
     }
@@ -101,9 +97,8 @@ public class CityArcherManager : MonoBehaviour
 
     void ApplyCurrentBalanceDefaults()
     {
-        // Both squads use the same current balance baseline. Combat and UI both read DamagePerArcher.
-        if (squad1 != null) { squad1.baseDamage = 25f; squad1.damagePerLevelAfterTenArchers = 10f; }
-        if (squad2 != null) { squad2.baseDamage = 25f; squad2.damagePerLevelAfterTenArchers = 10f; }
+        if (squad1 != null) { squad1.level = Mathf.Clamp(squad1.level,0,CityArcherSquad.LevelCap); squad1.baseDamage = 10f; squad1.damagePerLevelAfterTenArchers = 1f; }
+        if (squad2 != null) { squad2.level = Mathf.Clamp(squad2.level,0,CityArcherSquad.LevelCap); squad2.baseDamage = 10f; squad2.damagePerLevelAfterTenArchers = 1f; }
     }
 
     public void ApplyLoadedProgress()
@@ -121,7 +116,6 @@ public class CityArcherManager : MonoBehaviour
         if (!Application.isPlaying || !IsUnlocked) return;
         if (GameStateManager.Instance != null && GameStateManager.Instance.currentState != GameStateManager.GameState.Menu) return;
 
-        // Если открыто меню героя, переключаемся на лучников без промежуточного закрытия пользователем.
         HeroPanelController.CloseAnyOpenPanel();
 
         if (panel != null) panel.Open(index);
@@ -226,12 +220,9 @@ public class CityArcherManager : MonoBehaviour
         CityArcherSlotClick click = t.GetComponent<CityArcherSlotClick>();
         if (click == null) click = t.gameObject.AddComponent<CityArcherSlotClick>();
         click.manager = this;
-        // Visual slot order is opposite to squad data order in the current scene.
-        // Swap only the click binding; do not move either square.
         click.squadIndex = 1 - index;
         if (ForestKeep.Active)
         {
-            // The square marks one squad. The two rows remain a single click target.
             float edge=ForestKeep.SlotEdge;
             t.localScale=new Vector3(edge,edge,1);
             col.size=controlSlotSize/edge;
@@ -267,8 +258,6 @@ public class CityArcherManager : MonoBehaviour
     {
         for (int local = 0; local < 10; local++)
         {
-            // Позиции заполняются СВЕРХУ ВНИЗ.
-            // Squad 1 занимает два верхних ряда, Squad 2 — два нижних.
             int index = GetFormationIndexTopToBottom(squadIndex, local);
             bool shouldExist = !squad.removed && local < squad.archerCount;
 
@@ -309,8 +298,6 @@ public class CityArcherManager : MonoBehaviour
         int rowWithinSquad = local / 5;
         int col = local % 5;
 
-        // В BuildEditorObjects row=0 — нижний ряд, row=3 — верхний.
-        // Отряд 1: row 3 -> row 2. Отряд 2: row 1 -> row 0.
         int row = squadIndex == 0 ? 3 - rowWithinSquad : 1 - rowWithinSquad;
         return row * 5 + col;
     }

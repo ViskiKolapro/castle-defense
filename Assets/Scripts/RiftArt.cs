@@ -38,7 +38,6 @@ internal static class RiftArt
         new Rect(43,544,377,408),new Rect(561,544,355,466),new Rect(1093,544,414,468),
         new Rect(10,68,524,351),new Rect(539,66,472,368),new Rect(1068,53,388,397)
     };
-    // Pin the hip rather than the centre of the extended sword and its trail.
     static readonly float[] hips={.44f,.46f,.38f,.345f,.36f,.41f};
     public static Sprite Swing(int frame){
         if(!poses[frame]){
@@ -103,7 +102,6 @@ internal static class RiftArt
         return abyss?Tile(false,Mathf.Clamp(stage,0,2)):Cell(false,stage-1);
     }
     public static Sprite Unit(int stage,bool copy)=>copy?Cell(true,3):Tile(false,3+Mathf.Clamp(stage,0,2));
-    // Measured alpha bounds, lower-left coordinates. No full texture readback at runtime.
     static readonly Rect[] cells={
         new Rect(52,497,367,458),
         new Rect(553,488,375,456),

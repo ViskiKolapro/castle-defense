@@ -3,8 +3,8 @@ using UnityEngine;
 public static class IceMageSetup
 {
     public const string Name = "Ледяной маг";
-    public const float Damage = 60f, PerLevel = 20f, Interval = 1.2f;
-    public const int Price = 20;
+    public const float Damage = 50f, PerLevel = 1f, Interval = 1.2f;
+    public const int Price = Hero.MageGold;
 
     public static void Ensure(HeroSlotManager slots)
     {
@@ -29,7 +29,6 @@ public static class IceMageSetup
                     "Убедитесь, что в проект скопирована папка Assets/Resources из исправления.");
                 return;
             }
-            // Create the small sprite views once, before combat and auto-cast.
             for(int effect=1;effect<6;effect++)FrostArt.Fx(effect);
             var go = new GameObject(Name);
             go.SetActive(false);
@@ -40,7 +39,7 @@ public static class IceMageSetup
             if (bow!=null) {sr.sortingLayerID=bow.sortingLayerID; sr.sharedMaterial=bow.sharedMaterial;}
             h = go.AddComponent<Hero>();
             h.heroName=Name; h.combatType=CombatUnitType.Ranged; h.frostAligned=true;
-            h.heroLevel=1; h.maxHeroLevel=Hero.GlobalMaxHeroLevel;
+            h.heroLevel=0; h.maxHeroLevel=Hero.GlobalMaxHeroLevel;
             h.damage=Damage; h.damagePerLevel=PerLevel; h.attackCooldown=Interval;
             h.critChance=.01f; h.critMultiplier=2f;
             h.purchasePrice=Price; h.firstUpgradeCost=20; h.upgradeCostIncrease=10;
@@ -57,6 +56,10 @@ public static class IceMageSetup
             go.SetActive(true);
             h.SetInstalled(false);
         }
+        h.damagePerLevel=PerLevel;
+        h.damage=Damage+Mathf.Max(0,h.heroLevel)*PerLevel;
+        h.frostAligned=true;
+        h.critChance=.01f;h.critMultiplier=2f;
         panel.iceMage=h;
         SupportHeroSetup.EnsureInRoster(slots,h);
         SupportHeroSetup.EnsureButton(panel,h);

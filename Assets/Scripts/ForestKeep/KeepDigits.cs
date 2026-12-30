@@ -1,7 +1,6 @@
 using TMPro;
 using UnityEngine;
 
-// Use the same text rendering and font as the visible labels and original counters.
 [DisallowMultipleComponent]
 [RequireComponent(typeof(CanvasRenderer))]
 public sealed class KeepDigits : MonoBehaviour

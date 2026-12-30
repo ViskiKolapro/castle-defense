@@ -2,32 +2,41 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-// Independent spell/attack simulation: activating the ultimate never changes
-// the Hero's attack coroutine, cooldown, pose, target or scale.
 public sealed class FireMageCombat : MonoBehaviour
 {
     [Header("Fire Magic")]
     public Sprite projectileSprite,meteorSprite,physicalProjectileSprite,dragonSprite,markIconSprite,dragonFlameSprite,dragonScorchSprite;
     [Min(.1f)] public float dragonFlightTime=1.6f,dragonWidth=5.2f;
-    public const float PhysicalDamageBonus=1.5f,PhysicalAttackSpeedBonus=1.5f;
-    public const float DragonDamageBonus=1.5f,DragonAttackSpeedBonus=1.5f,DragonCritBonus=.05f,DragonBuffDuration=5f;
-    float dragonBuffUntil;
-    public bool DragonBuffActive=>Stage==4&&Time.time<dragonBuffUntil;
-    public float ManaFor(int stage)=>stage==3?200f:stage==4?500f:ultimateMana;
+    public const float PhysicalDamageBonus=.50f,PhysicalAttackSpeedBonus=.50f;
+    public const float ShardHit=50f,DragonHit=175f,MarkDuration=5f;
+    public static float BurnDps(int stage,bool shard)=>shard?5f:stage==2||stage==4?15f:10f;
+    int SpellLevel {
+        get {
+            if(!owner)owner=GetComponent<Hero>();
+            return owner?Mathf.Max(0,owner.heroLevel):0;
+        }
+    }
+    public static int ManaAt(int stage,int level)=>
+        (stage==2||stage==4?175:stage==1||stage==3?125:100)+Mathf.Max(0,level);
+    public float ManaFor(int stage)=>ManaAt(stage,SpellLevel);
     public bool IsMagicStage(int stage)=>stage==1||stage==2;
     public float RadiusMultiplier(int stage)=>IsMagicStage(stage)?2f:stage==3?1.5f:1f;
     public Vector2 SplashRadius=>new Vector2(Mathf.Max(.01f,blastRadius),Mathf.Max(.01f,blastVerticalRadius))/3f;
-    [Min(0)] public float ultimateBaseDamage=200f,ultimateDamagePerLevel=10f,ultimateMana=150f;
+    public const float MeteorBase=100f;
     [Min(.01f)] public float ultimateCooldown=15f,blastRadius=1.4f,fallTime=.55f;
     [Min(.01f)] public float blastVerticalRadius=.85f;
     [Min(.01f)] public float projectileDiameter=.23f,meteorWidth=4f;
     public float rotationSpeed=660f;
-    [Min(.1f)] public float scorchDuration=3.5f;
     public int Stage => owner!=null?owner.fireActiveEvolution:0;
-    public float WhiteUltimateDamage => ultimateBaseDamage+ultimateDamagePerLevel*Mathf.Max(0,owner!=null?owner.heroLevel-1:0);
-    // External flat additions are deliberately outside the evolution multiplier.
+    public float WhiteUltimateDamage => MeteorBase+SpellLevel;
     public float ultimateExternalFlatBonus=0f;
-    public float UltimateDamageFor(int stage)=>stage==4?1000f:WhiteUltimateDamage*(IsMagicStage(stage)?2f:1f)+(stage==2?300f:0f)+ultimateExternalFlatBonus;
+    public static float SpellHit(int stage,float meteor,float external=0f)
+    {
+        if(stage==4)return DragonHit+(meteor-MeteorBase);
+        float extra=stage==1?50f:stage==2?75f:stage==3?25f:0f;
+        return meteor+extra+external;
+    }
+    public float UltimateDamageFor(int stage)=>SpellHit(stage,WhiteUltimateDamage,ultimateExternalFlatBonus);
     public float UltimateDamage=>UltimateDamageFor(Stage);
     public float CooldownFor(int stage)=>stage==4?10f:Mathf.Max(.01f,ultimateCooldown-(stage==2?5f:stage==1?2f:0f));
     public float EffectiveUltimateCooldown=>CooldownFor(Stage);
@@ -47,8 +56,6 @@ public sealed class FireMageCombat : MonoBehaviour
     Texture2D scorchTexture;
     GameObject effectsRoot;
     public Sprite BurnIcon=>projectileSprite;
-    // The imported transparent emblem is shared by UI and world status icons.
-    // The original fireball is a safe fallback rather than the old yellow square.
     public Sprite MarkIcon=>markIconSprite!=null?markIconSprite:BurnIcon;
     const int AttackBurn=1,DragonBurn=2,DragonGroundBurn=3,MagicMainBurn=10,MagicShardBurn=11,MagicGroundBurn=1000;
     sealed class DragonSweep
@@ -56,14 +63,12 @@ public sealed class FireMageCombat : MonoBehaviour
         public GameObject dragon;
         public FireMageDragonVfx visual;
         public Rect road;
-        public float start,duration,width,originY;
+        public float start,duration,width,originY,damage;
         public int layer,order;
         public readonly HashSet<Enemy> hit=new HashSet<Enemy>();
     }
     DragonSweep dragonSweep;
 
-    // One continuous road zone per dragon cast. Each coordinate starts burning
-    // as the breath arrives and lasts exactly 3 scaled game seconds.
     sealed class DragonRoad
     {
         public Rect area;
@@ -81,10 +86,10 @@ public sealed class FireMageCombat : MonoBehaviour
         public int groundLayer,groundOrder;
         public Vector2 radius;
         public Vector3 start;
-        public float time,duration,arc,heightFraction,healthFraction,groundDeadline,launchTime;
+        public float time,duration,arc,heightFraction,groundDeadline,launchTime;
         public int stage,id,shardIndex;
         public bool shard;
-        public float damage,speed;
+        public float damage,speed,criticalRoll,reservedAmount;
         public CombatHitFlags flags;
         public bool meteor,reserved,missed;
     }
@@ -97,7 +102,6 @@ public sealed class FireMageCombat : MonoBehaviour
     {
         public SpriteRenderer renderer;
         public float duration,endTime,lastTick;
-        public bool damaging;
         public GameObject group;
         public int id,shardIndex;
         public GameObject[] flames;
@@ -107,8 +111,7 @@ public sealed class FireMageCombat : MonoBehaviour
     sealed class BurnStack
     {
         public int id;
-        public float expires,lastTick,flat,currentRate,maxRate;
-        public bool slow;
+        public float expires,lastTick,flat;
         public string effect;
         public GameObject visual;
     }
@@ -148,42 +151,48 @@ public sealed class FireMageCombat : MonoBehaviour
         if(effectsRoot==null)
         {
             effectsRoot=new GameObject("FireMageOwnedBattleEffects");
-            // Independent root, not attached to the moving hero or an enemy.
         }
         var go=new GameObject(label);
         go.transform.SetParent(effectsRoot.transform,false);
         go.transform.position=pos;
         var sr=go.AddComponent<SpriteRenderer>();sr.sprite=sprite;
         if(body!=null)sr.sortingLayerID=body.sortingLayerID;
-        // Sprite default is unlit in the built-in pipeline; reuse the game's
-        // sprite material to remain compatible with its 2D URP renderer.
         if(body!=null)sr.sharedMaterial=body.sharedMaterial;
         sr.sortingOrder=order;
         float scale=width/Mathf.Max(.001f,sprite.bounds.size.x);
         go.transform.localScale=new Vector3(scale,scale,1);
         return go;
     }
+    float AttackHit(Enemy victim,float raw,int stage,float roll,out bool critical)
+    {
+        bool marked=stage>=3 && IsMarked(victim);
+        critical=roll<(marked?.20f:owner.EffectiveCritChance);
+        return raw*(marked?2f:1f)*(critical?(marked?2f:owner.critMultiplier):1f);
+    }
     public void Fire(Enemy target)
     {
         if(!BattleActive||target==null||target.IsDead||projectileSprite==null)return;
         float damage=owner.EffectiveDamage;
         CombatHitFlags flags=CombatHitFlags.None;
-        // Magic bypasses physical shield block, but ordinary cast still has
-        // the independent 1% miss and 1% universal enemy dodge.
-        bool crit=Random.value<owner.EffectiveCritChance;
+        float roll=Random.value;
+        float estimate=AttackHit(target,damage,Stage,roll,out _);
         if(Random.value<CombatFeedback.MissChance)flags=CombatHitFlags.Miss;
         else if(Random.value<.01f)flags=CombatHitFlags.Dodge;
-        else if(crit){damage*=owner.critMultiplier;flags=CombatHitFlags.Critical;}
-        if((flags&(CombatHitFlags.Miss|CombatHitFlags.Dodge))!=0)damage=0;
+
+        if((flags&(CombatHitFlags.Miss|CombatHitFlags.Dodge))!=0){
+            target.RecordAvoided(estimate,flags,true);
+            damage=0;
+        }
         if((flags&CombatHitFlags.Miss)!=0)CombatFeedback.Show(owner,CombatHitFlags.Miss);
         Vector3 origin=owner.firePoint!=null?owner.firePoint.position:owner.transform.position;
+        if(Stage==0&&owner.firePoint&&ForestKeep.Active&&TowerMiniature.Get(owner))origin=owner.Palm(new Vector2(.85f,.65f));
         Vector3 targetPoint=Center(target);targetPoint.z=origin.z;
         if((flags&CombatHitFlags.Miss)!=0)targetPoint+=Vector3.up*.5f;
         var shot=Visual("FireMageOrb",Stage>=3&&physicalProjectileSprite!=null?physicalProjectileSprite:projectileSprite,origin,projectileDiameter,35);
         AddTrail(shot);
-        target.ReserveIncomingDamage(damage);
+        if(damage>0)target.ReserveIncomingDamage(estimate);
         flights.Add(new Flight{obj=shot,target=target,point=targetPoint,damage=damage,speed=Mathf.Max(.01f,owner.projectileSpeed),
-            flags=flags,stage=Stage,reserved=damage>0,missed=(flags&CombatHitFlags.Miss)!=0});
+            criticalRoll=roll,reservedAmount=estimate,flags=flags,stage=Stage,reserved=damage>0,missed=(flags&CombatHitFlags.Miss)!=0});
     }
     void AddTrail(GameObject shot)
     {
@@ -231,26 +240,28 @@ public sealed class FireMageCombat : MonoBehaviour
         if(stage==4){
             if(!castle.SpendMana(mana))return false;
             cooldownRemaining=CooldownFor(stage);
-            dragonBuffUntil=Time.time+DragonBuffDuration;
-            BeginDragon(castle,live[0]);
+
+            KeepAudio.Play("dragon"); BeginDragon(castle,live[0]);
             RefreshBar();return true;
         }
         Vector2 radius=new Vector2(Mathf.Max(.01f,blastRadius),Mathf.Max(.01f,blastVerticalRadius))*RadiusMultiplier(stage);
         Camera cam=Camera.main;
         var bounds=GetImpactBounds(cam,radius);
-        Vector3 point=ClampImpact(centers[0],bounds);
+        var lane=IceMageCombat.Road(castle);
+        Vector3 Impact(Vector3 p)=>IceMageCombat.WallLimit(ClampImpact(p,bounds),lane,radius.x);
+        Vector3 point=Impact(centers[0]);
         int best=-1,bestIndex=0;float bestShift=float.PositiveInfinity;
-        if(aim.HasValue)point=ClampImpact(aim.Value,bounds);
+        if(aim.HasValue)point=Impact(aim.Value);
         else for(int i=0;i<centers.Count;i++)
         {
-            Vector3 candidate=ClampImpact(centers[i],bounds);
+            Vector3 candidate=Impact(centers[i]);
             int n=0;
             foreach(var p in centers)if(InEllipse(p,candidate,radius))n++;
             float shift=((Vector2)(candidate-centers[i])).sqrMagnitude;
             if(n>best||(n==best&&shift<bestShift)){best=n;bestShift=shift;point=candidate;bestIndex=i;}
         }
         if(!castle.SpendMana(mana))return false;
-        cooldownRemaining=EffectiveUltimateCooldown;
+        KeepAudio.Meteor(fallTime); cooldownRemaining=EffectiveUltimateCooldown;
         point.z=owner.transform.position.z;
         var ground=live[bestIndex].GetComponent<SpriteRenderer>();
         int layer=ground!=null?ground.sortingLayerID:(body!=null?body.sortingLayerID:0);
@@ -258,7 +269,6 @@ public sealed class FireMageCombat : MonoBehaviour
         float width=meteorWidth*(IsMagicStage(stage)?1.55f:1f);
         float top=Mathf.Max(point.y+5f,point.y+width);
         if(cam!=null&&cam.orthographic)top=Mathf.Max(top,cam.transform.position.y+cam.orthographicSize+width);
-        // Slightly oblique fall; aim the hot head rather than the sprite center.
         Vector3 start=new Vector3(point.x-(top-point.y)*.21f,top,point.z);
         SpawnMeteor(start,point,radius,width,Mathf.Max(.01f,fallTime),0f,stage,false,layer,order);
         RefreshBar();
@@ -271,7 +281,6 @@ public sealed class FireMageCombat : MonoBehaviour
     }
     Rect GetImpactBounds(Camera cam,Vector2 radius,bool shard=false)
     {
-        // Actual spawn lanes from WaveSpawner, not an estimate of the background.
         var game=GameStateManager.Instance;
         WaveSpawner wave=game!=null?game.waveSpawner:null;
         if(wave==null)wave=FindAnyObjectByType<WaveSpawner>();
@@ -295,7 +304,6 @@ public sealed class FireMageCombat : MonoBehaviour
             maxX=Mathf.Min(maxX,cam.transform.position.x+halfX-marginX);
             float camLow=cam.transform.position.y-halfY+.05f;
             float camHigh=cam.transform.position.y+halfY-.05f;
-            // Keep the lane guarantee even if the camera does not show the whole road.
             if(Mathf.Max(minY,camLow)<=Mathf.Min(maxY,camHigh)){
                 minY=Mathf.Max(minY,camLow);maxY=Mathf.Min(maxY,camHigh);
             }
@@ -314,8 +322,7 @@ public sealed class FireMageCombat : MonoBehaviour
         var obj=Visual(shard?"FireMageMeteorShard":"FireMageMeteor",meteorSprite,start,width,36);
         var f=new Flight{obj=obj,start=start,point=point,impactPoint=point,radius=radius,stage=stage,shard=shard,id=++nextImpactId,shardIndex=shardIndex,
             duration=duration,arc=arc,groundDeadline=groundDeadline,launchTime=Time.time,heightFraction=width/Mathf.Max(.001f,meteorSprite.bounds.size.x)*meteorSprite.bounds.size.y*.39f,
-            groundLayer=layer,groundOrder=order,damage=shard?200f:UltimateDamageFor(stage),
-            healthFraction=shard ? .05f:stage==2 ? .15f:stage==1 ? .10f:stage==3 ? .05f:0f,meteor=true};
+            groundLayer=layer,groundOrder=order,damage=shard?ShardHit:UltimateDamageFor(stage),meteor=true};
         flights.Add(f);
         MoveMeteor(f,0f);
     }
@@ -355,9 +362,9 @@ public sealed class FireMageCombat : MonoBehaviour
         return entry;
     }
     void ApplyBurn(Enemy enemy,int source,int stage,int shardIndex=-1)
-    {
+    { 
         if(enemy==null||enemy.IsDead||stage==0)return;
-        bool physical=stage>=3;
+        bool shardHit=source>=MagicShardBurn&&source<MagicGroundBurn;
         var entry=StatusFor(enemy);
         BurnStack stack=null;
         for(int i=0;i<entry.stacks.Count;i++)
@@ -368,20 +375,17 @@ public sealed class FireMageCombat : MonoBehaviour
                 source==MagicMainBurn?"Горение: метеорит":
                 source>=MagicGroundBurn?(shardIndex<0?"Горение: земля метеорита":"Горение: земля осколка "+(shardIndex+1)):
                 "Горение: осколок "+(shardIndex+1);
-            stack=new BurnStack{id=source,flat=physical?300f:0f,currentRate=physical ? .10f:0f,
-                maxRate=physical?0f:stage==2 ? .03f:.01f,slow=stage==2,effect=effect,lastTick=Time.time};
+            stack=new BurnStack{id=source,flat=BurnDps(stage,shardHit),effect=effect,lastTick=Time.time};
             stack.visual=StatusIcon(enemy,BurnIcon,"FireBurnStatus");
             if(stack.visual!=null){
                 var sr=stack.visual.GetComponent<SpriteRenderer>();
-                // Same flame silhouette; distinct source tint and one icon per active source.
                 sr.color=source==DragonBurn?new Color(1f,.55f,.36f):source==DragonGroundBurn||source>=MagicGroundBurn?
                     new Color(1f,.82f,.43f):Color.white;
             }
             entry.stacks.Add(stack);
             PositionStatusIcons(entry);
         }
-        stack.expires=Time.time+(physical?3f:stage==2?10f:5f);
-        if(stack.slow)enemy.fireBurnSlow=.10f;
+        stack.expires=Time.time+3f;
     }
     GameObject StatusIcon(Enemy enemy,Sprite sprite,string name)
     {
@@ -392,10 +396,10 @@ public sealed class FireMageCombat : MonoBehaviour
         return visual;
     }
     void ApplyMark(Enemy enemy)
-    {
+    { KeepAudio.Play("mark");
         if(enemy==null||enemy.IsDead)return;
         var entry=StatusFor(enemy);
-        entry.markedUntil=Time.time+5f;
+        entry.markedUntil=Time.time+MarkDuration;
         if(entry.markVisual==null)entry.markVisual=StatusIcon(enemy,MarkIcon,"FireMageDamageMark");
         PositionStatusIcons(entry);
     }
@@ -429,25 +433,21 @@ public sealed class FireMageCombat : MonoBehaviour
         for(int i=burning.Count-1;i>=0;i--){
             var b=burning[i];
             if(b.enemy==null||b.enemy.IsDead){RemoveBurn(b);burning.RemoveAt(i);continue;}
-            // Same HP snapshot for all sources, continuous time-based damage.
-            // No stack gets an advantage just because another source ticked first.
-            float health=b.enemy.currentHealth;
-            bool slow=false;
             for(int j=b.stacks.Count-1;j>=0;j--){
                 var stack=b.stacks[j];
                 float step=Mathf.Max(0f,Mathf.Min(now,stack.expires)-stack.lastTick);
                 stack.lastTick+=step;
                 if(step>0f){
-                    float damage=(stack.flat+health*stack.currentRate+b.enemy.maxHealth*stack.maxRate)*step;
+                    float damage=stack.flat*step;
                     b.enemy.TakeMagic(damage,owner.heroName,false,stack.effect,owner.heroName);
                     if(epoch!=currentEpoch||!BattleActive)return false;
                     if(b.enemy==null||b.enemy.IsDead)break;
                 }
                 if(now>=stack.expires){KillVisual(stack.visual);b.stacks.RemoveAt(j);}
-                else slow|=stack.slow;
+
             }
             if(b.enemy==null||b.enemy.IsDead){RemoveBurn(b);burning.RemoveAt(i);continue;}
-            b.enemy.fireBurnSlow=slow ? .10f:0f;
+
             if(b.stacks.Count>0)CastleWorld.Ember(b.enemy.transform.position);
             if(now>=b.markedUntil){KillVisual(b.markVisual);b.markVisual=null;}
             if(b.stacks.Count==0&&b.markedUntil<=now){RemoveBurn(b);burning.RemoveAt(i);}
@@ -459,17 +459,16 @@ public sealed class FireMageCombat : MonoBehaviour
     {
         Enemy[] enemies=null;
         foreach(var mark in scorches){
-            if(!mark.damaging)continue;
             float step=Mathf.Max(0f,Mathf.Min(Time.time,mark.endTime)-mark.lastTick);
             if(step<=0f)continue;
             mark.lastTick+=step;
             if(enemies==null)enemies=EnemyRoster.All;
             foreach(var e in enemies){
                 if(e==null||e.IsDead)continue;
-                if(!InEllipse(GroundTarget(e),mark.point,mark.radius))continue;
+                if(!SpellContact.Ellipse(e,mark.point,mark.radius))continue;
                 ApplyBurn(e,MagicGroundBurn+mark.id,2,mark.shardIndex);
                 string effect=mark.shardIndex<0?"Горящая земля: метеорит":"Горящая земля: осколок "+(mark.shardIndex+1);
-                e.TakeMagic((100f+.01f*e.maxHealth)*step,owner.heroName,false,effect,owner.heroName);
+                if(!e.IsBoss)e.TakeMagic(.01f*e.maxHealth*step,owner.heroName,false,effect,owner.heroName);
                 if(epoch!=currentEpoch||!BattleActive)return false;
             }
         }
@@ -478,21 +477,23 @@ public sealed class FireMageCombat : MonoBehaviour
     bool ResolveAttack(Flight f,int currentEpoch)
     {
         if(f.missed||f.target==null||f.target.IsDead)return true;
-        CombatFeedback.Show(f.target,f.flags);
-        if(f.damage<=0f)return true;
+        if(f.damage<=0f){CombatFeedback.Show(f.target,f.flags);return true;}
+        float hit=AttackHit(f.target,f.damage,f.stage,f.criticalRoll,out bool critical);
+        CombatFeedback.Show(f.target,critical?CombatHitFlags.Critical:f.flags);
         bool physical=f.stage>=3;
         var target=f.target;
         Vector3 center=Center(target);
         if(physical)ApplyBurn(target,AttackBurn,f.stage);
-        target.TakeMagic(f.damage*(physical&&IsMarked(target)?6f:1f),owner.heroName);
+        target.TakeMagic(hit,owner.heroName);
         if(epoch!=currentEpoch||!BattleActive)return false;
         if(f.stage!=4)return true;
-        // Half the unmarked shot damage; each splash victim gets its own mark multiplier.
         ImpactBurst(center,SplashRadius.x*2f,SplashRadius.y/SplashRadius.x);
         foreach(var e in EnemyRoster.All){
             if(e==null||e==target||e.IsDead||!InEllipse(Center(e),center,SplashRadius))continue;
             ApplyBurn(e,AttackBurn,4);
-            e.TakeMagic(f.damage*.5f*(IsMarked(e)?6f:1f),owner.heroName);
+            float splash=AttackHit(e,f.damage*.5f,4,Random.value,out bool splashCrit);
+            if(splashCrit)CombatFeedback.Show(e,CombatHitFlags.Critical);
+            e.TakeMagic(splash,owner.heroName);
             if(epoch!=currentEpoch||!BattleActive)return false;
         }
         return true;
@@ -527,7 +528,7 @@ public sealed class FireMageCombat : MonoBehaviour
         vfx.Configure(road,start,travel,z,layer,order,body!=null?body.sharedMaterial:null,
             dragonFlameSprite!=null?dragonFlameSprite:meteorSprite,
             dragonScorchSprite!=null?dragonScorchSprite:GetScorchSprite());
-        dragonSweep=new DragonSweep{dragon=obj,road=road,start=start,duration=travel,width=width,originY=height,
+        dragonSweep=new DragonSweep{damage=UltimateDamageFor(4),dragon=obj,road=road,start=start,duration=travel,width=width,originY=height,
             layer=layer,order=order,visual=vfx};
         dragonRoads.Add(new DragonRoad{area=road,start=start,travel=travel,lastTick=start});
     }
@@ -539,23 +540,22 @@ public sealed class FireMageCombat : MonoBehaviour
         float front=Mathf.Lerp(d.road.xMin,d.road.xMax,t);
         float fade=1f-Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.76f,1f,t));
         float appear=Mathf.Clamp01(t*15f);
-        float bob=Mathf.Sin(t*10f)*.13f;
+        float beat=t*Mathf.PI*4f;
+        float bob=d.width*(.032f*Mathf.Cos(t*Mathf.PI*2f)+.012f*Mathf.Sin(beat));
+        float pitch=-3f*Mathf.Sin(t*Mathf.PI*2f)+1.4f*Mathf.Cos(beat);
+        var bank=Quaternion.Euler(0,0,pitch);
         Vector3 center=new Vector3(front-d.width*.46f,d.originY+bob,owner.transform.position.z);
         if(d.dragon!=null){
-            d.dragon.transform.position=center;
+            d.dragon.transform.SetPositionAndRotation(center,bank);
             d.dragon.GetComponent<SpriteRenderer>().color=new Color(1,1,1,fade*appear);
         }
-        // The mouth is just behind the right edge of the sprite.
-        Vector3 mouth=center+new Vector3(d.width*.485f,-d.width*.075f,0f);
+        Vector3 mouth=center+bank*new Vector3(d.width*.485f,-d.width*.075f,0f);
         if(d.visual!=null)d.visual.SetBreath(mouth,front,appear*fade);
-        // Sweep the whole road: one direct breath hit per enemy per cast.
         foreach(var e in EnemyRoster.All){
             if(e==null||e.IsDead||d.hit.Contains(e))continue;
-            Vector3 position=e.transform.position;
-            if(ForestKeep.Active)position.y=e.GroundFeetY;
-            if(position.x<d.road.xMin-.1f||position.x>front+.02f||position.y<d.road.yMin||position.y>d.road.yMax)continue;
+            if(t<1f && e.DisplayBounds.min.x>front+.02f)continue;
             d.hit.Add(e);ApplyMark(e);ApplyBurn(e,DragonBurn,4);
-            e.TakeMagic(UltimateDamageFor(4)+.05f*e.maxHealth,owner.heroName,false,"Дыхание дракона",owner.heroName);
+            e.TakeMagic(d.damage,owner.heroName,false,"Дыхание дракона",owner.heroName);
             if(epoch!=currentEpoch||!BattleActive)return false;
         }
         if(t>=1f){
@@ -582,14 +582,12 @@ public sealed class FireMageCombat : MonoBehaviour
                     if(e==null||e.IsDead)continue;
                     var pos=e.transform.position;
                     if(ForestKeep.Active)pos.y=e.GroundFeetY;
-                    if(pos.x<road.area.xMin||pos.x>road.area.xMax||pos.y<road.area.yMin||pos.y>road.area.yMax)continue;
+                    if(pos.x>road.area.xMax)continue;
                     float ignite=road.IgnitionAt(pos.x);
-                    // Clip the damage interval to the actual local ignition window.
-                    // Moving through neighboring patches doesn't multiply ground DPS.
                     float step=Mathf.Max(0f,Mathf.Min(until,ignite+3f)-Mathf.Max(from,ignite));
                     if(step<=0f)continue;
                     ApplyBurn(e,DragonGroundBurn,4);
-                    e.TakeMagic((100f+.01f*e.maxHealth)*step,owner.heroName,false,"Горящая земля: дракон",owner.heroName);
+                    if(!e.IsBoss)e.TakeMagic(.01f*e.maxHealth*step,owner.heroName,false,"Горящая земля: дракон",owner.heroName);
                     if(epoch!=currentEpoch||!BattleActive)return false;
                 }
             }
@@ -598,12 +596,11 @@ public sealed class FireMageCombat : MonoBehaviour
         return true;
     }
 
+    internal bool InFlight=>flights.Count>0||dragonSweep!=null||bursts.Count>0;
     void Update()
     {
         RefreshBar();
         if(!BattleActive){
-            // A paused wave must retain its state. Menu transitions, defeated
-            // waves or inactive heroes must never retain any world visuals.
             var game=GameStateManager.Instance;
             bool paused=game!=null&&game.currentState==GameStateManager.GameState.Paused;
             if(!paused&&(effectsRoot!=null||flights.Count>0||bursts.Count>0||scorches.Count>0||burning.Count>0))ResetCombat();
@@ -631,28 +628,29 @@ public sealed class FireMageCombat : MonoBehaviour
                 CastleWorld.Missile(f.obj.transform.position,CastleWorld.Shot.Fire);
                 if((f.obj.transform.position-f.point).sqrMagnitude>.000001f)continue;
             }
-            // Remove from list BEFORE damage. A kill may synchronously finish the
-            // wave and call ResetCombat (which clears the other active flights).
             flights.RemoveAt(i);
             Release(f);
             if(f.meteor)
             {
                 Vector3 impact=f.impactPoint;
                 Destroy(f.obj);
-                ImpactBurst(impact,f.radius.x*2f,f.radius.y/f.radius.x);
-                if(f.stage==2&&!f.shard)f.groundDeadline=Time.time+3f;
-                LeaveScorch(f);
-                if(f.stage==2&&!f.shard)Scatter(f);
+                KeepAudio.Play(f.shard?"shard":"blast"); ImpactBurst(impact,f.radius.x*2f,f.radius.y/f.radius.x);
+                if(f.stage==2)
+                {
+                    if(!f.shard)f.groundDeadline=Time.time+3f;
+                    KeepAudio.Play("scorch"); LeaveScorch(f);
+                    if(!f.shard)Scatter(f);
+                }
                 var enemies=EnemyRoster.All;
                 foreach(var e in enemies)
                 {
                     if(epoch!=currentEpoch||!BattleActive)break;
-                    if(e!=null&&!e.IsDead&&InEllipse(GroundTarget(e),impact,f.radius)){
+                    if(e!=null&&!e.IsDead&&SpellContact.Ellipse(e,impact,f.radius)){
                         if(IsMagicStage(f.stage)){
                             e.ApplyStun(f.shard ? .25f:1f);
                             ApplyBurn(e,f.shard?MagicShardBurn+f.shardIndex:MagicMainBurn,f.stage,f.shardIndex);
                         }else if(f.stage==3)ApplyMark(e);
-                        e.TakeMagic(f.damage+f.healthFraction*e.maxHealth,owner.heroName);
+                        e.TakeMagic(f.damage,owner.heroName);
                     }
                 }
             }
@@ -682,11 +680,9 @@ public sealed class FireMageCombat : MonoBehaviour
                 RemoveScorch(mark);scorches.RemoveAt(i);continue;
             }
             float remaining=mark.endTime-Time.time;
-            float t=Mathf.Clamp01(1f-remaining/Mathf.Max(.1f,mark.duration));
-            float alpha=mark.damaging?Mathf.Clamp01(remaining/.25f):
-                1f-Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.30f,1f,t));
-            float flicker=mark.damaging?.88f+.12f*Mathf.Sin(MotionPass.Now*18f+mark.id):1f;
-            mark.renderer.color=new Color(1f,flicker,mark.damaging ? .72f:1f,alpha);
+            float alpha=Mathf.Clamp01(remaining/.25f);
+            float flicker=.88f+.12f*Mathf.Sin(MotionPass.Now*18f+mark.id);
+            mark.renderer.color=new Color(1f,flicker,.72f,alpha);
             if(mark.flames!=null)foreach(var flame in mark.flames)
                 if(flame!=null)flame.GetComponent<SpriteRenderer>().color=new Color(1f,.82f,.58f,.7f*alpha);
         }
@@ -710,11 +706,9 @@ public sealed class FireMageCombat : MonoBehaviour
             if(r>=1f){pixels[y*n+x]=new Color32(0,0,0,0);continue;}
             float rough=Mathf.PerlinNoise(u*8f+13.7f,v*8f+29.1f);
             float grain=Mathf.PerlinNoise(u*27f+31.1f,v*27f+12.4f);
-            // A dark irregular burn extends almost to the true blast radius.
             float edge=.90f+(rough-.5f)*.14f;
             float charAlpha=(1f-SmoothRange(edge-.15f,edge,r))*(.40f+grain*.23f);
             Color color=Color.Lerp(new Color(.11f,.055f,.032f),new Color(.30f,.15f,.065f),rough*.8f);
-            // Fine glowing fissures and a faint, broken amber perimeter.
             float vein=Mathf.Abs(Mathf.PerlinNoise(u*7.8f+71.2f,v*7.8f+11.3f)-.5f);
             float crack=(1f-SmoothRange(.012f,.05f,vein))*(1f-r)*(.30f+grain*.70f);
             float rim=(1f-SmoothRange(.010f,.034f,Mathf.Abs(r-.965f)))*(.20f+rough*.34f);
@@ -729,31 +723,25 @@ public sealed class FireMageCombat : MonoBehaviour
     }
     void LeaveScorch(Flight f)
     {
+        if(f.stage!=2)return;
         var obj=Visual("FireMageScorchedGround",GetScorchSprite(),f.impactPoint,f.radius.x*2f,f.groundOrder);
         var renderer=obj.GetComponent<SpriteRenderer>();
         renderer.sortingLayerID=f.groundLayer;
         renderer.sortingOrder=f.groundOrder;
         var scale=obj.transform.localScale;scale.y*=f.radius.y/f.radius.x;obj.transform.localScale=scale;
-        // Each patch owns every visual. All five fire patches from a cast
-        // share one deadline, independent of frame rate or game speed.
         var group=new GameObject("FireMageGroundPatch");
         group.transform.SetParent(effectsRoot.transform,false);
         obj.transform.SetParent(group.transform,true);
-        float duration=f.stage==2?(f.shard?2f:3f):scorchDuration;
-        float deadline=f.stage==2?f.groundDeadline:Time.time+duration;
+        float duration=f.shard?2f:3f;
+        float deadline=f.groundDeadline;
         var mark=new Scorch{group=group,renderer=renderer,point=f.impactPoint,radius=f.radius,
-            id=f.id,shardIndex=f.shardIndex,duration=duration,endTime=deadline,lastTick=deadline-duration,damaging=f.stage==2};
-        // Safety net: even if this component stops ticking, no flame can remain.
+            id=f.id,shardIndex=f.shardIndex,duration=duration,endTime=deadline,lastTick=Time.time};
         Destroy(group,Mathf.Max(0f,deadline-Time.time));
-        // All meteor impacts use the same ground visuals. Only stage 2
-        // remains a damaging zone; other forms still have cosmetic scorch.
         bool living=false;
         {
             var bounds=new Rect(f.impactPoint.x-f.radius.x,f.impactPoint.y-f.radius.y,f.radius.x*2f,f.radius.y*2f);
             living=FireMageGroundFireVfx.Attach(group.transform,bounds,true,Time.time,0f,
-                Mathf.Max(.001f,deadline-Time.time),f.impactPoint.z,f.groundLayer,f.groundOrder,f.stage==2?1f:.44f);
-            // The existing renderer still belongs to the gameplay patch and
-            // remains available to its lifecycle logic, but is not drawn.
+                Mathf.Max(.001f,deadline-Time.time),f.impactPoint.z,f.groundLayer,f.groundOrder,1f);
             if(living)renderer.enabled=false;
             else FireMageGroundFireVfx.ClipSprite(renderer);
         }
@@ -765,7 +753,6 @@ public sealed class FireMageCombat : MonoBehaviour
                 Vector3 pos=f.impactPoint+new Vector3(Mathf.Cos(angle)*f.radius.x*spread,Mathf.Sin(angle)*f.radius.y*spread+.12f,0f);
                 var flame=Visual("FireMageGroundFlame",meteorSprite,pos,f.radius.x*.24f,f.groundOrder);
                 var flameRenderer=flame.GetComponent<SpriteRenderer>();flameRenderer.sortingLayerID=f.groundLayer;flameRenderer.color=new Color(1f,.82f,.58f,.7f);
-                // Same ground-depth sorting even if the shader is unavailable.
                 var anchor=FireMageGroundFireVfx.DepthAnchor(group.transform,
                     pos-new Vector3(0f,.12f,0f),f.groundLayer,FireMageGroundFireVfx.FindRoad());
                 FireMageGroundFireVfx.ClipSprite(flameRenderer);
@@ -793,13 +780,13 @@ public sealed class FireMageCombat : MonoBehaviour
     }
     void Release(Flight f)
     {
-        if(f.reserved&&f.target!=null)f.target.ReleaseIncomingDamage(f.damage);
+        if(f.reserved&&f.target!=null)f.target.ReleaseIncomingDamage(f.reservedAmount);
         f.reserved=false;
     }
     public void ResetCombat()
     {
         epoch++;
-        cooldownRemaining=0f;dragonBuffUntil=0f;dragonSweep=null;dragonRoads.Clear();
+        cooldownRemaining=0f;dragonSweep=null;dragonRoads.Clear();
         foreach(var f in flights){Release(f);if(f.obj!=null){f.obj.SetActive(false);Destroy(f.obj);}}
         flights.Clear();
         foreach(var b in bursts)if(b.renderer!=null){b.renderer.gameObject.SetActive(false);Destroy(b.renderer.gameObject);}
@@ -808,8 +795,6 @@ public sealed class FireMageCombat : MonoBehaviour
         scorches.Clear();
         foreach(var b in burning)RemoveBurn(b);
         burning.Clear();byEnemy.Clear();live.Clear();centers.Clear();
-        // One owner for every temporary sprite, even if an exception happened
-        // before it was inserted into a flight/scorch list.
         if(effectsRoot!=null){effectsRoot.SetActive(false);Destroy(effectsRoot);effectsRoot=null;}
         if(bar!=null)bar.gameObject.SetActive(false);
     }

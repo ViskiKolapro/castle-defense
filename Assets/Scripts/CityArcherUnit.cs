@@ -60,8 +60,6 @@ public class CityArcherUnit : MonoBehaviour
             return;
         }
 
-        // Таймер должен идти и во время анимации. Иначе draw/release
-        // прибавлялись сверху к AttackCooldown и фактическая стрельба была медленнее.
         attackTimer -= Time.deltaTime;
 
         if (squad == null || !squad.IsActiveInBattle || isAttacking)
@@ -74,7 +72,6 @@ public class CityArcherUnit : MonoBehaviour
             return;
 
         StartCoroutine(AttackRoutine(target));
-        // AttackCooldown — полный интервал между выстрелами одного лучника.
         attackTimer = Mathf.Max(0.01f, squad.AttackCooldown);
     }
 
@@ -85,7 +82,6 @@ public class CityArcherUnit : MonoBehaviour
         if (rig==null && spriteRenderer != null && aimSprite != null)
             spriteRenderer.sprite = aimSprite;
 
-        // Анимация укладывается внутрь cooldown и не снижает фактическую скорострельность.
         float totalCadence = Mathf.Max(0.01f, squad != null ? squad.AttackCooldown : 1f);
         float effectiveDrawTime = Mathf.Min(Mathf.Max(0f, drawTime), totalCadence * 0.60f);
         float remainingForRelease = Mathf.Max(0f, totalCadence - effectiveDrawTime);
@@ -146,7 +142,7 @@ public class CityArcherUnit : MonoBehaviour
         GameObject arrow = Projectile.Rent(projectilePrefab,spawnPosition,Quaternion.identity,0);
         Projectile projectile = arrow.GetComponent<Projectile>();
         if (projectile != null)
-            projectile.SetTarget(target, damage, squad.ProjectileSpeed, null, outcome, this);
+            { projectile.SetTarget(target, damage, squad.ProjectileSpeed, null, outcome, this); KeepAudio.Play("arrow"); }
         else {target.ReleaseIncomingDamage(damage);Destroy(arrow);}
     }
 }

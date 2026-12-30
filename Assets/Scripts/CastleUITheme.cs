@@ -25,7 +25,6 @@ public static class CastleUITheme
             return font;
         }
     }
-    // Numbers up to six digits are displayed verbatim. Only display changes.
     public static string Compact(long v)
     {
         if(v<1000000L)return v.ToString(CultureInfo.InvariantCulture);
@@ -83,8 +82,6 @@ public static class CastleUITheme
         img.sprite=sprite;img.color=color;img.raycastTarget=raycast;
         img.type=sprite!=null && sprite.border.sqrMagnitude>0?Image.Type.Sliced:Image.Type.Simple;return img;
     }
-    // The original action button and listeners stay in place. Only its label
-    // and non-interactive price graphics are arranged inside the button.
     public static void PriceButton(Button button,TMP_Text caption,string action,long? price,bool emerald=false,bool inline=false)
     {
         if(button==null||caption==null)return;
@@ -102,7 +99,6 @@ public static class CastleUITheme
         string digits=price.Value.ToString("N0",CultureInfo.CurrentCulture);
         if(inline)
         {
-            // E.g. "Купить: 20 [gem]" in one line.
             if(value!=null)value.gameObject.SetActive(false);
             caption.text=action+": "+digits;
             Zone(caption.rectTransform,.025f,.05f,.78f,.90f);
@@ -222,42 +218,37 @@ public static class CastleUITheme
     public static void HeroCard(HeroPanelController h,Hero hero,bool empty)
     {
         Panel(h.gameObject);
-        // The existing panel image is disabled for an empty slot, not its Back button.
-        h.GetComponent<Image>().enabled=!empty;
+        KeepFinish.Panel(h.transform as RectTransform);
+        h.GetComponent<Image>().enabled=true;
+        var prompt=Rect(h.transform,"EmptySlotHint",new Vector2(.08f,.39f),new Vector2(.92f,.61f),Vector2.zero,Vector2.zero);
+        prompt.gameObject.SetActive(empty);
+        if(empty)Label(prompt,"Hint","Выберите героя из списка",19,Gold);
         var back=Back(h.gameObject);
-        if(back!=null)
-        {
+        if(back!=null){
             StyleButton(back);
-            var list=h.heroListPanel!=null?h.heroListPanel.transform as RectTransform:null;
-            if(list!=null && empty)
-            {
-                // Directly to the left of the list, flush to its edge, even in empty-slot mode.
-                var corners=new Vector3[4];list.GetWorldCorners(corners);
-                var own=h.transform as RectTransform;
-                var local=own.InverseTransformPoint(corners[1]);
-                var rect=back.transform as RectTransform;
-                rect.anchorMin=rect.anchorMax=new Vector2(.5f,.5f);rect.pivot=new Vector2(1,1);
-                rect.sizeDelta=new Vector2(100,30);
-                rect.localPosition=new Vector3(local.x,local.y,0);
-            }
-            else Place(back.transform as RectTransform,new Vector2(0,1),new Vector2(0,1),new Vector2(-100,-34),new Vector2(0,-4));
+            Place(back.transform as RectTransform,new Vector2(0,1),new Vector2(0,1),new Vector2(-100,-34),new Vector2(0,-4));
         }
         if(h.heroListPanel!=null)
         {
             Panel(h.heroListPanel);
+            var roster=h.heroListPanel.transform as RectTransform;
+            KeepFinish.Panel(roster);
+            var inlay=roster.Find("SlateInlay");
+            if(inlay && !inlay.GetComponent<LayoutElement>())inlay.gameObject.AddComponent<LayoutElement>().ignoreLayout=true;
             foreach(var b in h.heroListPanel.GetComponentsInChildren<Button>(true))
             {
                 StyleButton(b);
                 Hero listed=b.name=="BowMasterListButton"?h.bowMaster:b.name=="VictoriaListButton"?h.victoria:b.name=="CrossbowmanListButton"?h.crossbowman:b.name=="FireMageListButton"?h.fireMage:b.name==BeastMaster.Title+"ListButton"?h.beastHero:b.name==ShadowMage.Title+"ListButton"?h.shadeCasterHero:b.name==Necromancer.Title+"ListButton"?h.necroHero:b.name==VoidSummoner.Title+"ListButton"?h.voidHero:b.name==StormMage.Name+"ListButton"?h.stormMage:b.name==IceMageSetup.Name+"ListButton"?h.iceMage:SupportHeroSetup.FindByButton(b.name);
                 if(listed==null)continue;
                 var r=Rect(b.transform,"ListPortrait",new Vector2(0,0),new Vector2(.19f,1),new Vector2(8,3),new Vector2(-3,-3));
-                var image=ImageAt(r,Color.white,listed.IsBeast?BeastArt.Portrait(listed.Pack.Stage):listed.IsShadeCaster?UmbraArt.Form(listed.ShadeCaster.Stage,false):listed.IsNecro?GraveArt.Form(listed.Necro.Stage,false):listed.IsVoid?RiftArt.Portrait(true,listed.VoidUnit.Stage):listed.IsStorm?RiftArt.Portrait(false,listed.Storm.Stage):UIPortraitTrim.Visible(listed.readySprite!=null?listed.readySprite:listed.BaseReady));image.preserveAspect=true;image.type=Image.Type.Simple;
+                var towerSprite=TowerMiniature.Get(listed);
+                if(!towerSprite)towerSprite=listed.readySprite?listed.readySprite:listed.BaseReady;
+                var image=ImageAt(r,Color.white,UIPortraitTrim.Visible(towerSprite));
+                image.preserveAspect=true;image.type=Image.Type.Simple;
                 var t=b.GetComponentInChildren<TMP_Text>(true);
                 if(t!=null)
                 {
-                    // Use the actual clean hero name: the authored Crossbowman
-                    // label contained a trailing newline, moving it above centre.
-                    t.text=listed.heroName.Trim();
+                    t.text=Hero.EnglishName(listed.heroName.Trim());
                     Place(t.rectTransform,new Vector2(.22f,0),Vector2.one,Vector2.zero,new Vector2(-8,0));
                     StyleText(t,23,Ivory,TextAlignmentOptions.Center);
                     t.margin=Vector4.zero;
@@ -288,7 +279,7 @@ public static class CastleUITheme
             float y=.677f-.329f*count;
             var row=Rect(block,"Spell"+count++,new Vector2(0,y),new Vector2(1,y+.315f),Vector2.zero,Vector2.zero);
             row.gameObject.SetActive(true);
-            ImageAt(row,new Color(.07f,.108f,.16f));
+            ImageAt(row,Color.clear);
             RectTransform Slot(string key,float x,float w)=>Rect(row,key,new Vector2(x,.025f),new Vector2(x+w,.975f),Vector2.zero,Vector2.zero);
             var glyph=ImageAt(Slot("Skill",.006f,.146f),Color.white,custom?custom:icon>=0?RiftArt.Icon(icon):null);
             glyph.preserveAspect=true;glyph.enabled=icon>=0;
@@ -299,16 +290,16 @@ public static class CastleUITheme
         }
         if(h.IsShadeCaster&&h.ShadeCaster){
             Entry(13,h.ShadeCaster.Mana,ShadowMage.Cooldown);
-            Entry(12,0,ShadowMage.Period);
+            Entry(12,0,h.ShadeCaster.Period);
         }else if(h.IsNecro&&h.Necro){
             Entry(9,0,Necromancer.Period);
             if(h.Necro.Stage==1)Entry(11,h.Necro.Mana,Necromancer.Cooldown);
         }else if(h.IsVoid&&h.VoidUnit){
-            Entry(12,VoidSummoner.Mana,VoidSummoner.Cooldown);
+            Entry(12,h.VoidUnit.Mana,VoidSummoner.Cooldown);
             Entry(10,0,h.VoidUnit.Interval);
             if(h.VoidUnit.Stage==2)Entry(13,0,VoidSummoner.EchoInterval);
         }else if(h.IsStorm&&h.Storm)Entry(h.Storm.Stage==3?6:5,h.Storm.Mana,h.Storm.Cooldown);
-        else if(h.IsIceMage&&h.Ice)Entry(7,h.Ice.Stats.Mana,h.Ice.Stats.Cooldown,FrostArt.Fx(h.Ice.Stage==1||h.Ice.Stage==2?4:3));
+        else if(h.IsIceMage&&h.Ice)Entry(7,h.Ice.ManaCost,h.Ice.Stats.Cooldown,FrostArt.Fx(h.Ice.Stage==1||h.Ice.Stage==2?4:3));
         else if(h.IsFireMage&&h.FireMagic)Entry(0,h.FireMagic.ManaFor(h.fireActiveEvolution),h.FireMagic.CooldownFor(h.fireActiveEvolution),h.fireActiveEvolution==4?h.FireMagic.dragonSprite:h.FireMagic.meteorSprite);
         else if(h.IsThunder)Entry(h.crossbowActiveEvolution==4?11:4,ThunderCombat.ManaFor(h.crossbowActiveEvolution),ThunderCombat.CooldownFor(h.crossbowActiveEvolution));
         else if(h.IsSupport&&h.Support&&h.Support.stage==2)Entry(14,h.Support.ManaCost,SupportHero.Cooldown,h.Support.IsGold?Icon(false):SupportMarkVisual.Book());
@@ -321,16 +312,17 @@ public static class CastleUITheme
         var block=Rect(panel.transform,"HeroStatRows",new Vector2(.51f,.50f),new Vector2(.96f,.76f),Vector2.zero,Vector2.zero);
         block.gameObject.SetActive(!empty && hero!=null);
         if(empty||hero==null)return;
-        string[] names={(hero.IsStorm||hero.IsFireMage||hero.IsIceMage||hero.IsThunder)?"Маг. урон":"Урон","Интервал атаки"};
-        string[] values={Mathf.RoundToInt(hero.EffectiveDamage).ToString(),hero.EffectiveAttackCooldown.ToString("0.##")+" с"};
+        string[] names={"Урон","Интервал атаки"};
+        string[] values={hero.EffectiveDamage.ToString("0.##"),hero.EffectiveAttackCooldown.ToString("0.##")+" с"};
+        if(hero.IsThunder)values[0]=hero.DisplayDamage.ToString("0.##");
         if(hero.IsBeast){
             names[0]="Урон медведя";values[0]=hero.Pack.Power(0).ToString();
             names[1]=hero.Pack.Stage==0?"Интервал атаки":hero.Pack.Stage==1?"Урон кабана":"Кабан / ястреб";
             values[1]=hero.Pack.Stage==0?"1 с":hero.Pack.Power(1).ToString()+(hero.Pack.Stage==2?" / "+hero.Pack.Power(2):"");
         }else if(hero.IsShadeCaster&&hero.ShadeCaster){
             names[0]="Крик за 0,25 с";names[1]="Поглощение";
-            values[0]=(hero.ShadeCaster.Stage+1)+"% ХП";values[1]=hero.ShadeCaster.Stage==0?"1 цель":"3 цели";
-            if(hero.ShadeCaster.Stage>0){names[1]="ХП и урон союз.";values[1]=(hero.ShadeCaster.Ratio*100).ToString("0.#")+"%";}
+            values[0]=ShadowMage.CryPercent(hero.ShadeCaster.Stage).ToString("0.##").Replace('.',',')+"% ХП";values[1]=hero.ShadeCaster.Stage==0?"1 цель":"3 цели";
+            if(hero.ShadeCaster.Stage>0){names[1]="Сила теней";values[1]=(hero.ShadeCaster.Ratio*100).ToString("0.#").Replace('.',',')+"%";}
         }else if(hero.IsNecro&&hero.Necro){
             names[0]="ХП мечника";names[1]="Урон мечника";
             values[0]=hero.Necro.Health(false).ToString();values[1]=hero.Necro.Damage(false).ToString();
@@ -348,7 +340,7 @@ public static class CastleUITheme
             var row=Rect(block,"Stat"+i,new Vector2(0,y),new Vector2(1,y+.43f),Vector2.zero,Vector2.zero);
             row.gameObject.SetActive(!supportOnly||i==0||countBoss);
             if(!row.gameObject.activeSelf)continue;
-            ImageAt(row,i==0?new Color(.12f,.16f,.20f):new Color(.085f,.12f,.16f));
+            ImageAt(row,Color.clear);
             var key=Rect(row,"Label",new Vector2(.025f,.05f),new Vector2(.62f,.95f),Vector2.zero,Vector2.zero);
             var val=Rect(row,"Value",new Vector2(.64f,.05f),new Vector2(.975f,.95f),Vector2.zero,Vector2.zero);
             Label(key,"Label",names[i],17,Ivory,TextAlignmentOptions.Left);
@@ -357,7 +349,7 @@ public static class CastleUITheme
     }
     public static void CastleCard(CastleUpgradePanelController p)
     {
-        Panel(p.gameObject);Put(Back(p.gameObject),.02f,.89f,.24f,.10f);
+        Panel(p.gameObject);KeepFinish.Panel((RectTransform)p.transform);Put(Back(p.gameObject),.02f,.89f,.24f,.10f);
         Put(p.titleText,.27f,.81f,.70f,.12f,25,Gold,TextAlignmentOptions.Center);
         var sr=p.castle!=null?p.castle.GetComponent<SpriteRenderer>():null;
         if(sr==null && p.castle!=null)sr=p.castle.GetComponentInChildren<SpriteRenderer>();
@@ -373,7 +365,7 @@ public static class CastleUITheme
     }
     public static void ArcherCard(CityArcherPanelController p)
     {
-        Panel(p.gameObject);Put(Back(p.gameObject),.02f,.89f,.24f,.10f);
+        Panel(p.gameObject);KeepFinish.Panel((RectTransform)p.transform);Put(Back(p.gameObject),.02f,.89f,.24f,.10f);
         Put(p.titleText,.26f,.78f,.71f,.19f,23,Gold,TextAlignmentOptions.Center);
         var unit=p.manager!=null && p.manager.cityArcherPrefab!=null?p.manager.cityArcherPrefab.GetComponent<CityArcherUnit>():null;
         Portrait(p.gameObject,unit!=null?unit.readySprite:null,true);

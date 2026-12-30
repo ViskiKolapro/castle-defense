@@ -148,8 +148,6 @@ public static class ForestTools
         Debug.Log(label+" · Ошибок "+errors+". Предметов "+found+"/3. Активных лучников "+troops+
             ". Активных духов "+spirits+". Персонажи проверяются только в Play, пока видны на поле.");
     }
-    // Optional, read-only inventory. A matching file hash does not imply that
-    // two asset GUIDs or their import settings are interchangeable.
     [MenuItem(Menu+"21 - Audit assets (CSV)")]
     static void Audit10()
     {
@@ -230,7 +228,6 @@ public static class ForestTools
         Undo.CollapseUndoOperations(group);
         var yard=layout.transform.Find("Yard");
         if(yard)Selection.activeGameObject=yard.gameObject;
-        // Re-enable the existing editor preview when Test08 is installed.
         PaintedGamePreview.EnableForTest08();
         CheckWatch();
     }
@@ -376,7 +373,7 @@ public static class ForestTools
             Verify(Resources.Load<Texture2D>("Enemies/"+key)||Resources.Load<Sprite>("Enemies/"+key),"Нет Enemies/"+key);
         int cycle=wave.bossEveryWaves;
         Verify(cycle>0,"Волны боссов отключены.");
-        if(cycle>0)Debug.Log("Test04 — плановый босс в конце спавна волны "+((wave.currentWave+cycle-1)/cycle*cycle)+".");
+        if(cycle>0)Debug.Log("Test04 — плановый босс в конце спавна волны "+Mathf.Max(10,(wave.currentWave+cycle-1)/cycle*cycle)+".");
         for(int stage=0;stage<=4;stage++)
         {
             var form=IceBalance.For(stage);

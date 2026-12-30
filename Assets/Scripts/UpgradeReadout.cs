@@ -4,7 +4,6 @@ using System.Text.RegularExpressions;
 using System.Globalization;
 using System.Collections.Generic;
 
-// Only text interpolates. The purchase, button costs and save use actual values.
 public sealed class UpgradeReadout:MonoBehaviour {
     static readonly Regex Number=new Regex(@"[0-9]+(?:[.,][0-9]+)?");
     static readonly CultureInfo Culture=CultureInfo.InvariantCulture;

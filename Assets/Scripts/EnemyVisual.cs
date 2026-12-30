@@ -4,12 +4,11 @@ using UnityEngine.Rendering;
 
 public enum EnemyAppearance { Normal, Fast, Tank, BossA, BossB }
 
-// Only presentation. Combat, rewards and prefab collision geometry stay in Enemy.
 public sealed class EnemyVisual : MonoBehaviour
 {
     static readonly Dictionary<EnemyAppearance,Sprite> cache=new Dictionary<EnemyAppearance,Sprite>();
     OrcRig rig;
-    BattleParts parts;
+    internal bool SetShock(float strength,float seed)=>rig!=null&&rig.SetShock(strength,seed);
     static Sprite shadowSprite;
     static uint spawnSequence;
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -32,7 +31,6 @@ public sealed class EnemyVisual : MonoBehaviour
     public bool Heavy => appearance==EnemyAppearance.Tank||appearance==EnemyAppearance.BossA||appearance==EnemyAppearance.BossB;
     public float WallReach {get;private set;}
     public float Height => ready?height:0f;
-    // Visual scale must not shift lane centres, collider origins or spell targets.
     public float FootOffset => ready?originalHeight*.5f:0f;
     public float HeadY => FootY+height;
     public Bounds DisplayBounds => render!=null&&render.sprite!=null?render.bounds:new Bounds(transform.position,Vector3.one);
@@ -63,7 +61,6 @@ public sealed class EnemyVisual : MonoBehaviour
     }
     public static void Warmup()
     {
-        BattleParts.Ready();
         foreach(EnemyAppearance k in System.Enum.GetValues(typeof(EnemyAppearance)))Art(k);
         MakeShadow();
     }
@@ -77,7 +74,6 @@ public sealed class EnemyVisual : MonoBehaviour
         for(int y=0;y<h;y++)for(int x=0;x<w;x++)
         {
             float a=(x+.5f-w*.5f)/(w*.5f), b=(y+.5f-h*.5f)/(h*.5f);
-            // One shared sprite: diffuse penumbra and denser contact band.
             float d=a*a+b*b;
             float alpha=.39f*Mathf.Pow(Mathf.Clamp01(1-d),1.35f)+.24f*Mathf.Exp(-3.7f*a*a-11*b*b);
             p[y*w+x]=new Color32(35,23,20,(byte)Mathf.RoundToInt(255*alpha));
@@ -94,15 +90,11 @@ public sealed class EnemyVisual : MonoBehaviour
         original=GetComponent<SpriteRenderer>();
         if(original==null||art==null)return false;
         float h=Mathf.Max(.1f,road!=null?road.roadHeight:4f);
-        // Readable sizes relative to actual road width, not the camera resolution.
         float ratio=kind==EnemyAppearance.Fast?.145f:kind==EnemyAppearance.Tank?.23f:
             (kind==EnemyAppearance.BossA||kind==EnemyAppearance.BossB)?.43f:.18f;
         originalHeight=h*ratio;
         height=Heavy?OldTank(h)*(kind==EnemyAppearance.Tank?2:4):originalHeight*1.5f;
-        // Fixed attack reach from the rest pose, independent of the swing animation.
         WallReach=height*Mathf.Max(.05f,(-art.bounds.min.x/art.bounds.size.y)-.075f);
-        // Longer heavy steps and a quick, light goblin run. Phase follows actual
-        // travelled distance, including chill, lane shifts and 3x battle speed.
         float nominalSpeed=Mathf.Max(.05f,TryGetComponent<Enemy>(out var unit)?unit.moveSpeed:2f);
         float cycle=kind==EnemyAppearance.Fast?.48f:kind==EnemyAppearance.Tank?.86f:
             (kind==EnemyAppearance.BossA||kind==EnemyAppearance.BossB)?1.0f:.66f;
@@ -131,13 +123,10 @@ public sealed class EnemyVisual : MonoBehaviour
         shade.transform.localScale=new Vector3(height*(Heavy?1.03f:.88f)/sx,height*(Heavy?.245f:.21f)/(sy*shadow.sprite.bounds.size.y),1);
         shadowScale=shade.transform.localScale;
         original.sortingOrder=RoadDepth.ReferenceOrder;
-        original.forceRenderingOff=true; // The original renderer still provides stable bounds to combat code.
+        original.forceRenderingOff=true; 
         ready=true;Show(art);
-        if(kind==EnemyAppearance.Normal)
-            parts=BattleParts.Attach(render,art.bounds.size.y);
-        if(parts)parts.Orc(Heavy,0,phase,false,0,0,0,0,false);
-        else rig=OrcRig.Create(figure,render,kind);
-        if(!parts&&rig==null)Debug.LogWarning("OrcSkin.shader недоступен. Используется исходный спрайт.",this);
+        rig=OrcRig.Create(figure,render,kind);
+        if(rig==null)Debug.LogWarning("OrcSkin.shader недоступен. Используется исходный спрайт.",this);
         CastleWorld.Bind(render,kind==EnemyAppearance.BossA||kind==EnemyAppearance.BossB ? CastleWorld.Kind.Boss : CastleWorld.Kind.Orc,feet);
         return true;
     }
@@ -150,7 +139,6 @@ public sealed class EnemyVisual : MonoBehaviour
     public void Windup(bool value,float progress=0f){winding=value;windProgress=value?Mathf.Clamp01(progress):0f;}
     public void Strike(float cadence)
     {
-        // Advance only on an actual hit event, never on interrupted preparation.
         currentKick=appearance==EnemyAppearance.Tank&&nextKick;
         nextKick=appearance==EnemyAppearance.Tank&&!currentKick;
         winding=false;windProgress=0f;strikeAge=0f;strikeFresh=true;
@@ -159,12 +147,45 @@ public sealed class EnemyVisual : MonoBehaviour
     float poseHit=-100;
     public void Hit()
     {
-        // Continuous DOTs and very dense volleys must not restart the same flinch each frame.
         if(Time.time-lastHit<.28f)return;
         lastHit=Time.time;poseHit=MotionPass.Now;
     }
-    public void Death()
+    bool finalFall,landed;
+    float ageOfFall,sideOfFall;
+    void LastPose(float dt){
+        ageOfFall+=Time.unscaledDeltaTime;
+        bool boss=appearance==EnemyAppearance.BossA||appearance==EnemyAppearance.BossB;
+        float duration=boss?.82f:appearance==EnemyAppearance.Tank?.66f:appearance==EnemyAppearance.Fast?.39f:.51f;
+        float t=Mathf.Clamp01(ageOfFall/duration);
+        float stagger=Mathf.Sin(Mathf.PI*Mathf.Clamp01(t/.43f));
+        float down=Mathf.Clamp01((t-.16f)/.84f);
+        float roll=down*down*(1.6f-.6f*down);
+        float bounce=Mathf.Sin(Mathf.PI*Mathf.Clamp01((ageOfFall-duration)/.14f));
+        if(!landed&&t>=1){
+            landed=true;
+            EnemyFootDust.Emit(feet.position+Vector3.right*sideOfFall*height*.35f,height,original,sideOfFall>0);
+        }
+        float opacity=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(boss?1.16f:1.02f,1.58f,ageOfFall));
+        rig?.Animate(dt,phase,false,0,0,0,stagger);
+        float xs=Mathf.Max(.001f,Mathf.Abs(feet.lossyScale.x));
+        float ys=Mathf.Max(.001f,Mathf.Abs(feet.lossyScale.y));
+        motion.localPosition=new Vector3(sideOfFall*height*(.055f*stagger+.055f*roll)/xs,
+            height*(.06f*roll-.04f*stagger)/ys,0);
+        motion.localRotation=Quaternion.Euler(0,0,-sideOfFall*(6*stagger+86*roll-3*bounce));
+        motion.localScale=new Vector3(LookRight?-1:1,1-.11f*stagger-.07f*roll,1);
+        render.color=new Color(1,1,1,opacity);
+        rig?.Colorize(render.color);
+        if(shadow){
+            shadow.transform.position=feet.position+Vector3.right*sideOfFall*height*.43f*roll;
+            shadow.transform.localScale=Vector3.Scale(shadowScale,new Vector3(1+.34f*roll,1,1));
+            shadow.color=new Color(1,1,1,opacity);
+        }
+    }
+    public void Death(bool last=false)
     {
+        finalFall=last;landed=false;ageOfFall=0;
+        sideOfFall=1;
+        if(last&&Camera.main&&Camera.main.WorldToViewportPoint(feet.position+Vector3.right*height).x>.98f)sideOfFall=-1;
         dyingAt=Time.time;moving=winding=false;
     }
     void Show(Sprite sprite)
@@ -173,8 +194,6 @@ public sealed class EnemyVisual : MonoBehaviour
         render.sprite=sprite;
         float sx=Mathf.Max(.0001f,Mathf.Abs(feet.lossyScale.x));
         float sy=Mathf.Max(.0001f,Mathf.Abs(feet.lossyScale.y));
-        // Each draw is anchored at the foot pivot. Fit all poses to a common
-        // height, keeping their aspect ratio rather than stretching the character.
         float scale=height/Mathf.Max(.01f,sprite.bounds.size.y);
         figure.localScale=new Vector3(scale/sx,scale/sy,1);
     }
@@ -198,38 +217,38 @@ public sealed class EnemyVisual : MonoBehaviour
         if(dt<=0f)return;
         if(dyingAt>=0f)
         {
-            float u=Mathf.Clamp01((Time.time-dyingAt)/.28f);
+            if(finalFall){LastPose(dt);return;}
+            float age=Time.time-dyingAt;
+            float u=Mathf.Clamp01(age/.28f);
             float fall=Mathf.SmoothStep(0f,1f,u);
             motion.localRotation=Quaternion.Euler(0,0,-68f*fall);
             motion.localScale=new Vector3(1f+.04f*fall,1f-.13f*fall,1f);
+
             render.color=new Color(1f,1f,1f,1f-Mathf.SmoothStep(0f,1f,u));
-            rig?.Colorize(render.color);if(parts)parts.Tint(render.color);
+            rig?.Colorize(render.color);
             if(shadow!=null)shadow.color=new Color(1f,1f,1f,1f-u);
             return;
         }
-        // Hard immobilisation freezes the exact current pose, not an idle snap.
         float hit=MotionPass.Now-poseHit;
         if(Depth>0){
             float f=1-Mathf.Clamp01(Depth);
             motion.localScale=new Vector3((LookRight?-1:1)*Mathf.Sqrt(f),f,1);
             motion.localRotation=Quaternion.Euler(0,0,12*Mathf.Sin(Depth*9));
             if(shadow)shadow.color=new Color(1,1,1,f);
-            if(parts)parts.Orc(Heavy,dt,phase,false,0,0,0,Mathf.Clamp01(Depth*3),false);
             rig?.Animate(dt,phase,false,0,0,0,0,Mathf.Clamp01(Depth*3));
             render.color=Returned?new Color(1.4f,.22f,.26f):Color.white;
-            rig?.Colorize(render.color);if(parts)parts.Tint(render.color);return;
+            rig?.Colorize(render.color);return;
         }
         if(frozen)
         {
             distanceSinceTick=0f;
             render.color=Color.Lerp(new Color(1.6f,.67f,.48f,1f),Returned?new Color(1.4f,.22f,.26f):Mad?new Color(.88f,.52f,1):Color.white,Mathf.Clamp01(hit/.15f));
-            rig?.Colorize(render.color);if(parts)parts.Tint(render.color);
+            rig?.Colorize(render.color);
             return;
         }
-        // Preserve world displacement. Bound the skeletal cadence and lengthen the stride.
-        float cycles=distanceSinceTick/Mathf.Max(.01f,parts?.48f*height:stride);
+        float cycles=distanceSinceTick/Mathf.Max(.01f,stride);
         float cap=Mathf.Min(.095f,Time.unscaledDeltaTime*(appearance==EnemyAppearance.Fast?3.15f:Heavy?1.75f:2.45f));
-        float advance=parts?Mathf.Min(cycles,Mathf.Min(.16f,Time.unscaledDeltaTime*4.2f)):Mathf.Min(cycles,cap);
+        float advance=Mathf.Min(cycles,cap);
         float reach=1f;
         float unwrapped=phase+advance;
         int contact=Mathf.FloorToInt(unwrapped*2f);
@@ -245,17 +264,13 @@ public sealed class EnemyVisual : MonoBehaviour
         float uStrike=Mathf.Clamp01(strikeAge/strikeLength);
         float recovery=1f-Mathf.SmoothStep(0f,1f,uStrike);
         float prepare=winding?Mathf.SmoothStep(0,1,windProgress):0;
-        // Windup starts coming down before the damage event, so the hand reaches
-        // the wall on the strike even when a frame spans several simulation ticks.
         float down=winding?Mathf.SmoothStep(0,1,Mathf.InverseLerp(.67f,1f,windProgress)):0;
         float impact=Mathf.Max(down,strikeFresh?1f:recovery);
         strikeFresh=false;
         float flinch=0;
         if(hit<.23f)flinch=Mathf.Sin(Mathf.PI*Mathf.Pow(Mathf.Clamp01(hit/.23f),.64f))*(1-.7f*impact);
         bool kick=winding?nextKick:currentKick;
-        if(parts)parts.Orc(Heavy,dt,phase,moving,prepare*(1-down),impact,flinch,0,kick);
         rig?.Animate(dt,phase,moving,reach*stride/height,prepare*(1-down),impact,flinch,0,kick);
-        // Never move the foot origin during a strike. The hips and spine absorb it.
         float lean=0,shift=0,lift=0,squash=1,damp=19;
         if(rig!=null){
             float load=prepare*(1-down);
@@ -264,7 +279,7 @@ public sealed class EnemyVisual : MonoBehaviour
             squash=1f;
             damp=32;
         }
-        if(!parts&&rig==null)
+        if(rig==null)
         {
             lean=(moving?wave*2:breathing*.48f)-4*prepare+6*impact-3*flinch;
             shift=height*(.04f*prepare-.07f*impact+.04f*flinch);
@@ -281,7 +296,7 @@ public sealed class EnemyVisual : MonoBehaviour
         motion.localRotation=Quaternion.Euler(0,0,leanNow);
         motion.localScale=new Vector3((LookRight?-1:1)*(1f+(1f-squashNow)*.35f),squashNow,1);
         render.color=Color.Lerp(new Color(1.6f,.67f,.48f,1f),Returned?new Color(1.4f,.22f,.26f):Mad?new Color(.88f,.52f,1):Color.white,Mathf.Clamp01(hit/.15f));
-        rig?.Colorize(render.color);if(parts)parts.Tint(render.color);
+        rig?.Colorize(render.color);
         if(shadow!=null)
         {
             float spread=moving?1f+.045f*(1f-weight):1f+.008f*breathing;

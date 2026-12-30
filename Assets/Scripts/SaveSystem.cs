@@ -34,6 +34,33 @@ public class SaveSystem : MonoBehaviour
         public int stormMask,stormStage;
         public int iceOwnedMask, iceStage;
         public int supportStage, supportCasts, supportPendingBoss;
+
+        static void Preserve(ref int mask, ref int stage, int previous, int equipped, int allowed)
+        {
+            if(stage>0 && stage<=3 && (allowed & (1<<stage))!=0) mask |= 1<<stage;
+            if(equipped>0 && equipped<=3 && (allowed & (1<<equipped))!=0) previous |= 1<<equipped;
+            previous &= allowed;
+            if(stage==0 && equipped>0 && equipped<=3 && (previous & ~mask & (1<<equipped))!=0)
+                stage=equipped;
+            mask |= previous;
+        }
+        public void PreservePurchases(HeroSave old)
+        {
+            if(old==null || old.heroName!=heroName)return;
+            if(heroName=="Treasurer"||heroName=="Lorekeeper"){
+                support2 |= old.support2;
+                support1 |= old.support1 || support2;
+                isPurchased |= old.isPurchased || support1;
+                if(old.isPurchased)heroLevel=Math.Max(old.heroLevel,heroLevel);
+            }
+            if(!isPurchased)return;
+            Preserve(ref stormMask,ref stormStage,old.stormMask,old.stormStage,14);
+            Preserve(ref voidMask,ref voidStage,old.voidMask,old.voidStage,6);
+            Preserve(ref necroMask,ref necroStage,old.necroMask,old.necroStage,2);
+            Preserve(ref shadeCasterMask,ref shadeCasterStage,old.shadeCasterMask,old.shadeCasterStage,6);
+            Preserve(ref packMask,ref packStage,old.packMask,old.packStage,6);
+        }
+
     }
 
     [Serializable] public class SquadSave
@@ -47,6 +74,8 @@ public class SaveSystem : MonoBehaviour
     [Serializable] public class SaveData
     {
         public int saveVersion = 13;
+        public bool cityRecruitment25, thunderPrice36;
+        public long goldCarry,xpCarry,markedGoldCarry,markedXpCarry;
         public long gold;
         public int emeralds;
         public int playerLevel;
@@ -72,7 +101,6 @@ public class SaveSystem : MonoBehaviour
 
     IEnumerator Start()
     {
-        // Let all scene Start() methods build their normal runtime objects first.
         yield return null;
 
         if (progress == null) progress = PlayerProgress.Instance;
@@ -104,6 +132,12 @@ public class SaveSystem : MonoBehaviour
 
         SaveData d = new SaveData
         {
+            cityRecruitment25 = true,
+            thunderPrice36 = true,
+            goldCarry = progress.goldCarry,
+            xpCarry = progress.xpCarry,
+            markedGoldCarry = progress.markedGoldCarry,
+            markedXpCarry = progress.markedXpCarry,
             gold = progress.gold,
             emeralds = progress.emeralds,
             playerLevel = progress.level,
@@ -124,7 +158,7 @@ public class SaveSystem : MonoBehaviour
         foreach (Hero h in heroes)
         {
             if (h == null || string.IsNullOrWhiteSpace(h.heroName)) continue;
-            d.heroes.Add(new HeroSave
+            var record=new HeroSave
             {
                 heroName = h.heroName,
                 heroLevel = h.heroLevel,
@@ -145,18 +179,31 @@ public class SaveSystem : MonoBehaviour
                 crossbowThunder2Purchased = h.crossbowThunder2Purchased,
                 crossbowActiveEvolution = h.crossbowActiveEvolution,
                 fireMagic1Purchased=h.fireMagic1Purchased, fireMagic2Purchased=h.fireMagic2Purchased, firePhysical1Purchased=h.firePhysical1Purchased, firePhysical2Purchased=h.firePhysical2Purchased, fireActiveEvolution=h.fireActiveEvolution,
-                packMask=h.IsBeast?h.Pack.Mask:0,packStage=h.IsBeast?h.Pack.Stage:0,
+                packMask=h.IsBeast&&h.Pack?h.Pack.Mask:0,packStage=h.IsBeast&&h.Pack?h.Pack.Stage:0,
                 shadeCasterMask=h.IsShadeCaster&&h.ShadeCaster?h.ShadeCaster.Mask:0,shadeCasterStage=h.IsShadeCaster&&h.ShadeCaster?h.ShadeCaster.Stage:0,
                 necroMask=h.IsNecro&&h.Necro?h.Necro.Mask:0,necroStage=h.IsNecro&&h.Necro?h.Necro.Stage:0,
                 voidMask=h.IsVoid&&h.VoidUnit?h.VoidUnit.Mask:0,voidStage=h.IsVoid&&h.VoidUnit?h.VoidUnit.Stage:0,
                 stormMask=h.IsStorm&&h.Storm?h.Storm.Mask:0,stormStage=h.IsStorm&&h.Storm?h.Storm.Stage:0,
                 iceOwnedMask=h.IsIceMage&&h.Ice!=null?h.Ice.OwnedMask:0,iceStage=h.IsIceMage&&h.Ice!=null?h.Ice.Stage:0,
                 support1=h.Support!=null&&h.Support.owned1,support2=h.Support!=null&&h.Support.owned2,supportStage=h.Support!=null?h.Support.stage:0,supportCasts=h.Support!=null?h.Support.casts:0,supportPendingBoss=h.Support!=null?h.Support.pendingBoss:0
-            });
+            };
+            if(loadedHeroes.TryGetValue(h.heroName,out var old)){
+                if(h.IsSupport && old.isPurchased && (!h.Support || !h.isPurchased))record=old;
+                else record.PreservePurchases(old);
+            }
+            if(h.IsSupport){
+                int index=d.heroes.FindIndex(x=>x.heroName==h.heroName);
+                if(index>=0){
+                    var duplicate=d.heroes[index];
+                    if(duplicate.isPurchased&&(!record.isPurchased||duplicate.isInstalled&&!record.isInstalled)){
+                        duplicate.PreservePurchases(record);continue;
+                    }
+                    record.PreservePurchases(duplicate);d.heroes.RemoveAt(index);
+                }
+            }
+            d.heroes.Add(record);
         }
 
-        // A missing runtime hero is not an instruction to erase that hero.
-        // Preserve its entire entry, including purchased evolutions and level.
         foreach (var entry in loadedHeroes)
         {
             if (!d.heroes.Exists(h => h.heroName == entry.Key))
@@ -172,8 +219,6 @@ public class SaveSystem : MonoBehaviour
 
         try
         {
-            // Write the new save to a temporary file first so a crash cannot
-            // truncate the existing save. Keep the previous session's save.
             string tempPath = SavePath + ".tmp";
             File.WriteAllText(tempPath, JsonUtility.ToJson(d, true));
             if (File.Exists(SavePath))
@@ -194,12 +239,22 @@ public class SaveSystem : MonoBehaviour
             loadedHeroes.Clear();
             foreach (var h in d.heroes)
                 if (h != null && !string.IsNullOrWhiteSpace(h.heroName))
+                {
+                    h.PreservePurchases(h);
                     loadedHeroes[h.heroName] = h;
+                }
         }
         catch (Exception e)
         {
             Debug.LogWarning("Save failed: " + e.Message);
         }
+    }
+
+    static int RecruitCredit(SquadSave squad)
+    {
+        if (squad == null || !squad.purchased || squad.level != 3 || squad.archerCount != 3)
+            return 0;
+        return 10;
     }
 
     public void Load()
@@ -213,13 +268,21 @@ public class SaveSystem : MonoBehaviour
         try
         {
             SaveData d = JsonUtility.FromJson<SaveData>(File.ReadAllText(SavePath));
-            if (d == null || d.heroes == null) return;
+            if (d == null || d.heroes == null || d.saveVersion>new SaveData().saveVersion)
+                throw new InvalidDataException("Unsupported save data");
             foreach (var h in d.heroes)
                 if (h != null && !string.IsNullOrWhiteSpace(h.heroName))
+                {
+                    h.PreservePurchases(h);
                     loadedHeroes[h.heroName] = h;
+                }
 
+            progress.goldCarry = d.goldCarry;
+            progress.xpCarry = d.xpCarry;
+            progress.markedGoldCarry = d.markedGoldCarry;
+            progress.markedXpCarry = d.markedXpCarry;
             progress.gold = Math.Max(0L, d.gold);
-            progress.emeralds = Mathf.Max(0, d.emeralds);
+            progress.emeralds = d.thunderPrice36 ? d.emeralds : Mathf.Max(0,d.emeralds);
             progress.level = Mathf.Max(1, d.playerLevel);
             progress.currentExperience = Mathf.Max(0, d.currentExperience);
 
@@ -228,14 +291,13 @@ public class SaveSystem : MonoBehaviour
             {
                 waves.currentWave = Mathf.Max(1, d.currentWave);
                 waves.lastCompletedWave = Mathf.Max(0, d.lastCompletedWave);
-                // SaveSystem loads after WaveSpawner.Start(), so refresh the already-created HUD text now.
                 waves.UpdateWaveText();
             }
 
             Castle castle = FindAnyObjectByType<Castle>();
             if (castle != null)
             {
-                castle.castleLevel = Mathf.Max(1, d.castleLevel);
+                castle.castleLevel = Mathf.Clamp(d.castleLevel,1,Castle.LevelCap);
                 castle.ApplyLevelStats(true);
             }
 
@@ -243,24 +305,27 @@ public class SaveSystem : MonoBehaviour
             foreach (Hero h in heroes)
             {
                 HeroSave hs = d.heroes.Find(x => x != null && x.heroName == h.heroName);
+                if(h.IsSupport&&hs!=null){
+                    foreach(var other in d.heroes){
+                        if(other==null||other==hs||other.heroName!=h.heroName)continue;
+                        if(other.isPurchased&&(!hs.isPurchased||other.isInstalled&&!hs.isInstalled)){
+                            other.PreservePurchases(hs);hs=other;
+                        }else hs.PreservePurchases(other);
+                    }
+                    hs.PreservePurchases(hs);
+                }
                 if (hs == null) continue;
-                // Scene/Inspector stores level-1 damage. Save stores the level, so rebuild
-                // permanent damage from that baseline instead of leaving it at level-1 damage.
-                float levelOneDamage = h.damage - Mathf.Max(0, h.heroLevel - 1) * h.damagePerLevel;
-                h.heroLevel = Mathf.Clamp(hs.heroLevel, 1, h.maxHeroLevel);
-                h.damage = levelOneDamage + Mathf.Max(0, h.heroLevel - 1) * h.damagePerLevel;
+                float baseDamage = h.damage - (h.levelLoaded37 ? h.heroLevel*h.damagePerLevel : 0f);
+                h.levelLoaded37=true;
+                h.heroLevel = hs.isPurchased ? Mathf.Clamp(hs.heroLevel,0,h.maxHeroLevel) : 0;
+                h.damage = baseDamage+h.heroLevel*h.damagePerLevel;
+                h.ApplyArcherBalance();
                 h.isPurchased = hs.isPurchased;
                 h.installedSlot = hs.isInstalled ? Mathf.Clamp(hs.installedSlot, 1, HeroSlotManager.TotalSlots) : 0;
                 h.SetInstalled(hs.isInstalled);
                 h.evolution1Purchased = hs.evolution1Purchased || hs.evolution2Purchased;
                 h.evolution2Purchased = hs.evolution2Purchased;
-                // Backward compatibility: active evolution was introduced after older saves
-                // were already using saveVersion 2. Treat every pre-v3 save as legacy so an
-                // already purchased Bow Master evolution cannot silently become unequipped.
                 int loadedEvolution = hs.activeEvolution;
-                // v4 repairs saves written by the first Victoria patch: those saves could
-                // preserve Bow Master ownership but accidentally write activeEvolution=0.
-                // From v4 onward 0 is a real, intentional unequipped state and is preserved.
                 if (d.saveVersion < 5 && loadedEvolution == 0 && h.heroName == "Bow Master")
                 {
                     if (hs.evolution2Purchased) loadedEvolution = 2;
@@ -272,10 +337,6 @@ public class SaveSystem : MonoBehaviour
                 h.victoriaBlueEvolution1Purchased = hs.victoriaBlueEvolution1Purchased || hs.victoriaBlueEvolution2Purchased;
                 h.victoriaBlueEvolution2Purchased = hs.victoriaBlueEvolution2Purchased;
                 int loadedVictoriaEvolution = hs.victoriaActiveEvolution;
-                // v6 repairs Victoria saves from the broken evolution patch where ownership
-                // could survive but activeEvolution was written/read back as 0. For older
-                // saves restore the strongest owned evolution. From v6 onward 0 remains an
-                // intentional unequipped state.
                 if (d.saveVersion < 6 && loadedVictoriaEvolution == 0 && h.heroName == "Victoria")
                 {
                     if (hs.victoriaBlueEvolution2Purchased) loadedVictoriaEvolution = 4;
@@ -294,7 +355,7 @@ public class SaveSystem : MonoBehaviour
                 h.firePhysical1Purchased=hs.firePhysical1Purchased||hs.firePhysical2Purchased;
                 h.firePhysical2Purchased=hs.firePhysical2Purchased;
                 h.SetFireActiveEvolution(hs.fireActiveEvolution);
-                if(h.IsBeast)h.Pack.Restore(hs.packMask,hs.packStage);
+                if(h.IsBeast&&h.Pack)h.Pack.Restore(hs.packMask,hs.packStage);
                 if(h.IsShadeCaster&&h.ShadeCaster)h.ShadeCaster.Restore(hs.shadeCasterMask,hs.shadeCasterStage);
                 if(h.IsNecro&&h.Necro)h.Necro.Restore(hs.necroMask,hs.necroStage);
                 if(h.IsVoid&&h.VoidUnit)h.VoidUnit.Restore(hs.voidMask,hs.voidStage);
@@ -315,8 +376,17 @@ public class SaveSystem : MonoBehaviour
             if (slots != null) slots.ApplyLoadedProgress();
             if (castle != null) castle.ApplyHeroSlotUnlocks();
 
+            int credit = d.cityRecruitment25 ? 0 : RecruitCredit(d.squad1) + RecruitCredit(d.squad2);
+            if (credit > 0)
+                progress.gold += Math.Min((long)credit, long.MaxValue - progress.gold);
             progress.RefreshUI();
             saveReady = true;
+            if (credit > 0)
+                Debug.Log("Test25 • Возврат за найм городских лучников: +" + credit + " золота");
+            if (credit > 0 || !d.thunderPrice36)
+            {
+                Save();
+            }
         }
         catch (Exception e)
         {
@@ -337,7 +407,7 @@ public class SaveSystem : MonoBehaviour
     {
         if (src == null || dst == null) return;
         dst.purchased = src.purchased;
-        dst.level = Mathf.Max(0, src.level);
+        dst.level = Mathf.Clamp(src.level,0,CityArcherSquad.LevelCap);
         dst.archerCount = Mathf.Clamp(src.archerCount, 0, 10);
         dst.removed = src.removed;
     }
@@ -359,6 +429,9 @@ public class SaveSystem : MonoBehaviour
         if (paused) Save();
     }
 
+    void OnApplicationFocus(bool focused){
+        if(!focused && saveReady && Application.isPlaying)Save();
+    }
     void OnApplicationQuit()
     {
         Save();

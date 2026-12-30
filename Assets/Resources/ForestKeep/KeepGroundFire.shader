@@ -46,7 +46,6 @@ Shader "CastleDefense/KeepGroundFire"
     n+=noise(p)*.28;p=p*2.01+13.4;
     n+=noise(p)*.12;p=p*2.02+5.7;return n+noise(p)*.05;
    }
-   // Nearest-cell edge approximation; makes glowing, branching fissures.
    float crack(float2 p){
     float2 ip=floor(p),fp=frac(p);float a=10,b=10;
     [unroll] for(int y=-1;y<=1;y++) [unroll] for(int x=-1;x<=1;x++){
@@ -90,7 +89,6 @@ Shader "CastleDefense/KeepGroundFire"
     float border=1;
     float pockets=0;
     if(_Shape<.5){
-     // Distances in world units keep the margin narrow on very long roads.
      float dy=i.scenePos.y-_Range.z;
      float dx=min(uv.x,1-uv.x)*_Size.x;
      float edgeDistance=min(dx,min(dy,_Range.w-dy));
@@ -113,15 +111,11 @@ Shader "CastleDefense/KeepGroundFire"
      float3 charred=lerp(float3(.045,.018,.012),float3(.24,.085,.028),saturate(grain*1.25));
      float3 col=lerp(charred,float3(1,.25,.015),glow);
      col=lerp(col,float3(1,.77,.22),glow*glow*.72);
-     // Keep hot earth visible under the seal when foreground tongues recede.
      float heatPatch=seal;
      if(_Shape<.5)heatPatch=max(heatPatch,smoothstep(.25,.78,pockets));
      col+=float3(.64,.145,.014)*heatPatch*smoothstep(.29,.78,rough+.14*sin(t*4+world.x*3.2))*fade;
      return fixed4(col,i.color.a*mask*appear*(.75+.22*fade)*smoothstep(0,.12,remaining));
     }
-    // Continuous, advecting multi-scale flame field; no repeated fire sprites.
-    // Break the ruler-straight bright baseline into small irregular flame
-    // roots. The fire is still anchored in world space, not to moving actors.
     float bank=noise(float2(q.x*1.72+t*.135,_Seed*.19));
     float rootWave=fbm(float2(q.x*2.75,_Seed*.19));
     float baseWarp=_Shape>.5?.018+.115*rootWave:.014+.30*bank*bank+.17*rootWave;
@@ -143,7 +137,6 @@ Shader "CastleDefense/KeepGroundFire"
     gaps=max(gaps,.37*smoothstep(.27,.72,openings)*(1-smoothstep(.10,.48,y)));
     gaps*=lerp(.50,1,smoothstep(.20,.65,openings+n*.17));
     if(_Shape<.5){
-     // Interrupt the white-hot line between plumes. Use independent phase per bank.
      float tongue=smoothstep(.26,.63,openings*.48+n*.28+fuel*.24);
      gaps*=lerp(.06,1,tongue)*(.35+.65*fuel);
     }
@@ -156,7 +149,6 @@ Shader "CastleDefense/KeepGroundFire"
     float3 color=lerp(float3(.67,.025,.003),float3(1,.24,.009),smoothstep(.12,.57,heat));
     color=lerp(color,float3(1,.69,.075),smoothstep(.47,.79,heat));
     color=lerp(color,float3(1,.96,.72),smoothstep(.76,1,heat));
-    // Fleeting hotter veins inside the moving tongues.
     color=lerp(color,float3(1,.90,.40),smoothstep(.58,.78,fine)*smoothstep(.36,.85,heat)*.35);
     return fixed4(color,i.color.a*saturate(alpha));
    }

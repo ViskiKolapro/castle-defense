@@ -19,7 +19,6 @@ public static class ThunderFx
             return lineMaterial;
         }
     }
-    // Soft white radial light, generated once and shared by every active orb.
     public static Sprite Orb
     {
         get
@@ -64,7 +63,6 @@ public static class ThunderFx
         line.SetPositions(points);
         line.startWidth=width;line.endWidth=width*.72f;line.startColor=start;line.endColor=end;
     }
-    // Keep a single cosmetic arc on overlapping endpoints. Damage is resolved by callers.
     static readonly System.Collections.Generic.HashSet<ulong> pairs=new System.Collections.Generic.HashSet<ulong>();
     static int drawnFrame=-1;
     public static void ChainArc(Enemy from,Enemy to,int stage,bool spirit)

@@ -64,8 +64,6 @@ internal sealed class RiftView
     }
 }
 
-// Two disconnected banks sharing the original terrain UVs. Only the gap between
-// the banks uses the depth material. The collision lanes remain in world space.
 internal sealed class RoadFracture
 {
     const int Columns=169,Stride=8;
@@ -172,7 +170,7 @@ internal sealed class RoadFracture
         if(!visible)return;
         if(!draw||!original||!eye){Close();return;}
         Unshake();
-        float shake=.0031f*eye.orthographicSize*Mathf.Clamp01(seconds*9)*Mathf.Clamp01((2-seconds)*3);
+        float shake=.0037f*eye.orthographicSize*Mathf.Clamp01(seconds*9)*Mathf.Clamp01((2-seconds)*3);
         offset=new Vector3(Mathf.Sin(seconds*63)+.32f*Mathf.Cos(seconds*91),Mathf.Sin(seconds*84),0)*shake;
         eye.transform.position+=offset;
         float seal=Mathf.SmoothStep(0,1,Mathf.Clamp01((5-seconds)/.62f));
@@ -188,7 +186,6 @@ internal sealed class RoadFracture
             vertices[k+2].y=vertices[k+6].y=edge-half;
             vertices[k+3].y=vertices[k+7].y=edge+half;
             vertices[k+4].y=edge+half+rim;
-            // Stretch a thin band of the same road texture into a fractured stone lip.
             float strength=split*Mathf.Clamp01(Mathf.Min(u,1-u)*32);
             Color lip=Color.Lerp(Color.white,new Color(.29f+.23f*glow,.19f+.22f*glow,.17f+.66f*glow),strength);
             colors[k]=colors[k+1]=colors[k+4]=colors[k+5]=colors[k+6]=colors[k+7]=Color.white;

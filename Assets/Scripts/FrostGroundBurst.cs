@@ -1,7 +1,5 @@
 using UnityEngine;
 
-// One scene-local pool for the small ground reaction on fresh hard freezes.
-// No physics, colliders, damage, gameplay RNG or per-monster particle systems.
 public sealed class FrostGroundBurst : MonoBehaviour
 {
     const int GroundSlots=32, Capacity=128;
@@ -10,7 +8,7 @@ public sealed class FrostGroundBurst : MonoBehaviour
         public SpriteRenderer view;
         public Vector3 origin;
         public float age,life,dx,dy,lift,width,height,tilt,spin;
-        public int kind; // 0 = ground fracture, 1 = soil chip, 2 = ice chip
+        public int kind; 
         public bool active;
     }
 
@@ -77,7 +75,6 @@ public sealed class FrostGroundBurst : MonoBehaviour
 
     static float Hash(uint seed)
     {
-        // A local integer hash; no mutation of UnityEngine.Random.
         unchecked
         {
             seed^=seed>>16;seed*=0x7feb352du;
@@ -121,8 +118,6 @@ public sealed class FrostGroundBurst : MonoBehaviour
             SetView(ref p,crack,source,RoadDepth.GroundOrder+1);
         }
 
-        // Three little bits of soil and two tiny ice fragments, no debris cloud.
-        // Saturation only drops optional particles; the ice cage always rises.
         for(int i=0;i<5;i++)
         {
             int k=Claim(false);if(k<0)break;
@@ -218,8 +213,6 @@ public sealed class FrostGroundBurst : MonoBehaviour
         return Sprite.Create(texture,new Rect(0,0,n,n),new Vector2(.5f,.5f),n,0,SpriteMeshType.FullRect);
     }
 
-    // Tiny low-detail chips, deliberately matching the warm brown road and
-    // existing blue ice palette instead of using solid visible squares.
     static Sprite BuildChip(bool frozen,out Texture2D tex)
     {
         const int n=24;
@@ -246,8 +239,6 @@ public sealed class FrostGroundBurst : MonoBehaviour
         return (p-a-d*t).magnitude;
     }
 
-    // Small fractured-ground decal with branched, uneven fissures. It is drawn
-    // in the soil layer, never as a rectangle on top of the mob.
     static Sprite BuildCrack(out Texture2D tex)
     {
         const int n=72,rays=6;

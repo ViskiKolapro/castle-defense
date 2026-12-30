@@ -3,11 +3,12 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-// The actual purchase button is part of the card's artwork. Read its green
-// interior once, preserve its bevel/border, and replace only the price area.
 public static class EvolutionButtonFace
 {
-    public static void Refresh(Button button, bool purchased, bool equipped, HeroPanelController panel)
+    static int Minimum(Hero hero,int stage)=>stage==4||(stage==2&&!hero.IsVoid)?20:10;
+    public static bool Allows(Hero hero,int stage)=>hero && hero.heroLevel>=Minimum(hero,stage);
+    public static string Required(Hero hero,int stage)=>"Требуется "+Minimum(hero,stage)+" ур.";
+    public static void Refresh(Button button, bool purchased, bool equipped, HeroPanelController panel, int overridePrice=0, Hero hero=null,int stage=0)
     {
         if (button == null || !button.gameObject.activeInHierarchy) return;
         Transform face = button.transform.Find("EvolutionActionFace");
@@ -17,8 +18,6 @@ public static class EvolutionButtonFace
             if (card == null) return;
             if (!TryMakePlate(card.sprite, out Sprite plate, out Rect uv))
             {
-                // Safe fallback: a cut-corner inner plate, inside the old hitbox.
-                // Does not alter the card or its original sprite.
                 plate = SimplePressScale.InsetSprite;
                 var fallback = MakeFace(button, plate, panel, new Vector2(.06f,.12f),new Vector2(.94f,.88f));
                 fallback.GetComponent<Image>().color = new Color(.055f,.33f,.12f,1);
@@ -26,7 +25,6 @@ public static class EvolutionButtonFace
             }
             else
             {
-                // Match the artwork, not the old approximate button coordinates.
                 RectTransform hit = button.GetComponent<RectTransform>();
                 hit.SetParent(card.transform,false);
                 hit.localScale = Vector3.one;
@@ -42,13 +40,32 @@ public static class EvolutionButtonFace
                 lifetime.plate = plate;
             }
         }
-        face.gameObject.SetActive(purchased);
-        if (!purchased) return;
-        face.GetComponentInChildren<TMP_Text>(true).text = equipped ? "СНЯТЬ" : "НАДЕТЬ";
+        bool locked=!purchased && hero && !Allows(hero,stage);
+        bool quote=!locked && !purchased && overridePrice>0;
+        if(locked){
+            button.interactable=false;
+            face.gameObject.SetActive(true);
+            var hint=face.GetComponentInChildren<TMP_Text>(true);
+            CastleUITheme.Zone(hint.rectTransform,.03f,.05f,.94f,.90f);
+            hint.text=Required(hero,stage);
+            var old=face.Find("PriceGem");if(old)old.gameObject.SetActive(false);
+            return;
+        }
+        face.gameObject.SetActive(purchased||quote);
+        if(!purchased&&!quote)return;
+        var label=face.GetComponentInChildren<TMP_Text>(true);
+        label.text=quote?overridePrice.ToString():equipped?"СНЯТЬ":"НАДЕТЬ";
+        if(overridePrice==0)return;
+        CastleUITheme.Zone(label.rectTransform,quote?.51f:.045f,.05f,quote?.32f:.91f,.90f);
+        var icon=face.Find("PriceGem");
+        if(quote&&!icon){
+            var rect=CastleUITheme.Rect(face,"PriceGem",new Vector2(.28f,.12f),new Vector2(.50f,.88f),Vector2.zero,Vector2.zero);
+            var gem=CastleUITheme.ImageAt(rect,Color.white,EvolutionCardArt.Gem(panel)??CastleUITheme.Icon(true));
+            gem.preserveAspect=true;gem.raycastTarget=false;icon=rect;
+        }
+        if(icon)icon.gameObject.SetActive(quote);
     }
 
-    // Runtime cards use the very same plate, typeface and reference artwork
-    // as the original illustrated evolutions, rather than a second UI theme.
     public static void ApplySharedFace(Button button,Sprite source,Rect crop,string caption,HeroPanelController panel)
     {
         if(button==null)return;
@@ -68,14 +85,11 @@ public static class EvolutionButtonFace
         face.GetComponentInChildren<TMP_Text>(true).text=caption;
     }
 
-    // All dynamically rendered evolution cards share the same original emerald
-    // and button face. The numeric price is the actual gameplay price.
     public static void ApplyStandardAction(Button button,Sprite source,Rect crop,string caption,int? price,HeroPanelController panel)
     {
         if(button==null)return;
         var existing=button.GetComponentInChildren<TMP_Text>(true);
         if(existing!=null){
-            // Generic fallback if the original artwork is missing.
             CastleUITheme.PriceButton(button,existing,price.HasValue?"Купить":caption,price.HasValue?(long?)price.Value:null,true,true);
             return;
         }
@@ -156,7 +170,6 @@ public static class EvolutionButtonFace
         RenderTexture previous = RenderTexture.active;
         try
         {
-            // Supports ordinary non-readable imported sprites, without modifying Import Settings.
             var sr = source.textureRect;
             int width = Mathf.RoundToInt(sr.width), height = Mathf.RoundToInt(sr.height);
             if (width < 300 || height < 200) return false;
@@ -168,7 +181,6 @@ public static class EvolutionButtonFace
             read.Apply(false,false);
             Color32[] pixels = read.GetPixels32();
 
-            // The original art always places the emerald price at the bottom-right.
             int x0 = Mathf.FloorToInt(width*.55f), x1 = Mathf.CeilToInt(width*.98f);
             int y0 = Mathf.FloorToInt(height*.025f), y1 = Mathf.CeilToInt(height*.28f);
             int rw = x1-x0, rh = y1-y0;
@@ -216,9 +228,6 @@ public static class EvolutionButtonFace
                 left[y]=Mathf.Min(left[y],x);right[y]=Mathf.Max(right[y],x);
             }
 
-            // Only cover the green fill, leaving every original gold/brass edge intact.
-            // Copy the original shading from clean sides of each horizontal scanline,
-            // interpolate across the price/gem and preserve the clipped corners.
             var output = new Color32[w*h];
             for(int y=0;y<h;y++)
             {
@@ -231,7 +240,6 @@ public static class EvolutionButtonFace
                 if(!Green(z)) z=pixels[row+r];
                 for(int x=l+1;x<r;x++)
                 {
-                    // Keep the outer 1px of the original button and draw no rectangle outside it.
                     Color32 c=Color32.Lerp(a,z,(x-l)/(float)span);
                     c.a=255;
                     output[y*w+x]=c;
@@ -259,7 +267,6 @@ public static class EvolutionButtonFace
 }
 
 
-// The sampled sprite/texture are runtime-only and belong to this card instance.
 public class EvolutionButtonFaceLifetime : MonoBehaviour
 {
     public Sprite plate;

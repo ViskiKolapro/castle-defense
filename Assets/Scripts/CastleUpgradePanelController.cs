@@ -72,7 +72,7 @@ public class CastleUpgradePanelController : MonoBehaviour
             stats.anchorMax=new Vector2(.96f,.54f);
             var text=stats.GetComponent<TMP_Text>();
             if(text!=null){
-                text.text="Здоровье: "+castle.maxHealth.ToString("0")+"\nМана: "+castle.maxMana.ToString("0")+"\nРеген: "+castle.ManaRegenPerSecond.ToString("0.##")+"/с";
+                text.text="Здоровье: "+castle.maxHealth.ToString("0")+"\nМана: "+castle.maxMana.ToString("0");
                 text.fontSize=17;
             }
         }
@@ -80,8 +80,8 @@ public class CastleUpgradePanelController : MonoBehaviour
         if (levelText != null) levelText.text = "Уровень: " + castle.castleLevel;
         if (costText != null) costText.gameObject.SetActive(false);
         if (upgradeButton != null)
-            upgradeButton.interactable = PlayerProgress.Instance != null;
-        CastleUITheme.PriceButton(upgradeButton,upgradeButtonText,"Улучшить",null);
+            upgradeButton.interactable = castle.castleLevel < Castle.LevelCap && PlayerProgress.Instance != null;
+        CastleUITheme.PriceButton(upgradeButton,upgradeButtonText,castle.castleLevel >= Castle.LevelCap ? "MAX" : "Улучшить",null);
     }
 
     void Upgrade()

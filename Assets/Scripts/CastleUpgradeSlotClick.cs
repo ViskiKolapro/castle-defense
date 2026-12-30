@@ -10,7 +10,7 @@ public class CastleUpgradeSlotClick : MonoBehaviour
     {
         if (WorldInputGuard.IsBlocked()) return;
         if (castle == null || !castle.CanOpenUpgradePanel) return;
-        castle.OpenUpgradePanel();
+        KeepAudio.Play("slot"); castle.OpenUpgradePanel();
         if (!animating) StartCoroutine(Pulse());
     }
 

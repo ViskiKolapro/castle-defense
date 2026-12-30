@@ -2,9 +2,6 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-// The tree uses exactly the same geometry, neutral gray panel and clickable
-// sprite nodes as CrossbowEvolutionController. Cards are illustrated artwork
-// with real UI on the empty right-hand panel.
 public sealed class FireMageEvolutionController : MonoBehaviour
 {
     HeroPanelController panel;
@@ -18,7 +15,6 @@ public sealed class FireMageEvolutionController : MonoBehaviour
     Image common,junction,rightHorizontal,rightVertical,rightSecond,leftHorizontal,leftVertical,leftSecond;
     Sprite[] artworks=new Sprite[4];
     int selectedStage;
-    // Normalized crops of the actual 1536x1024 Crossbowman card art.
     static readonly Rect ActionCrop=Rect.MinMaxRect(1014f/1536f,84f/1024f,1414f/1536f,184f/1024f);
     static readonly Rect CloseCrop=Rect.MinMaxRect(1448f/1536f,938f/1024f,1523f/1536f,1012f/1024f);
     readonly System.Collections.Generic.List<Sprite> croppedButtons=new System.Collections.Generic.List<Sprite>();
@@ -71,7 +67,6 @@ public sealed class FireMageEvolutionController : MonoBehaviour
             c.ClearCard();
             c.modal.SetActive(false);c.modal.transform.SetParent(null,false);Destroy(c.modal);
             c.modal=null;c.tree=null;
-            // Ice panoramas belong to the shared atlas. Fire cards come from Load().
             if(!c.Ice&&!c.Extra)foreach(var sprite in c.artworks)if(sprite!=null)Destroy(sprite);
         }
         c.panel=panel;c.hero=hero;
@@ -82,7 +77,7 @@ public sealed class FireMageEvolutionController : MonoBehaviour
     static RectTransform R(Transform parent,string name,float x,float y,float w,float h)
         =>CastleUITheme.Rect(parent,name,new Vector2(x,y),new Vector2(x+w,y+h),Vector2.zero,Vector2.zero);
     static TMP_Text T(Transform parent,string name,float x,float y,float w,float h,string text,float size,Color color,TextAlignmentOptions align=TextAlignmentOptions.Center)
-        =>CastleUITheme.Label(R(parent,name,x,y,w,h),name,text,size,color,align);
+        =>EvolutionLettering.Make(R(parent,name,x,y,w,h),name,text,size,color,align);
     static Image Box(Transform parent,string name,float x,float y,float w,float h,Color c,Sprite s=null,bool raycast=false)
         =>CastleUITheme.ImageAt(R(parent,name,x,y,w,h),c,s,raycast);
     static Image Portrait(Transform parent,string name,float x,float y,float w,float h,Sprite s)
@@ -131,7 +126,6 @@ public sealed class FireMageEvolutionController : MonoBehaviour
         bg.rectTransform.sizeDelta=new Vector2(-400,-100);bg.rectTransform.anchoredPosition=Vector2.zero;
         if(reference!=null){CopyRect((RectTransform)reference,bg.rectTransform);CopyImage(reference.GetComponent<Image>(),bg);}
         common=Segment("Common",new Vector2(0,155),new Vector2(0,97));
-        // Continuous overlap through the intersection; use the same dark/gold colors.
         junction=Segment("Junction",new Vector2(-3,100),new Vector2(3,100));
         leftHorizontal=Segment("LeftHorizontal",new Vector2(0,100),new Vector2(-203,100));
         leftVertical=Segment("LeftToI",new Vector2(-200,103),new Vector2(-200,15));
@@ -187,8 +181,10 @@ public sealed class FireMageEvolutionController : MonoBehaviour
         modal.SetActive(false);
     }
     bool Owned(int stage)=>Extra?(Unlocks&(1<<stage))!=0:Ice?hero.Ice.Owns(stage):stage==1?hero.fireMagic1Purchased:stage==2?hero.fireMagic2Purchased:stage==3?hero.firePhysical1Purchased:hero.firePhysical2Purchased;
-    bool Available(int stage)=>Extra?(hero.IsVoid||stage!=2||Owned(1)):Ice?hero.Ice.CanBuy(stage):stage==1||stage==3||(stage==2&&hero.fireMagic1Purchased)||(stage==4&&hero.firePhysical1Purchased);
-    int Cost(int stage)=>hero.IsNecro?20:hero.IsVoid?10:Ice?IceBalance.For(stage).Cost:stage==1?10:stage==4?40:20;
+    bool LevelOK(int stage)=>EvolutionButtonFace.Allows(hero,stage);
+    bool Available(int stage)=>LevelOK(stage)&&BranchReady(stage);
+    bool BranchReady(int stage)=>Extra?(hero.IsVoid||stage!=2||Owned(1)):Ice?hero.Ice.CanBuy(stage):stage==1||stage==3||(stage==2&&hero.fireMagic1Purchased)||(stage==4&&hero.firePhysical1Purchased);
+    int Cost(int stage)=>hero.IsNecro?20:hero.IsVoid?(stage==1?10:20):Ice?IceBalance.For(stage).Cost:stage==1?10:20;
     Sprite Ready(int stage)=>hero.IsBeast?BeastArt.Portrait(stage):hero.IsShadeCaster?UmbraArt.Form(stage,false):hero.IsNecro?GraveArt.Form(stage,false):Extra?RiftArt.Portrait(hero.IsVoid,stage):Ice?FrostArt.Form(stage):stage==1?hero.fireMagicReady1:stage==2?hero.fireMagicReady2:stage==3?hero.firePhysicalReady1:hero.firePhysicalReady2;
     string FormName(int stage)=>hero.IsBeast?(stage==1?"Вожак стаи":"Повелитель небес"):hero.IsShadeCaster?(stage==1?"Повелитель теней":"Владыка бездны"):hero.IsNecro?"Мёртвая армия":Extra?(hero.IsVoid?(stage==1?"Легион Пустоты":"Разлом Реальности"):stage==1?"Повелитель молний":stage==2?"Бог грома":"Владыка поля"):Ice?IceBalance.For(stage).Name:stage==1?"Пиромант":stage==2?"Владыка пепла":stage==3?"Пламенный жнец":"Владыка драконьего пламени";
     void ClearCard()
@@ -242,11 +238,10 @@ public sealed class FireMageEvolutionController : MonoBehaviour
             else Box(p,"ReferenceFrame",.578f,.035f,.417f,.93f,Color.white,CastleUITheme.Frame());
         }
         var title=T(p,"Title",.617f,.875f,.325f,.074f,"Эволюция "+(stage==1||stage==3?"I":"II"),37,WarmGold);
-        title.fontStyle=FontStyles.Bold;
+        title.fontStyle=FontStyles.Normal;
         T(p,"Name",.614f,.830f,.344f,.048f,FormName(stage),23,Ice?FrostBlue:Ember);
         var reference=ReferenceCard(stage);
         ArtButton(p,"CloseButton",CloseCrop,reference,"×",ShowTree);
-        // Both branches use the same frame, preview and real button art.
         float previewBottom=stage==4 && !Ice ? .708f:.657f;
         Framed(p,"Preview",.62f,previewBottom,.335f,.821f-previewBottom);
         Portrait(p,"PreviewHero",.655f,previewBottom+.005f,.265f,.811f-previewBottom,Ready(stage));
@@ -254,7 +249,7 @@ public sealed class FireMageEvolutionController : MonoBehaviour
         else FireStats(p,stage);
         bool owned=Owned(stage),active=Current==stage;
         var buy=ArtButton(p,"BuyButton",ActionCrop,reference,"",Toggle);
-        string caption=owned?(active?"СНЯТЬ":"НАДЕТЬ"):!Available(stage)?"Требуется I":"";
+        string caption=owned?(active?"СНЯТЬ":"НАДЕТЬ"):!LevelOK(stage)?EvolutionButtonFace.Required(hero,stage):!Available(stage)?"Требуется I":"";
         EvolutionButtonFace.ApplyStandardAction(buy,reference,ActionCrop,caption,!owned&&Available(stage)?Cost(stage):(int?)null,panel);
         buy.interactable=owned||(Available(stage)&&PlayerProgress.Instance!=null&&PlayerProgress.Instance.emeralds>=Cost(stage));
         if(!buy.interactable&&buy.targetGraphic!=null)buy.targetGraphic.color=new Color(.7f,.7f,.7f,1);
@@ -278,44 +273,47 @@ public sealed class FireMageEvolutionController : MonoBehaviour
         }
         else
         {
-            // On both tiers show total stats (not an extra bonus over tier I).
-            // The cold multiplier is stated only in the effect description.
-            Stat(p,"AttackDamage",.602f,"Урон",Pct(b.AttackBonus));
-            Stat(p,"AttackSpeed",.548f,"Скорость атаки",Pct(b.SpeedBonus));
-            string area=b.Second?"\nСплэш: "+N(IceBalance.SplashFraction*100)+"% урона.":"";
-            Detail(p,"Salvo",.338f,.195f,b.Second?"Сосульки ×"+b.Shots:"Ледяные шары ×"+b.Shots,
-                "Скорость атак и движения "+slow+" · "+N(IceBalance.ChillSeconds)+" с.\n"+
-                "Урон по целям с морозом: "+cold+area,FrostArt.Fx(b.Second?1:0));
+            if(!b.Second){
+                Modifier(p,"AttackDamage",.602f,false,true,Pct(b.AttackBonus));
+                Modifier(p,"AttackSpeed",.548f,true,true,Pct(b.SpeedBonus));
+            }else{
+                Stat(p,"Shots",.602f,"Сосульки","×"+b.Shots);
+                Stat(p,"Frost",.548f,"Мороз","×2 + ×2 = "+cold);
+            }
+            string extra=b.Second?"Сплэш 50%":"Урон по морозу "+cold;
+            Detail(p,"Salvo",.338f,.195f,b.Second?"Ледяной залп":"Ледяные шары ×"+b.Shots,
+                "Скорость атак и движения "+slow+" на 3 с\n"+extra+"\nПо морозу крит ×2 · +5% (всего 6%)",FrostArt.Fx(b.Second?1:0));
             Detail(p,"Spell",.191f,.144f,IceMageCombat.SpellKey,
-                damage+" маг. урона · радиус +"+N(IceBalance.ExtraRadius)+"\nЗаморозка на "+freeze,FrostArt.Fx(3));
+                damage+" маг. урона · радиус ×1,5\nЗаморозка на "+freeze,FrostArt.Fx(3));
         }
+    }
+    static void Modifier(Transform p,string key,float y,bool speed,bool blue,string value)
+    {
+        var row=CastleUITheme.Rect(p,key,new Vector2(.62f,y),new Vector2(.955f,y+.051f),Vector2.zero,Vector2.zero);
+        CardPrint.Attack(row,speed,blue,value);
     }
     void FireStats(Transform p,int stage)
     {
         var magic=hero.FireMagic;
-        float damage=magic!=null?magic.UltimateDamageFor(stage):200+10*(hero.heroLevel-1);
-        if(stage<=2){
-            Stat(p,"Damage",.602f,"Урон ульты",Mathf.RoundToInt(damage)+" + "+(stage==1?"10%":"15%")+" HP");
-            Stat(p,"Radius",.548f,"Радиус / стан","×2  /  1 с");
-            if(stage==1){
-                Detail(p,"Burn",.337f,.197f,"Горение","1% макс. HP/с в течение 5 с.\nОдин источник обновляет длительность.",magic!=null?magic.BurnIcon:null);
-                Detail(p,"Meteor",.191f,.143f,"Метеорит","Удвоенный собственный урон ульты\n+ 10% макс. HP. Обычная атака\nне изменяется.",magic!=null?magic.meteorSprite:null);
-            }else{
-                Detail(p,"Burn",.390f,.144f,"Горение","3% макс. HP/с · 10 с · −10% скорости.\nРазные источники независимы.",magic!=null?magic.BurnIcon:null);
-                Detail(p,"Shards",.290f,.096f,"Четыре осколка","200 + 5% макс. HP · стан 0,25 с.\nРадиус 1/3 · отдельное горение.",magic!=null?magic.meteorSprite:null);
-                Detail(p,"Ground",.191f,.095f,"Горящая земля","100 + 1% макс. HP/с · области суммируются.\nМетеорит 3 с · осколки 2 с.",magic!=null?magic.ScorchIcon:null);
-            }
+        float damage=magic?magic.UltimateDamageFor(stage):FireMageCombat.SpellHit(stage,100+hero.heroLevel);
+        if(stage==1){
+            Stat(p,"Damage",.602f,"Метеорит",damage.ToString("0.##")+" (+50)");
+            Stat(p,"Radius",.548f,"Радиус","×2");
+            Stat(p,"Stun",.494f,"Оглушение","1 с");
+            Detail(p,"Burn",.212f,.269f,"Горение","Метеорит поджигает врагов.\n10 маг. урона в секунду в течение 3 с.\nПовторное попадание обновляет горение.",magic?magic.BurnIcon:null);
+        }else if(stage==2){
+            Detail(p,"Burn",.53f,.12f,"Метеорит · "+damage.ToString("0.##")+" урона","Удар усилен на 25. Горение — 15 маг. урона/с на 3 с.",magic?magic.BurnIcon:null);
+            Detail(p,"Shards",.363f,.161f,"Четыре осколка","Каждый наносит 50 урона и оглушает на 0,25 с. Отдельное горение каждого осколка — 5 урона/с на 3 с.",magic?magic.meteorSprite:null);
+            Detail(p,"Ground",.188f,.169f,"Горящая земля","Метеорит оставляет огонь на 3 с, осколки — на 2 с. Поджог — 15/с на 3 с. В огне враги, кроме боссов, теряют ещё 1% макс. HP/с.",magic?magic.ScorchIcon:null);
         }else if(stage==3){
-            Stat(p,"Damage",.602f,"Урон",Pct(FireMageCombat.PhysicalDamageBonus));
-            Stat(p,"Speed",.548f,"Скорость атаки",Pct(FireMageCombat.PhysicalAttackSpeedBonus));
-            Detail(p,"Burn",.338f,.195f,"Горение","300 + 10% текущего HP/с · 3 с.\nНепрерывный урон. Обновляется.",magic!=null?magic.BurnIcon:null);
-            Detail(p,"Mark",.191f,.144f,"Огненное клеймо","Метеорит: "+Mathf.RoundToInt(damage)+" + 5% макс. HP, радиус ×1,5.\nМетка 5 с: атаки наносят ×6 урона.",magic!=null?magic.MarkIcon:null);
+            Modifier(p,"Damage",.602f,false,false,Pct(FireMageCombat.PhysicalDamageBonus));
+            Modifier(p,"Speed",.548f,true,false,Pct(FireMageCombat.PhysicalAttackSpeedBonus));
+            Detail(p,"Burn",.419f,.124f,"Горение","Атаки наносят ещё 10 маг. урона/с на 3 с. Попадания обновляют горение.",magic?magic.BurnIcon:null);
+            Detail(p,"Mark",.19f,.223f,"Огненное клеймо","Метеорит — "+damage.ToString("0.##")+" урона (+25), радиус ×1,5.\nНа 5 с удваивает урон атак мага по цели. Шанс крита 20%, крит ×2.",magic?magic.MarkIcon:null);
         }else{
-            Stat(p,"DamageSpeed",.651f,"Урон / скорость",Pct(FireMageCombat.PhysicalDamageBonus)+" / "+Pct(FireMageCombat.PhysicalAttackSpeedBonus));
-            Stat(p,"UltimateBuff",.596f,"Ульта ("+FireMageCombat.DragonBuffDuration.ToString("0.##")+" с)",Pct(FireMageCombat.DragonDamageBonus)+" / "+Pct(FireMageCombat.DragonAttackSpeedBonus));
-            Detail(p,"Burn",.428f,.157f,"Горение и сплэш","300 + 10% текущ. HP/с · 3 с.\nСплэш 50%, тоже поджигает.",magic!=null?magic.BurnIcon:null);
-            Detail(p,"Dragon",.312f,.112f,"Дыхание дракона",damage.ToString("0.##")+" + 5% макс. HP · весь путь.\nГорение и метка 5 с: ×6 урон атак.\nУльта: "+Pct(FireMageCombat.DragonCritBonus)+" шанс крита.",magic!=null?magic.dragonSprite:null);
-            Detail(p,"Road",.191f,.115f,"Выжженная дорога","Каждый участок горит 3 с.\n100 + 1% макс. HP/с + горение.\nВсе источники обновляются.",magic!=null?magic.DragonScorchIcon:null);
+            Detail(p,"Burn",.536f,.163f,"Огненный всплеск","Соседние цели получают 50% удара. Клеймо учитывается отдельно. Атаки и всплеск поджигают на 3 с по 15 урона/с.",magic?magic.BurnIcon:null);
+            Detail(p,"Dragon",.368f,.162f,"Дыхание дракона",damage.ToString("0.##")+" маг. урона всем врагам на дороге. Клеймо на 5 с и отдельное горение — 15 урона/с на 3 с.",magic?magic.dragonSprite:null);
+            Detail(p,"Road",.19f,.172f,"Выжженная земля","Каждый участок горит 3 с. Поджог — 15 урона/с на 3 с. В огне враги, кроме боссов, теряют ещё 1% макс. HP/с.",magic?magic.DragonScorchIcon:null);
         }
     }
     static string Pct(float value)=>"+"+(value*100).ToString("0.##")+"%";
@@ -344,7 +342,7 @@ public sealed class FireMageEvolutionController : MonoBehaviour
         float bottom=(hero.IsBeast||hero.IsShadeCaster||hero.IsNecro)?.068f:RiftArt.Bottom(hero.IsVoid,stage),span=.92f-bottom;
         var pane=R(p,"Details",x,bottom,w,span);
         var title=T(pane,"Title",.01f,.896f,.98f,.096f,"Эволюция "+((hero.IsStorm||hero.IsBeast||hero.IsShadeCaster)&&stage==2?"II":"I"),35,Color.Lerp(Color.white,accent,.24f));
-        title.fontStyle=FontStyles.Bold;
+        title.fontStyle=FontStyles.Normal;
         T(pane,"Name",.01f,.831f,.98f,.067f,FormName(stage),21,accent);
         var banner=Box(pane,"Action",.012f,.562f,.976f,.267f,new Color(accent.r,accent.g,accent.b,.45f));
         var inset=Box(banner.transform,"Matte",.003f,.008f,.994f,.984f,new Color(.015f,.022f,.054f));
@@ -355,17 +353,41 @@ public sealed class FireMageEvolutionController : MonoBehaviour
             bool hawk=hero.IsBeast&&stage==2;
             float h=hawk?(i<4?.071f:.123f):hero.IsBeast?(i<4?.053f:.10f):(i<4?.078f:.13f);
             float y=hawk?(i<4?.554f-i*.076f-h:.249f-h):hero.IsBeast?(i<4?.554f-i*.057f-h:.326f-(i-4)*.105f-h):(i<4?.552f-i*.083f-h:.386f-(i-4)*.136f-h);
+            if(hero.IsBeast&&!hawk){
+                h=i<4?.061f:.127f;
+                y=i<4?.552f-i*.066f-h:.288f-(i-4)*.132f-h;
+            }
+            if(hero.IsVoid&&stage==2&&i==4){h=.266f;y=.386f-h;}
             var rail=Box(pane,"Row"+i,.01f,y,.98f,h,new Color(accent.r,accent.g,accent.b,.42f));
             var row=Box(rail.transform,"Ink",.003f,.003f/h*.46f,.994f,1-.003f/h,new Color(.012f,.019f,.047f,.98f));
             Box(row.transform,"Separator",.147f,0,.003f,1,new Color(accent.r,accent.g,accent.b,.38f));
-            var jewel=Box(row.transform,"Symbol",.009f,.06f,.129f,.88f,Color.white,hero.IsBeast&&i==0?BeastArt.Form(stage+3):RiftArt.Icon(icon));jewel.preserveAspect=true;
+            bool speed=hero.IsStorm&&label=="Скорость атаки";
+            var symbol=R(row.transform,"Symbol",.009f,.06f,.129f,.88f);
+            if(speed&&VictoriaEvolutionController.DrainArt(true)){
+                var src=VictoriaEvolutionController.DrainArt(true);
+                var uv=UnityEngine.Sprites.DataUtility.GetOuterUV(src);
+                var blade=R(symbol,"Blade",0,0,1,1);
+                var sword=blade.gameObject.AddComponent<RawImage>();
+                sword.texture=src.texture;sword.raycastTarget=false;
+                float dx=(uv.z-uv.x)/1536f,dy=(uv.w-uv.y)/1024f;
+                sword.uvRect=new Rect(uv.x+949*dx,uv.y+475*dy,63*dx,56*dy);
+                var fitSword=blade.gameObject.AddComponent<AspectRatioFitter>();
+                fitSword.aspectMode=AspectRatioFitter.AspectMode.FitInParent;fitSword.aspectRatio=63f/56f;
+            }else{
+                var jewel=CastleUITheme.ImageAt(symbol,Color.white,hero.IsNecro?KeepAudio.Icon(i==0?0:i==1?1:i==4?2:3):
+                    hero.IsShadeCaster?KeepAudio.Icon(i==0?4:i==1?5:i==5?8:stage==2?6:7):
+                    hero.IsBeast?(i==0?BeastArt.Form(stage+3):KeepAudio.Icon(i==2?15:hawk?11:i==1||i==4?9:10)):
+                    RiftArt.Icon(icon));
+                jewel.preserveAspect=true;
+            }
             if(desc==null){
-                T(row.transform,"Label",.166f,0,.512f,1,label,17,ink,TextAlignmentOptions.Left);
-                var amount=T(row.transform,"Value",.668f,0,.315f,1,value,18,accent,TextAlignmentOptions.Right);
-                amount.fontStyle=FontStyles.Bold;
+                float split=speed&&stage==2?.513f:.65f;
+                T(row.transform,"Label",.166f,0,split-.166f,1,label,17,ink,TextAlignmentOptions.Left);
+                var amount=T(row.transform,"Value",split,0,.983f-split,1,value,18,accent,TextAlignmentOptions.Right);
+                amount.fontStyle=FontStyles.Normal;
             }else{
                 var name=T(row.transform,"Skill",.166f,.62f,.82f,.37f,label,16,ink,TextAlignmentOptions.Left);
-                name.fontStyle=FontStyles.Bold;
+                name.fontStyle=FontStyles.Normal;
                 T(row.transform,"Effect",.166f,.035f,.82f,.60f,desc,14,ink,TextAlignmentOptions.Left);
             }
         }
@@ -373,50 +395,50 @@ public sealed class FireMageEvolutionController : MonoBehaviour
             bool sky=stage==2;
             Row(0,9,"Спутники",sky?"Ястреб":"2 кабана");
             Row(1,sky?0:1,sky?"Урон молнии":"Урон шипа",hero.Pack.Power(stage).ToString());
-            Row(2,2,"Интервал атаки",sky?"1,5 с":"1,25 с");
-            Row(3,sky?4:7,sky?"Отскоки":"Замедление",sky?"3":"10%");
-            Row(4,sky?4:1,sky?"Цепная молния":"Колючий залп","",sky?"Молния отскакивает от противников.":"Шипы снижают скорость движения на 10% и атак на 5% на 3 с.");
-            if(!sky)Row(5,2,"Повторный удар","","Обновляет время замедления. Боссы невосприимчивы.");
+            Row(2,2,"Интервал атаки",N(BeastMaster.Interval(stage))+" с");
+            Row(3,sky?4:7,sky?"Отскоки":"Замедление",sky?BeastMaster.HawkBounces.ToString():"10%");
+            Row(4,sky?4:1,sky?"Цепная молния":"Колючий залп","",sky?"Магический урон. Каждый отскок через 0,25 с теряет 70% урона.":"На 3 с снижает скорость движения на 10%, скорость атаки на 5%.");
+            if(!sky)Row(5,2,"Повторный удар","","Обновляет замедление. На боссов оно не действует.");
         }else if(hero.IsShadeCaster){
-            if(stage==2){
-                Row(0,13,"Крик за 0,25 с","2% → 3%");
-                Row(1,9,"Броня","−10");
-                Row(4,1,"Раскол брони","","Снижает физическую броню врагов на 10 до конца крика.");
+            bool finalForm=stage==2;
+            string strength=N(100f*ShadowMage.Strength(stage,hero.heroLevel))+"%";
+            Row(0,13,"Крик за 0,25 с",N(ShadowMage.CryPercent(stage))+"% ХП");
+            Row(1,11,"Сила теней",strength);
+            if(finalForm){
+                Row(4,1,"Раскол брони","","Крик снижает физическую броню на "+N(ShadowMage.ArmorLoss)+" до конца действия. Работает и на боссов.");
+                Row(5,11,"Перерождение","","Тени получают от 110% характеристик цели до 150% на 100-м уровне.");
             }else{
-                Row(0,13,"Крик за 0,25 с","1% → 2%");
-                Row(1,12,"Поглощение","3 цели");
-                Row(4,11,"Перерождение","","Союзники на 10 с. ХП и урон "+N(hero.ShadeCaster.Ratio*100)+"% от исходных.");
-                Row(5,12,"Теневые руки","","Три разные цели. Боссы защищены от поглощения.");
+                Row(4,12,"Теневые руки","","Раз в 15 с поглощает до 3 разных врагов. Боссы защищены.");
+                Row(5,11,"Перерождение","","Тени сражаются 10 с. Сила растёт с 50% до 150% на 100-м уровне.");
             }
         }else if(hero.IsNecro){
-            Row(0,9,"Призыв","4 мечника");
+            Row(0,9,"Мечников за раз",Necromancer.PassiveCount.ToString());
             Row(1,13,"Время жизни","7 → 10 с");
-            Row(4,11,"Мёртвая армия","","Дополнительно призывает 5 мечников и 5 лучников.");
-            Row(5,1,"Скелеты-лучники","",hero.Necro.Health(true)+" ХП, "+hero.Necro.Damage(true)+" урона. Стреляют раз в секунду.");
+            Row(4,11,"Мёртвая армия","","Ещё 5 мечников и 5 лучников. У лучника "+N(hero.Necro.Health(true))+" ХП и "+hero.Necro.Damage(true)+" урона. Удар раз в 0,8 с.");
+            Row(5,8,"Нежить","","Броня 1. Восстановление 1 ХП/с. Скелеты получают на 20% больше магического урона.");
         }else if(hero.IsStorm){
             bool field=stage==3,passive=stage==2;
-            Row(0,0,field?"Урон за тик":"Урон разряда",N(hero.Storm.Damage(stage)));
+            Row(0,0,field?"Урон за тик":"Урон разряда",field?N(hero.Storm.Damage(3))+" → "+N(StormMage.SpellAt(3,hero.heroLevel,StormMage.FieldTicks)):N(hero.Storm.Damage(stage)));
             if(field)Row(1,7,"Замедление","20%");
-            else Row(1,1,"Скорость атаки",passive?"+100%":"+50%");
+            else Row(1,1,"Скорость атаки",passive?"50% + 50% = 100%":"+50%");
             if(field){
-                Row(4,6,"Электрическое поле","","Действует 10 с. Наносит урон всем в поле каждые 0,25 с.");
+                Row(4,6,"Электрическое поле","","Первый удар — 10 + уровень мага. Затем +1 к урону каждую секунду. Всего 10 ударов.");
                 Row(5,4,"Проводимость","","Молнии героев и духов наносят +200% урона и оглушают на 0,1 с.");
             }else{
-                Row(4,4,"Цепная молния","","5 скачков через 0,1 с. Каждый наносит 100% урона атаки.");
-                Row(5,5,"Грозовой разряд","",passive?"Автоматически бьёт по области без ручного выбора цели.":"Удар по области. Базовый урон разряда увеличен на 500.");
+                Row(4,4,"Цепная молния","",(passive?"5 скачков":"3 скачка")+" с интервалом 0,1 с. Потеря урона за скачок — 30%.");
+                Row(5,5,"Грозовой разряд","",passive?"Автоматический удар по области каждые 3 с.":"Магический удар по области. +1 урона за уровень.");
             }
         }else{
             var v=hero.VoidUnit;
             if(stage==1){
-                Row(0,8,"ХП от замка","+"+N(v.Scale*100)+"%");
-                Row(1,9,"Урон от маны","+"+N(v.Scale*100)+"%");
-                Row(4,10,"Порталы Пустоты","","Два портала вместо одного. Копии живут 10 с, первые 2 с неуязвимы.");
-                Row(5,15,"Сила замка","","Бонусы растут с уровнем героя от 10% до 20%. Разлом сохраняет конвертацию 1%.");
+                Row(0,8,"Здоровье копии",N(v.HealthAt(1)));
+                Row(1,9,"Урон копии",N(v.AttackAt(1)));
+                Row(4,10,"Порталы Пустоты","","2 копии каждые 2,5 с. Удар раз в 0,8 с. Броня 5, маг. защита 15%, +5 HP/с.");
+                Row(5,12,"Поглощение","","Всем копиям по 0,5% поглощённых HP к урону и к здоровью до конца волны.");
             }else{
                 Row(0,7,"Замедление","10%");
                 Row(1,13,"Длительность","5 с");
-                Row(4,12,"Разлом Пустоты","","Притягивает врагов 3 с. Копии не получают бонусов от разлома.");
-                Row(5,13,"Трещина Мироздания","","Замедляет всех врагов. При схлопывании вызывает безумие.");
+                Row(4,13,"Трещина Мироздания","","Раз в 30 с замедляет обычных врагов на 5 с. Затем они до смерти сражаются друг с другом и с подкреплением. Новые враги атакуют обезумевших.");
             }
         }
         var reference=ReferenceCard(stage);
@@ -426,7 +448,7 @@ public sealed class FireMageEvolutionController : MonoBehaviour
         bool available=Available(stage);
         var buy=ArtButton(p,"BuyButton",ActionCrop,reference,"",Toggle);
         CastleUITheme.Zone(buy.transform as RectTransform,x+w*.126f,bottom,w*.748f,.102f*span);
-        string caption=owned?(Current==stage?"СНЯТЬ":"НАДЕТЬ"):!available?"Требуется I":"";
+        string caption=owned?(Current==stage?"СНЯТЬ":"НАДЕТЬ"):!LevelOK(stage)?EvolutionButtonFace.Required(hero,stage):!available?"Требуется I":"";
         EvolutionButtonFace.ApplyStandardAction(buy,reference,ActionCrop,caption,!owned&&available?Cost(stage):(int?)null,panel);
         buy.interactable=owned||(available&&PlayerProgress.Instance&&PlayerProgress.Instance.emeralds>=Cost(stage));
         if(!buy.interactable&&buy.targetGraphic)buy.targetGraphic.color=new Color(.65f,.65f,.65f,1);
@@ -434,9 +456,10 @@ public sealed class FireMageEvolutionController : MonoBehaviour
     void Toggle()
     {
         int stage=selectedStage;
+        if(!Owned(stage)&&!LevelOK(stage))return;
         if(Extra){
             if(!Owned(stage)&&(!Available(stage)||!PlayerProgress.Instance||!PlayerProgress.Instance.SpendEmeralds(Cost(stage))))return;
-            int equip=Current==stage?0:stage;
+            KeepAudio.Play("robe"); int equip=Current==stage?0:stage;
             if(hero.IsBeast)hero.Pack.Restore(Unlocks|(1<<stage),equip);
             else if(hero.IsShadeCaster)hero.ShadeCaster.Restore(Unlocks|(1<<stage),equip);
             else if(hero.IsNecro)hero.Necro.Restore(Unlocks|(1<<stage),equip);
@@ -455,7 +478,7 @@ public sealed class FireMageEvolutionController : MonoBehaviour
             if(!Available(stage)||PlayerProgress.Instance==null||!PlayerProgress.Instance.SpendEmeralds(Cost(stage)))return;
             if(stage==1)hero.fireMagic1Purchased=true;else if(stage==2)hero.fireMagic2Purchased=true;else if(stage==3)hero.firePhysical1Purchased=true;else hero.firePhysical2Purchased=true;
         }
-        hero.SetFireActiveEvolution(hero.fireActiveEvolution==stage?0:stage);
+        KeepAudio.Play("robe"); hero.SetFireActiveEvolution(hero.fireActiveEvolution==stage?0:stage);
         var save=FindAnyObjectByType<SaveSystem>();if(save!=null)save.Save();
         ShowCard(stage);
     }
@@ -463,5 +486,28 @@ public sealed class FireMageEvolutionController : MonoBehaviour
     void Update()
     {
         if(modal!=null&&modal.activeSelf&&GameStateManager.Instance!=null&&GameStateManager.Instance.currentState!=GameStateManager.GameState.Menu)modal.SetActive(false);
+    }
+}
+
+internal static class EvolutionLettering
+{
+    static TMP_FontAsset regular,bold;
+    static TMP_FontAsset Load(string path){
+        var font=Resources.Load<Font>(path);
+        return font?TMP_FontAsset.CreateFontAsset(font):null;
+    }
+    internal static TMP_Text Make(RectTransform rect,string key,string value,float size,Color tint,TextAlignmentOptions align){
+        if(!regular)regular=Load("CardType/LiberationSerif-Regular");
+        if(!bold)bold=Load("LiberationSerif-Bold");
+        var t=CastleUITheme.Label(rect,key,value,size,tint,align);
+        bool strong=key=="Value"||key=="Title"||key=="Skill";
+        var face=strong&&bold?bold:regular;
+        if(face)t.font=face;
+        t.fontStyle=FontStyles.Normal;
+        if(key=="Label"||key=="Value"){
+            t.textWrappingMode=TextWrappingModes.NoWrap;
+            t.fontSizeMin=8f;
+        }
+        return t;
     }
 }

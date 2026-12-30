@@ -1,14 +1,11 @@
 ﻿using UnityEngine;
 using UnityEngine.Rendering;
 
-// Shared rest mesh per original Enemies texture. Bone coordinates were placed on
-// each of the five original drawings on a normalized 300 x 300 authoring grid.
 internal sealed class OrcRig
 {
     const int Hips=0, Chest=1, Head=2, Shoulder=3, Hand=4, Guard=5, Near=6, Far=9;
     static readonly string[] Labels={"Hips","Spine","Neck","Shoulder","Weapon grip","Guard",
         "Near hip","Near knee","Near ankle","Far hip","Far knee","Far ankle"};
-    // hips, spine, neck, shoulder, weapon elbow, shield, hips/knees/ankles
     static readonly int[][] Landmarks={
         new[]{181,180,177,158,133,119,141,121,110,167,224,113,154,190,140,222,126,262,206,190,226,229,248,267},
         new[]{174,164,163,141,113,121,130,119,109,161,188,108,160,171,132,202,112,260,190,174,211,224,261,246},
@@ -47,7 +44,6 @@ internal sealed class OrcRig
     static BoneWeight Weights(int id,float x,float y)
     {
         var p=Landmarks[id];
-        // Weapons and shields are rigid. Do not split their silhouettes at the knees.
         if(id==2 && x>184+Mathf.Max(0,y-155)*.25f && y>50)
             return Pair(Chest,Guard,Gate(180,209,x));
         if(id==3 && x>248 && y>155)return Pair(Hips,Guard,.37f);
@@ -68,8 +64,6 @@ internal sealed class OrcRig
         float divide=(p[12]+p[18])*.5f;
         int leg=x<divide?Near:Far;
         int j=leg*2;
-        // Finish each transition before starting the next. Knees and boots turn
-        // around their joints, without a hip-weight discontinuity at the knee.
         float knee=p[j+3],ankle=p[j+5];
         if(y<knee-9)return Pair(Hips,leg,Gate(p[j+1]-8,knee-9,y));
         if(y<ankle-7)return Pair(leg,leg+1,Gate(knee-9,knee+9,y));
@@ -79,7 +73,8 @@ internal sealed class OrcRig
     {
         int id=(int)kind;
         if(skins[id]!=null&&skins[id].mesh&&skins[id].material)return skins[id];
-        var shader=Resources.Load<Shader>("ForestKeep/OrcSkin");
+        var shader=Resources.Load<Shader>("ForestKeep/OrcShockSkin");
+        if(!shader||!shader.isSupported)shader=Resources.Load<Shader>("ForestKeep/OrcSkin");
         if(!shader||!shader.isSupported)return null;
         var skin=new Skin();
         skin.material=new Material(shader){mainTexture=sprite.texture,name="Orc skin "+kind};
@@ -133,7 +128,6 @@ internal sealed class OrcRig
     {
         skin=s;club=kind==EnemyAppearance.Tank;fast=kind==EnemyAppearance.Fast;heavy=(int)kind>=2;
         reach=kind==EnemyAppearance.Tank?.66f:kind==EnemyAppearance.BossA?.73f:1f;
-        // Sibling transforms hold the solved positions in mesh-local space.
         for(int i=0;i<bones.Length;i++)
         {
             var t=new GameObject(Labels[i]).transform;t.SetParent(root,false);
@@ -147,7 +141,19 @@ internal sealed class OrcRig
         body.reflectionProbeUsage=ReflectionProbeUsage.Off;
         body.sortingLayerID=source.sortingLayerID;body.sortingOrder=source.sortingOrder;
         var bounds=s.mesh.bounds;bounds.Expand(s.unit*135);body.localBounds=bounds;
-        source.forceRenderingOff=true; // stable bounds and shadow source only
+        source.forceRenderingOff=true; 
+    }
+    static readonly int ShockParams=Shader.PropertyToID("_ShockParams");
+    float lastStrength;
+    public bool SetShock(float strength,float seed)
+    {
+        if(!body||!skin.material||!skin.material.HasProperty(ShockParams))return false;
+        if(lastStrength!=strength){
+            lastStrength=strength;
+            block.SetVector(ShockParams,new Vector4(strength,seed,0,0));
+            body.SetPropertyBlock(block);
+        }
+        return true;
     }
     public void Colorize(Color c)
     {
@@ -158,7 +164,6 @@ internal sealed class OrcRig
     static Quaternion Spin(float deg)=>Quaternion.AngleAxis(deg,Vector3.forward);
     void Leg(int index,float progress,Vector3 shift,float stride)
     {
-        // Stance advances opposite to movement, swing lifts and brings the foot forward.
         float f=Mathf.Repeat(progress,1);
         float swing=Mathf.Clamp01((f-.5f)*2);
         float travel=-Mathf.Cos(f*6.283185f);
@@ -167,14 +172,11 @@ internal sealed class OrcRig
         float step=Mathf.Min(stride*.205f,fast?17:heavy?11:14);
         Vector3 hip=j[index]+shift;
         Vector3 ankle=j[index+2]+new Vector3(travel*step,(fast?12:heavy?7:10)*lift*lift,0)*(u*gait);
-        // Raise the front knee, then extend the heel toward the target.
-        // Solve the other leg normally so its ankle stays planted.
         if(index==Near)ankle+=new Vector3(5*kneeLift-37*extension,25*kneeLift+36*extension,0)*u;
         Vector3 upper=j[index+1]-j[index],lower=j[index+2]-j[index+1];
         float a=upper.magnitude,b=lower.magnitude;
         Vector3 span=ankle-hip;float d=span.magnitude;
         Vector3 axis=d>.00001f?span/d:Vector3.down;
-        // Ease out near full extension instead of snapping the shin straight.
         float limit=a+b,zone=.045f*limit;
         float excess=Mathf.Max(0,d-limit+zone);
         float distance=Mathf.Max(Mathf.Abs(a-b)+.0001f,d-excess+zone*excess/(zone+excess));

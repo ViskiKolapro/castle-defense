@@ -67,7 +67,6 @@ Shader "CastleDefense/WorldSprite"
             half4 WorldFrag(WorldPixel i):SV_Target
             {
                 float2 sampleUV=i.uv;
-                // Refract painted terrain only, without copying the camera or distorting UI.
                 if(_SoulHeat.z>0 && _CDKind>.5 && _CDKind<1.5){
                     float2 q=(i.xy-_SoulHeat.xy)/max(_SoulHeat.zw,float2(.001,.001));
                     float phase=6.2831853*(q.x*3.65-_SoulClock*2);
@@ -91,8 +90,6 @@ Shader "CastleDefense/WorldSprite"
                 }
                 half4 src=SampleSpriteTexture(sampleUV);
                 half4 c=src*i.tint;
-                // A few existing VFX copy their caster's shared material. Only
-                // registered renderers carry a per-renderer surface identifier.
                 if(_CDKind<-.5 && _KeepWall.w>0)
                 {
                     float k=saturate((i.xy.y-_KeepWall.z)*_KeepWall.w);
@@ -100,7 +97,6 @@ Shader "CastleDefense/WorldSprite"
                 }
                 if(_CDKind>5.5)
                 {
-                    // Preserve the dark contour. Turn every hue, including gold, to pearl.
                     half peak=max(src.r,max(src.g,src.b));
                     #ifndef UNITY_COLORSPACE_GAMMA
                         peak=sqrt(max(peak,0));
@@ -118,8 +114,6 @@ Shader "CastleDefense/WorldSprite"
                 if(_CDKind<1.5 || _CDKind>4.5)
                 {
                     c.rgb*=_KeepNightTint.rgb;
-                    // Only the distant sky layer gets stars. Clouds and trees
-                    // pass in front of it, the HUD is never darkened.
                     if(_CDKind>4.5)
                     {
                         float2 q=(i.xy-_CDView.xy)*_CDView.zw;
@@ -141,9 +135,6 @@ Shader "CastleDefense/WorldSprite"
                 }
                 else
                 {
-                    // Height gradient from the visible frame, sampled one screen
-                    // pixel toward the key and away from it, including alpha edges.
-                    // World UV derivatives also follow packed and flipped frames.
                     float2 d=ddx(i.uv)*(.80*_SkyDirection)+ddy(i.uv)*(-.74*sign(ddy(i.xy.y)));
                     half nearH=heightAt(SampleSpriteTexture(i.uv-d));
                     half farH=heightAt(SampleSpriteTexture(i.uv+d));
@@ -171,7 +162,6 @@ Shader "CastleDefense/WorldSprite"
                     c.rgb+=light*(.118h+.66h*albedo+.22h*abs(edge));
                     if(_CDKind>3.5)
                     {
-                        // Ice catches a travelling glint on the cut facets.
                         float wave=frac(.43*i.xy.x+.18*i.xy.y-.56*_CDTime);
                         half shine=saturate(1-abs(wave-.5)*18);
                         c.rgb+=half3(.30h,.74h,1)*(.045h+.44h*shine*shine*(rim+.18h));

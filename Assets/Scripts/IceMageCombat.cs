@@ -14,8 +14,9 @@ public sealed class IceMageCombat : MonoBehaviour
     public int Stage {get;private set;}
     public int OwnedMask {get;private set;}
     public IceBalance Stats=>IceBalance.For(Stage);
+    public int ManaCost=>Stats.ManaAt(hero?hero.heroLevel:GetComponent<Hero>().heroLevel);
     public bool Owns(int n)=>IceBalance.Owns(OwnedMask,n);
-    public bool CanBuy(int n)=>IceBalance.CanBuy(OwnedMask,n);
+    public bool CanBuy(int n)=>EvolutionButtonFace.Allows(hero,n)&&IceBalance.CanBuy(OwnedMask,n);
     public bool Active=>isActiveAndEnabled&&hero!=null&&hero.isPurchased&&hero.isInstalled;
     public bool Battle {
         get {
@@ -50,7 +51,7 @@ public sealed class IceMageCombat : MonoBehaviour
             if(!CanBuy(stage)||PlayerProgress.Instance==null||!PlayerProgress.Instance.SpendEmeralds(IceBalance.For(stage).Cost))return;
             OwnedMask|=1<<(stage-1);
         }
-        Equip(Stage==stage?0:stage);
+        KeepAudio.Play("robe"); Equip(Stage==stage?0:stage);
     }
     public void Equip(int stage)
     {
@@ -63,7 +64,6 @@ public sealed class IceMageCombat : MonoBehaviour
         ResetCombat();
     }
 
-    // One strongest aura. An attack-branch bonus is personal, never a team aura.
     public static void ApplyFrostBonus(Hero attacker,Enemy target,ref float damage,ref float chance)
     {
         if(attacker==null||!attacker.frostAligned||target==null||!target.HasFrost)return;
@@ -82,7 +82,7 @@ public sealed class IceMageCombat : MonoBehaviour
 
     sealed class Bolt { public float playRate;
         public Enemy target;
-        public Vector3 origin;
+        public Vector3 origin,lastPoint;
         public float start,duration,arc;
         public SpriteRenderer view;
         public IceBalance form;
@@ -123,7 +123,6 @@ public sealed class IceMageCombat : MonoBehaviour
                     pick=-1;
                     for(int j=0;j<targets.Count;j++)
                         if(!targets[j].IsExpectedDead && (pick<0||EnemyRoster.Ahead(targets[j],targets[pick])))pick=j;
-                    // Keep the barrage shot count if there is no second free target.
                     if(pick<0)pick=0;
                 }
                 target=targets[pick];targets.RemoveAt(pick);
@@ -133,13 +132,14 @@ public sealed class IceMageCombat : MonoBehaviour
             float t=Vector2.Distance(origin,Center(target))/Mathf.Max(1f,hero.projectileSpeed);
             var sr=fx.Acquire(shard?1:0,origin,shard ? .59f:.265f,shard ? .26f:.265f,38);
             var shot=spare.Count>0?spare.Pop():new Bolt();
-            shot.target=target;shot.origin=origin;shot.start=Time.time;shot.playRate=Time.timeScale;shot.duration=Mathf.Max(.075f,t);
+            shot.target=target;shot.origin=origin;shot.lastPoint=Center(target);shot.start=Time.time;shot.playRate=Time.timeScale;shot.duration=Mathf.Max(.075f,t);
             shot.arc=spread;shot.view=sr;shot.form=form;shot.damage=hero.EffectiveDamage;shot.crit=hero.EffectiveCritChance;
             shot.reserved=form.Stage==4?0:Mathf.Max(0,shot.damage);
             if(shot.reserved>0)target.ReserveIncomingDamage(shot.reserved);
             flight.Add(shot);
         }
     }
+    internal bool InFlight=>flight.Count>0;
     void Update()
     {
         if(!Battle||Time.deltaTime<=0f)return;
@@ -147,13 +147,14 @@ public sealed class IceMageCombat : MonoBehaviour
         for(int i=flight.Count-1;i>=0;i--)
         {
             var b=flight[i];
-            if(!Live(b.target))
+            bool valid=Live(b.target);
+            if(!valid&&!WaveSpawner.FinalScene)
             {
-                // Never leave a shot hanging if another tower kills its target.
                 b.ClearReservation();fx.Release(b.view); flight.RemoveAt(i); b.target=null; spare.Push(b); continue;
             }
             float t=Mathf.Clamp01((Time.time-b.start)/b.duration);
-            Vector3 end=Center(b.target);
+            if(valid)b.lastPoint=Center(b.target);
+            Vector3 end=b.lastPoint;
             end.z=b.origin.z;
             Vector3 point=Vector3.Lerp(b.origin,end,t)+Vector3.up*(4*t*(1-t)*b.arc);
             var tangent=end-b.origin+Vector3.up*(4*(1-2*t)*b.arc);
@@ -163,16 +164,22 @@ public sealed class IceMageCombat : MonoBehaviour
             CastleWorld.Missile(point,CastleWorld.Shot.Frost,.34f+Mathf.Max(0,4*t*(1-t)*b.arc),b.view.sortingLayerID);
             if(t<1f){fx.Wake(point,angle,b.form.Stage==4);continue;}
             fx.Release(b.view);flight.RemoveAt(i);
-            b.ClearReservation();Impact(b,end); b.target=null; spare.Push(b);
+            b.ClearReservation();if(valid)Impact(b,end); b.target=null; spare.Push(b);
         }
     }
     void Impact(Bolt bolt,Vector3 point)
     {
         var target=bolt.target;
-        if(Random.value<CombatFeedback.MissChance){CombatFeedback.Show(hero,CombatHitFlags.Miss);return;}
-        if(Random.value<Enemy.UniversalDodgeChance){CombatFeedback.Show(target,CombatHitFlags.Dodge);return;}
         float damage=bolt.damage, chance=bolt.crit;
         ApplyFrostBonus(hero,target,ref damage,ref chance);
+        if(Random.value<CombatFeedback.MissChance){
+            target.RecordAvoided(damage,CombatHitFlags.Miss,true);
+            CombatFeedback.Show(hero,CombatHitFlags.Miss);return;
+        }
+        if(Random.value<Enemy.UniversalDodgeChance){
+            target.RecordAvoided(damage,CombatHitFlags.Dodge,true);
+            CombatFeedback.Show(target,CombatHitFlags.Dodge);return;
+        }
         if(Random.value<chance)
         {
             damage*=Mathf.Max(1f,hero.critMultiplier);
@@ -183,7 +190,6 @@ public sealed class IceMageCombat : MonoBehaviour
         bool shard=bolt.form.Stage==4;
         fx.Burst(point,shard ? .78f:.43f);
         if(!shard)return;
-        // Half the hit, including its crit and frost bonus, with no second roll.
         foreach(var e in Enemies())
         {
             if(e==target||!Live(e)||!Inside(Center(e),point,IceBalance.SplashRadius))continue;
@@ -228,6 +234,47 @@ public sealed class IceMageCombat : MonoBehaviour
         float mid=w!=null?w.roadCenterY:0, half=w!=null?Mathf.Max(.05f,w.roadHeight*.5f):2;
         return Rect.MinMaxRect(left,mid-half,Mathf.Max(left+.5f,right),mid+half);
     }
+    internal static Vector2 WallLimit(Vector2 point, Rect road, float rx)
+    {
+        float wall=ForestKeep.ContactX(point.y,road.xMin);
+        point.x=Mathf.Min(road.xMax,Mathf.Max(point.x,wall+rx*.5f));
+        return point;
+    }
+    internal static Vector2 FitIce(Rect road,Vector2 requested,ref Vector2 radius,bool strip)
+    {
+        float rx=strip ? road.width*.5f : Mathf.Min(radius.x,road.width*.5f);
+        float ry=Mathf.Min(radius.y,road.height*.5f);
+        float y=Mathf.Clamp(requested.y,road.yMin,road.yMax);
+        if(!strip){
+            float clearance=Mathf.Min(y-road.yMin,road.yMax-y);
+            ry=.5f*(ry+Mathf.Clamp(clearance,0f,ry));
+        }
+        radius=new Vector2(rx,ry);
+        var pos=new Vector2(strip ? road.center.x : Mathf.Clamp(requested.x,road.xMin,road.xMax-rx),
+            Mathf.Clamp(y,road.yMin+ry,road.yMax-ry));
+        return strip?pos:WallLimit(pos,road,rx);
+    }
+    static Vector2 BestIce(List<Vector2> points,Rect road,Vector2 radius)
+    {
+        int best=0;
+        Vector2 choice=road.center;
+        foreach(var point in points)
+        {
+            int passes=point.y-road.yMin<radius.y||road.yMax-point.y<radius.y?2:1;
+            for(int pass=0;pass<passes;pass++)
+            {
+                var at=point;
+                if(pass==1)at.y=Mathf.Clamp(point.y,road.yMin+radius.y,road.yMax-radius.y);
+                var r=radius;
+                var center=FitIce(road,at,ref r,false);
+                int hits=0;
+                foreach(var candidate in points)if(Inside(candidate,center,r))hits++;
+                if(hits>best){best=hits;choice=at;}
+                if(best==points.Count)return choice;
+            }
+        }
+        return choice;
+    }
     internal static Vector2 BestEllipse(List<Vector2> points,Rect road,Vector2 radius)
     {
         int best=0;
@@ -236,6 +283,7 @@ public sealed class IceMageCombat : MonoBehaviour
         foreach(var p in points)
         {
             Vector2 aim=new Vector2(Mathf.Clamp(p.x,road.xMin+inset,road.xMax-inset),Mathf.Clamp(p.y,road.yMin,road.yMax));
+            aim=WallLimit(aim,road,radius.x);
             int count=0;
             foreach(var candidate in points)if(Inside(candidate,aim,radius))count++;
             if(count<=best)continue;
@@ -243,13 +291,14 @@ public sealed class IceMageCombat : MonoBehaviour
         }
         return result;
     }
-    public bool CanAim=>Battle&&Time.time>=readyAt&&Castle.BattleCastle&&Castle.BattleCastle.currentMana>=Stats.Mana;
+    public bool CanAim=>Battle&&Time.time>=readyAt&&Castle.BattleCastle&&Castle.BattleCastle.currentMana>=ManaCost;
     public bool TryUltimate(Vector2? aim=null)
     {
         if(!Battle||Time.time<readyAt)return false;
         var castle=global::Castle.BattleCastle;
         var form=Stats;
-        if(castle==null||castle.currentMana<form.Mana)return false;
+        int mana=ManaCost;
+        if(castle==null||castle.currentMana<mana)return false;
         var road=Road(castle);
         centers.Clear();targets.Clear();
         foreach(var e in Enemies())
@@ -257,27 +306,29 @@ public sealed class IceMageCombat : MonoBehaviour
             if(!Live(e))continue;
             var p=e.transform.position;
             p.y=e.GroundFeetY;
-            if(p.x<road.xMin||p.x>road.xMax||p.y<road.yMin-.001f||p.y>road.yMax+.001f)continue;
+            if(!SpellContact.Box(e,road))continue;
             targets.Add(e);centers.Add(p);
         }
         if(targets.Count==0)return false;
         Vector2 r=form.Radius;
-        var center=aim??(form.Strip?new Vector2(road.center.x,BestLane(centers,road,r.y)):BestEllipse(centers,road,r));
-        if(!castle.SpendMana(form.Mana))return false;
+        var center=aim??(form.Strip?new Vector2(road.center.x,BestLane(centers,road,r.y)):BestIce(centers,road,r));
+        center=FitIce(road,center,ref r,form.Strip);
+        if(!castle.SpendMana(mana))return false;
+        KeepAudio.Play(form.Strip?"strip":"frost");
         readyAt=Time.time+form.Cooldown;
         float damage=DamageFor(form.Stage);
         var reference=targets[0].GetComponent<SpriteRenderer>();
-        // Earth 19, seal 20..22, enemies and their ice shells 23..28.
         int groundOrder=RoadDepth.BackOrder-3;
         int groundLayer=reference!=null?reference.sortingLayerID:0;
-        for(int i=0;i<targets.Count;i++)
+        Rect strip=new Rect(center-r,2f*r);
+        foreach(var e in Enemies())
         {
-            if(form.Strip?Mathf.Abs(centers[i].y-center.y)>r.y+.0001f:!Inside(centers[i],center,r))continue;
-            var e=targets[i];
+            if(!Live(e))continue;
+            if(!(form.Strip?SpellContact.Box(e,strip):SpellContact.Ellipse(e,center,r)))continue;
             e.TakeMagic(damage,hero.heroName,false,SpellKey,hero.heroName);
             if(!e.IsDead)e.ApplyFreeze(form.Freeze,form.PostChill);
         }
-        fx.Field(center,form.Strip?new Vector2(road.width,Mathf.Min(road.height,r.y*2)):2*r,form.Strip,form.Freeze,groundLayer,groundOrder);
+        fx.Field(center,2*r,form.Strip,form.Freeze,groundLayer,groundOrder);
         return true;
     }
     public void ResetCombat()

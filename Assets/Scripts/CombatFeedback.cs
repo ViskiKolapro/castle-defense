@@ -11,9 +11,6 @@ public enum CombatHitFlags
     Critical = 8
 }
 
-// One tiny world-space indicator per event type and character.
-// The whole hierarchy is attached to the character, including both shield
-// fragments. A moving enemy never leaves its indicator standing behind it.
 public sealed class CombatFeedback : MonoBehaviour
 {
     public const float MissChance = 0.01f;
@@ -34,8 +31,6 @@ public sealed class CombatFeedback : MonoBehaviour
         new System.Collections.Generic.Stack<Signal>(),new System.Collections.Generic.Stack<Signal>()};
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ClearPool(){foreach(var pool in free)pool.Clear();}
-    // An enemy hides all indicators on death. Detach before Unity destroys
-    // that enemy, unregistering the previous status layout first.
     internal void ReleaseIndicators()
     {
         for(int i=0;i<signals.Length;i++)
@@ -76,8 +71,6 @@ public sealed class CombatFeedback : MonoBehaviour
     {
         Signal signal = signals[index];
         if (signal == null) signal = signals[index] = Create(index);
-        // Keep one attached indicator per kind, but a fresh dodge/miss
-        // during its fade refreshes it so a rapid salvo cannot hide the event.
         if (signal.active) {
             if((index==1||index==2)&&signal.elapsed>.55f) {
                 signal.elapsed=.08f;Draw(signal,index);
@@ -153,7 +146,6 @@ public sealed class CombatFeedback : MonoBehaviour
             sr.sortingOrder = Mathf.Clamp(Mathf.Max(58, body.sortingOrder + 10), -32768, 32767);
         }
         else sr.sortingOrder = 58;
-        // Combat symbols need to remain legible in dim or brightly lit scenes.
         if(unlitFeedbackMaterial==null) {
             Shader shader=Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
             if(shader==null||!shader.isSupported)shader=Shader.Find("Sprites/Default");
@@ -185,7 +177,6 @@ public sealed class CombatFeedback : MonoBehaviour
 
     void OnDisable()
     {
-        // Also clean up if a wave reset or a pooled character disables its body.
         for (int i = 0; i < signals.Length; i++)
         {
             Signal signal = signals[i];
@@ -199,8 +190,6 @@ public sealed class CombatFeedback : MonoBehaviour
     {
         float t = Mathf.Clamp01(signal.elapsed / Lifetime);
         Bounds b = body != null && body.sprite != null ? body.bounds : new Bounds(transform.position, new Vector3(.6f,.7f,0f));
-        // Compact, beside the upper body (not above the existing status bar).
-        // World units are limited so bosses do not receive oversized popups.
         bool evasive=index==1||index==2;
         float size = evasive?Mathf.Clamp(b.size.y*.47f,.26f,.46f)*.80f:Mathf.Clamp(b.size.y*.32f,.18f,.32f);
         float rise = Mathf.SmoothStep(0f, Mathf.Clamp(b.size.y * .31f, .16f, .34f), t);
@@ -216,7 +205,6 @@ public sealed class CombatFeedback : MonoBehaviour
         float alpha = appear * fade;
         float pop = Mathf.Lerp(.80f,1f,appear);
         if (crit) pop *= 1f + .10f * Mathf.Sin(Mathf.PI * Mathf.Clamp01(t/.28f));
-        // Compensate world scaling of the enemy (including boss multiplier).
         if(enemy!=null)
         {
             if(enemy.IsDead){signal.root.gameObject.SetActive(false);return;}
@@ -247,10 +235,31 @@ public sealed class CombatFeedback : MonoBehaviour
     }
 }
 
-// Tiny cached original art. No sprite imports, animator setup, new scene objects
-// or external assets are required. All renderers reuse the generated sprites.
 static class CombatFeedbackArt
 {
+    static Sprite crackBadge, totalBadge;
+    public static Sprite BlockBadge{
+        get{
+            if(!crackBadge)crackBadge=DrawSprite("BrokenShield",N,N,p=>{
+                Color l=ShieldPixel(p+new Vector2(.062f,-.022f),-1);
+                return l.a>0?l:ShieldPixel(p-new Vector2(.062f,-.022f),1);
+            });
+            return crackBadge;
+        }
+    }
+    public static Sprite TotalBadge{
+        get{
+            if(!totalBadge)totalBadge=DrawSprite("Guarded",N,N,p=>{
+                var c=ShieldPixel(p*1.05f,0);
+                if(c.a==0)return c;
+                float d=LineDistance(new Vector2(Mathf.Abs(p.x),p.y),new Vector2(0,-.16f),new Vector2(.19f,.04f));
+                if(d<.038f||Mathf.Abs(p.x)<.037f&&p.y>-.14f&&p.y<.21f)return Color.white;
+                if(d<.065f||Mathf.Abs(p.x)<.06f&&p.y>-.15f&&p.y<.23f)return new Color(.24f,.09f,.01f);
+                return Color.Lerp(new Color(.35f,.115f,.01f),new Color(1,.85f,.33f),c.b*c.g+.09f);
+            });
+            return totalBadge;
+        }
+    }
     public static Sprite Shield, ShieldLeft, ShieldRight, Dodge, Miss, Critical;
     const int N = 72;
 
@@ -285,7 +294,6 @@ static class CombatFeedbackArt
     static Sprite DrawSprite(string name,int w,int h,Func<Vector2,Color> pixel)
     {
         var colors = new Color32[w*h];
-        // Antialias edge samples, using unpremultiplied color for SpriteRenderer.
         for (int y=0;y<h;y++)
             for (int x=0;x<w;x++)
             {
@@ -375,7 +383,6 @@ static class CombatFeedbackArt
             {
                 result=missed ? Color.Lerp(new Color(.75f,.055f,.07f,1),new Color(1f,.49f,.42f,1),Mathf.InverseLerp(-.4f,.45f,p.y))
                               : Color.Lerp(new Color(.64f,.72f,.81f,1),new Color(1f,1f,1f,1),Mathf.InverseLerp(-.35f,.45f,p.y));
-                // Three little feather barbs on either side of the central quill.
                 for(int j=0;j<3;j++)
                 {
                     Vector2 q=Vector2.Lerp(shaftStart,shaftEnd,.31f+.19f*j);
@@ -390,7 +397,6 @@ static class CombatFeedbackArt
                                   (missed ? new Color(.19f,.02f,.025f,1) : new Color(.16f,.20f,.26f,1));
         if(missed)
         {
-            // A very clear diagonal strike-through, not another white feather.
             float slash=LineDistance(p,new Vector2(-.37f,.34f),new Vector2(.39f,-.35f));
             if(slash<.115f) result=new Color(.22f,.015f,.025f,1);
             if(slash<.075f) result=new Color(1f,.085f,.095f,1);
@@ -401,7 +407,6 @@ static class CombatFeedbackArt
 
     static Sprite MakeCritical()
     {
-        // Bold 5x7 lettering, red with a dark edge for readability on the battlefield.
         string[][] glyphs =
         {
             new[]{"01111","11000","11000","11000","11000","11000","01111"},

@@ -23,11 +23,9 @@ public class Hero : MonoBehaviour
     [Range(0f, 1f)] public float critChance = 0.01f;
     [Min(1f)] public float critMultiplier = 2f;
 
-    // Technical evolution state. Hidden from the normal Hero Inspector;
-    // BowMasterEvolutionController owns these values.
     [HideInInspector] public bool evolution1Purchased = false;
     [HideInInspector] public bool evolution2Purchased = false;
-    [HideInInspector] public int activeEvolution = 0; // 0=base, 1=Evolution I, 2=Physical Evolution II
+    [HideInInspector] public int activeEvolution = 0; 
     [HideInInspector] public float bossDamageMultiplier = 1f;
     [HideInInspector] public bool ultimateUnlocked = false;
     [HideInInspector] public float ultimateAttackSpeedBonus = 1.5f;
@@ -63,7 +61,7 @@ public class Hero : MonoBehaviour
     [HideInInspector] public bool victoriaRedEvolution2Purchased;
     [HideInInspector] public bool victoriaBlueEvolution1Purchased;
     [HideInInspector] public bool victoriaBlueEvolution2Purchased;
-    [HideInInspector] public int victoriaActiveEvolution; // 0=base, 1=red I, 2=red II, 3=blue I, 4=blue II
+    [HideInInspector] public int victoriaActiveEvolution; 
     [Header("Crossbowman Evolutions")]
     public Sprite crossbowReady1, crossbowAim1, crossbowCard1;
     public Sprite crossbowReady2, crossbowAim2, crossbowCard2, crossbowBolt2;
@@ -77,7 +75,7 @@ public class Hero : MonoBehaviour
     public Sprite firePhysicalReady1, firePhysicalAim1, firePhysicalReady2, firePhysicalAim2;
     public bool FirePhysicalConfigured => firePhysicalReady1!=null&&firePhysicalAim1!=null&&firePhysicalReady2!=null&&firePhysicalAim2!=null;
     public bool IsFirePhysical => IsFireMage&&fireActiveEvolution>=3;
-    public bool FireDragonBuff => IsFirePhysical&&fireActiveEvolution==4&&FireMagic!=null&&FireMagic.DragonBuffActive;
+
     public bool FireEvolutionConfigured => fireMagicReady1!=null && fireMagicAim1!=null && fireMagicReady2!=null && fireMagicAim2!=null;
     public void SetFireActiveEvolution(int stage)
     {
@@ -94,6 +92,16 @@ public class Hero : MonoBehaviour
         aimSprite=stage==4?firePhysicalAim2:stage==3?firePhysicalAim1:stage==2&&fireMagicAim2!=null?fireMagicAim2:stage==1&&fireMagicAim1!=null?fireMagicAim1:baseAimSprite;
         releaseSprite=stage>0?aimSprite:baseReleaseSprite;
         RefreshCurrentSprite();
+    }
+    public static string EnglishName(string id){
+        switch(id){
+            case IceMageSetup.Name: return "Ice Mage";
+            case StormMage.Name: return "Electric Mage";
+            case ShadowMage.Title: return "Shadow";
+            case Necromancer.Title: return "Necromancer";
+            case BeastMaster.Title: return "Beast Master";
+            default: return id;
+        }
     }
     public bool IsFireMage => heroName == "Fire Mage";
     public bool IsSupport => heroName=="Treasurer"||heroName=="Lorekeeper";
@@ -121,7 +129,7 @@ public class Hero : MonoBehaviour
     public IceMageCombat Ice => cachedIce?cachedIce:(cachedIce=GetComponent<IceMageCombat>());
     [Tooltip("Урон по замороженным и охлаждённым целям усиливает установленный Криомант.")]
     public bool frostAligned;
-    public bool UsesEmeraldPurchase => IsBeast||IsShadeCaster||IsNecro||IsVoid||IsStorm||IsFireMage||IsSupport||IsIceMage;
+    public bool UsesEmeraldPurchase => false;
     FireMageCombat cachedFireMagic;
     public FireMageCombat FireMagic => cachedFireMagic?cachedFireMagic:(cachedFireMagic=GetComponent<FireMageCombat>());
     public bool IsCrossbowman => heroName == "Crossbowman";
@@ -145,7 +153,6 @@ public class Hero : MonoBehaviour
     private Sprite baseReadySprite, baseAimSprite, baseReleaseSprite;
     public Sprite BaseReady => baseReadySprite != null ? baseReadySprite : readySprite;
 
-    // Bow Master Evolution I ultimate runtime state.
     [HideInInspector] public float ultimateDuration = 3f;
     [HideInInspector] public float ultimateCooldown = 10f;
     private bool ultimateActive;
@@ -182,14 +189,20 @@ public class Hero : MonoBehaviour
 
     public const int GlobalMaxHeroLevel = 300;
     [Header("Upgrade 1-300")]
-    public int heroLevel = 1;
+    public int heroLevel = 0;
+    [System.NonSerialized] internal bool levelLoaded37;
     public int maxHeroLevel = GlobalMaxHeroLevel;
-    public float damagePerLevel = 5f;
+    public float damagePerLevel = 1f;
     public int firstUpgradeCost = 20;
     public int upgradeCostIncrease = 10;
 
     [Header("State")]
     public int purchasePrice = 100;
+    public const int MageGold=1500, SupportGold=1000, SummonerGold=3000, RiftGold=5000;
+    public int BuyPrice => IsFireMage||IsIceMage||IsStorm ? MageGold :
+                           IsShadeCaster ? ShadowMage.Gold : IsVoid ? RiftGold :
+                           IsNecro||IsBeast ? SummonerGold :
+                           IsSupport ? SupportGold : purchasePrice;
     public bool isPurchased = true;
     public bool isInstalled = true;
     [Tooltip("0 = не установлен, 1-12 = номер слота на замке")]
@@ -201,7 +214,6 @@ public class Hero : MonoBehaviour
     private bool isAttacking;
     HeroMotion motion;
     bool motionUnavailable,shadowBound;
-    // Hold the actual equipped Aim art even between targets. No changes to FirePoint.
     bool SustainedAim => aimSprite && (IsVictoria || IsCrossbowman || IsBowMaster());
     void PoseHero()
     {
@@ -237,65 +249,78 @@ public class Hero : MonoBehaviour
     private SpriteRenderer spriteRenderer;
 
     public int CurrentUpgradeCost=>PriceAt(heroLevel);
-    public int PriceAt(int heroLevel)
+    static readonly int[] steps37={
+        10,100,200,400,500,1000,1150,1200,1250,1300,
+        1550,1800,2050,2300,2550,2800,3050,3300,3550,3800,
+        4300,4800,5300,5800,6300,6800,7300,7800,8300,8800
+    };
+    internal static int Price37(int target,int cap)
     {
-        {
-            if (heroLevel >= maxHeroLevel) return 0;
-
-            // Levels 1-100 keep the original progression.
-            // From level 100 onward, every next upgrade costs +100 gold
-            // compared with the previous upgrade price.
-            if (heroLevel < 100)
-                return SupportHero.Discount(firstUpgradeCost + (heroLevel - 1) * upgradeCostIncrease);
-
-            int costToReachLevel100 = firstUpgradeCost + 98 * upgradeCostIncrease;
-            return SupportHero.Discount(costToReachLevel100 + (heroLevel - 99) * 100);
+        if(target<1||target>cap)return 0;
+        if(cap==SupportHero.Cap)return SupportHero.PriceToReach(target);
+        if(cap==100){
+            if(target<=10)return 50*target;
+            if(target<=20)return 500+500*(target-10);
+            if(target<=50)return 5500+2000*(target-20);
+            return 65500+5000*(target-50);
         }
+        int price=0;
+        for(int i=0;target>0 && i<steps37.Length;i++,target-=10)
+            price+=Mathf.Min(10,target)*steps37[i];
+        return price;
     }
-
+    public int PriceAt(int current)
+    {
+        if(current<0||current>=maxHeroLevel)return 0;
+        return SupportHero.Discount(Price37(current+1,maxHeroLevel));
+    }
     public bool IsMaxLevel => heroLevel >= maxHeroLevel;
 
-    // Ultimate modifiers are runtime-only. They never overwrite the permanent
-    // damage/attackCooldown values shown in the hero card.
     private bool IsVictoria => heroName == "Victoria";
-    private float VictoriaAttackSpeedMultiplier => IsVictoria && victoriaActiveEvolution != 0 ? 2.5f : 1f; // +150% attack speed
-    // Additive damage-buff layer. Percent bonuses in this layer are summed first,
-    // then applied to the hero's normal level-scaled base damage.
-    // Victoria Evolution I/II/Blue I currently each provide +100% base damage.
-    public float AdditiveDamageBonusPercent => IsIceMage && Ice!=null ? Ice.Stats.AttackBonus : IsFirePhysical ? FireMageCombat.PhysicalDamageBonus : IsPiercing ? 1.5f : IsThunder ? 1f : IsVictoria && victoriaActiveEvolution != 0 ? 1f : 0f;
+    private float VictoriaAttackSpeedMultiplier => IsVictoria && victoriaActiveEvolution != 0 ? 2.5f : 1f; 
+    public float AdditiveDamageBonusPercent => IsIceMage && Ice!=null ? Ice.Stats.AttackBonus : IsFirePhysical ? FireMageCombat.PhysicalDamageBonus : IsVictoria && victoriaActiveEvolution != 0 ? 1f : 0f;
 
     public float EffectiveAttackCooldown
     {
         get
         {
-            float value = attackCooldown / VictoriaAttackSpeedMultiplier / (IsPiercing ? 2.5f : IsThunder ? (1f + (crossbowActiveEvolution == 4 ? 1f : 0.5f) + (ThunderOverloaded ? 1f : 0f)) : 1f);
+            float value = attackCooldown / VictoriaAttackSpeedMultiplier / (IsPiercing ? 2f : IsThunder ? (1f + 0.5f + (ThunderOverloaded ? 1f : 0f)) : 1f);
             if(IsStorm && Storm)value/=1f+Storm.SpeedBonus;
             if(IsIceMage && Ice!=null)value/=1f+Ice.Stats.SpeedBonus;
             if(IsFirePhysical)value/=1f+FireMageCombat.PhysicalAttackSpeedBonus;
-            if(FireDragonBuff)value/=1f+FireMageCombat.DragonAttackSpeedBonus;
+
             if (ultimateActive) value /= (1f + Mathf.Max(0f, ultimateAttackSpeedBonus));
             return Mathf.Max(0.01f, value);
         }
     }
 
+    public float DisplayDamage => EffectiveDamage+(IsThunder&&crossbowActiveEvolution==4?ThunderCombat.ArcBonus(heroLevel):0f);
     public float EffectiveDamage
     {
         get
         {
             float value = damage * (1f + Mathf.Max(0f, AdditiveDamageBonusPercent));
-            // Runtime/upper-layer multipliers are applied after the additive buff layer.
-            if(FireDragonBuff)value*=1f+FireMageCombat.DragonDamageBonus;
+
             if (ultimateActive) value *= 1f + Mathf.Max(0f, ultimateDamageBonus);
             return value;
         }
     }
 
-    public float EffectiveCritChance => Mathf.Clamp01(critChance + (FireDragonBuff ? FireMageCombat.DragonCritBonus:0f) + (IsVictoria && victoriaActiveEvolution == 2 ? 0.05f : 0f));
+    public float EffectiveCritChance => Mathf.Clamp01(critChance + (IsVictoria && victoriaActiveEvolution == 2 ? 0.05f : 0f));
     public bool VictoriaNeverMisses => IsVictoria && (victoriaActiveEvolution == 3 || victoriaActiveEvolution == 4);
+
+    public void ApplyArcherBalance()
+    {
+        if (!IsBowMaster() && !IsVictoria && !IsCrossbowman) return;
+        damagePerLevel = 1f;
+        damage = (IsVictoria ? 15f : IsCrossbowman ? 10f : 50f) + Mathf.Max(0,heroLevel)*damagePerLevel;
+    }
 
     void Awake()
     {
-        maxHeroLevel = IsVoid||IsSupport?99:GlobalMaxHeroLevel;
+        if(Application.isPlaying && !levelLoaded37)heroLevel=0; 
+        ApplyArcherBalance();
+        maxHeroLevel = IsSupport?SupportHero.Cap:IsShadeCaster?ShadowMage.Cap:IsVoid?100:GlobalMaxHeroLevel;
         if (baseProjectilePrefab == null) baseProjectilePrefab = projectilePrefab;
         if (baseReadySprite == null) baseReadySprite = readySprite;
         if (baseAimSprite == null) baseAimSprite = aimSprite;
@@ -311,7 +336,7 @@ public class Hero : MonoBehaviour
 
     void OnValidate()
     {
-        maxHeroLevel = IsVoid||IsSupport?99:GlobalMaxHeroLevel;
+        maxHeroLevel = IsSupport?SupportHero.Cap:IsShadeCaster?ShadowMage.Cap:IsVoid?100:GlobalMaxHeroLevel;
         ApplyReadySpriteInEditor();
     }
 
@@ -320,8 +345,6 @@ public class Hero : MonoBehaviour
         if (spriteRenderer == null)
             spriteRenderer = GetComponent<SpriteRenderer>();
 
-        // Герой существует в сцене как данные, но визуально показывается только когда
-        // он куплен И установлен в слот. Это действует и в редакторе, и в Play Mode.
         bool shouldBeVisible = isPurchased && isInstalled;
         if (spriteRenderer != null)
         {
@@ -344,8 +367,6 @@ public class Hero : MonoBehaviour
             return;
         }
 
-        // Таймер идёт даже во время Draw/Release. Иначе время анимации ошибочно
-        // прибавлялось к cooldown и герой стрелял медленнее заданного значения.
         if(IsSupport||IsVoid||IsNecro||IsShadeCaster||IsBeast)return;
         attackTimer -= Time.deltaTime;
         UpdateUltimateRuntime();
@@ -367,8 +388,6 @@ public class Hero : MonoBehaviour
             return;
 
         StartCoroutine(AttackRoutine(currentTarget));
-        // attackCooldown — это ПОЛНЫЙ интервал между выстрелами.
-        // Например 0.1 = примерно 10 выстрелов в секунду.
         attackTimer = Mathf.Max(0.01f, EffectiveAttackCooldown);
     }
 
@@ -376,13 +395,10 @@ public class Hero : MonoBehaviour
     {
         isAttacking = true;
 
-        // Если спрайты не назначены, герой продолжит работать как раньше — без анимации.
         bool hold=ForestKeep.Active && GameStateManager.Instance && SustainedAim;
         if (spriteRenderer != null && aimSprite != null && spriteRenderer.sprite!=aimSprite)
             spriteRenderer.sprite = aimSprite;
 
-        // Визуальная анимация не должна замедлять реальную скорострельность.
-        // Если cooldown меньше заданных Draw/Release, автоматически ужимаем кадры в его пределы.
         float totalCadence = Mathf.Max(0.01f, EffectiveAttackCooldown);
         float effectiveDrawTime = Mathf.Min(Mathf.Max(0f, drawTime), totalCadence * 0.60f);
         float remainingForRelease = Mathf.Max(0f, totalCadence - effectiveDrawTime);
@@ -391,7 +407,6 @@ public class Hero : MonoBehaviour
         if (effectiveDrawTime > 0f)
             yield return new WaitForSeconds(effectiveDrawTime);
 
-        // За время натяжения цель могла умереть. Тогда ищем новую живую цель.
         if(DefendsGate)
         {
             target=currentTarget=EnemyRoster.Defend();
@@ -423,7 +438,6 @@ public class Hero : MonoBehaviour
         isAttacking = false;
     }
 
-    // Keep the original line, chain and splash targeting rules.
     bool DefendsGate => !IsPiercing && !IsThunder && !(IsFireMage && fireActiveEvolution==4)
         && !(IsIceMage && TryGetComponent<IceMageCombat>(out var mage) && mage.Stage==4);
     void SelectRandomTarget(bool avoidExpectedDead)
@@ -435,6 +449,7 @@ public class Hero : MonoBehaviour
     void Shoot(Enemy target)
     {
         if (target == null) return;
+        if(!IsThunder&&(IsStorm||IsIceMage||IsFireMage||IsPiercing||IsCrossbowman))KeepAudio.Play(IsStorm?"zap":IsIceMage?"ice":IsFireMage?"fire":IsPiercing?"pierce":"bolt");
         if(IsStorm){Storm?.Fire(target);return;}
         if (IsIceMage) { Ice?.Fire(target); return; }
         if (IsFireMage) { FireMagic?.Fire(target); return; }
@@ -474,20 +489,26 @@ public class Hero : MonoBehaviour
         float shotDamage = RollAttackDamage(out bool critical, target);
         if (target.IsBoss)
             shotDamage *= Mathf.Max(1f, bossDamageMultiplier);
-        // Dodge/block are rolled NOW, before the arrow is launched. The exact
-        // final damage is what gets reserved, so targeting knows whether this
-        // projectile will really finish the enemy. It is not rolled again on hit.
-        // Both blue evolutions retain their guaranteed hit: no own miss and no enemy dodge.
         shotDamage = target.PrepareIncomingDamage(shotDamage, VictoriaNeverMisses, !VictoriaNeverMisses, out CombatHitFlags outcome,lightningAligned);
         if (critical && shotDamage > 0f) outcome |= CombatHitFlags.Critical;
         target.ReserveIncomingDamage(shotDamage);
 
-        GameObject arrow = Projectile.Rent(shotPrefab,firePoint.position,Quaternion.identity,0);
+        Vector3 launchPoint = firePoint.position;
+        if ((IsVictoria && victoriaActiveEvolution == 0) || (IsBowMaster() && activeEvolution == 0))
+        {
+            if (motion != null && !motionUnavailable && motion.HasTowerArt)
+                launchPoint = motion.Palm(new Vector2(.84f,.55f));
+            else if (spriteRenderer && spriteRenderer.sprite)
+            {
+                var bounds = spriteRenderer.bounds;
+                launchPoint = bounds.center + new Vector3((spriteRenderer.flipX ? -.34f : .34f)*bounds.size.x,
+                                                          .05f*bounds.size.y,0);
+            }
+        }
+        GameObject arrow = Projectile.Rent(shotPrefab,launchPoint,Quaternion.identity,0);
         if (!arrow.activeSelf) arrow.SetActive(true);
         Projectile projectile = arrow.GetComponent<Projectile>();
 
-        // An evolution arrow prefab made by duplicating a sprite may be missing the
-        // flight script. Add it to the spawned instance (never change the prefab asset).
         if (projectile == null)
         {
             projectile = arrow.AddComponent<Projectile>();
@@ -504,6 +525,7 @@ public class Hero : MonoBehaviour
             }
         }
         projectile.SetTarget(target, shotDamage, projectileSpeed, this, outcome);
+        if(!IsCrossbowman&&!IsPiercing)KeepAudio.Play("arrow");
     }
 
     float RollAttackDamage(out bool critical, Enemy frostTarget = null)
@@ -523,13 +545,15 @@ public class Hero : MonoBehaviour
     {
         if (!IsVictoria || victoriaActiveEvolution == 0 || target == null || actualDamage <= 0f) return;
 
-        float hpVamp = victoriaActiveEvolution == 1 ? 0.08f : victoriaActiveEvolution == 2 ? 0.20f : victoriaActiveEvolution == 3 ? 0.05f : victoriaActiveEvolution == 4 ? 0.08f : 0f;
-        float manaVamp = victoriaActiveEvolution == 3 ? 0.05f : victoriaActiveEvolution == 4 ? 0.08f : 0f;
+        float hpVamp = VictoriaDrainPercent(victoriaActiveEvolution)*.01f;
+        float manaVamp = victoriaActiveEvolution >= 3 ? hpVamp : 0f;
         Castle castle = global::Castle.BattleCastle;
         if (castle != null)
         {
+            float healthBefore=castle.currentHealth, manaBefore=castle.currentMana;
             if (hpVamp > 0f) castle.AddHealth(actualDamage * hpVamp);
             if (manaVamp > 0f) castle.AddMana(actualDamage * manaVamp);
+            WaveBattleStats.Vampirism(castle.currentHealth-healthBefore,castle.currentMana-manaBefore);
         }
 
         if (victoriaActiveEvolution == 1 || victoriaActiveEvolution == 2)
@@ -540,20 +564,13 @@ public class Hero : MonoBehaviour
 
         if (victoriaActiveEvolution == 4)
         {
-            // Blue II: after the normal hit, deal an immediate extra 1% of target Max HP.
-            // The bonus ignores dodge/block because the projectile already connected.
-            if (!target.IsDead) target.TakePreparedDamage(target.maxHealth * 0.01f, heroName, false, "Доп. урон Виктории", heroName);
+            if (!target.IsDead){ target.TakePreparedDamage(target.maxHealth * 0.01f, heroName, false, "Доп. урон Виктории", heroName); }
 
-            // If Victoria's hit (normal or the extra 1%) killed the target, convert its FULL Max HP
-            // into castle resources: 50% HP + 50% mana, capped by Castle.AddHealth/AddMana.
-            if (target.IsDead && castle != null)
-            {
-                float halfMaxHp = target.maxHealth * 0.50f;
-                castle.AddHealth(halfMaxHp);
-                castle.AddMana(halfMaxHp);
-            }
         }
     }
+
+    internal static int VictoriaDrainPercent(int stage)
+        => stage==1 ? 5 : stage==2 ? 8 : stage==3 ? 3 : stage==4 ? 5 : 0;
 
     public bool TryUpgrade()
     {
@@ -620,8 +637,6 @@ public class Hero : MonoBehaviour
     {
         if (evolution2ReadySprite != null) readySprite = evolution2ReadySprite;
         if (evolution2AimSprite != null) aimSprite = evolution2AimSprite;
-        // Physical Evolution II intentionally uses only two poses: Ready and Aim.
-        // The Aim pose is also used for the tiny post-shot phase.
         if (evolution2AimSprite != null) releaseSprite = evolution2AimSprite;
         if (evolution2ProjectilePrefab != null) projectilePrefab = evolution2ProjectilePrefab;
         else if (baseProjectilePrefab != null) projectilePrefab = baseProjectilePrefab;
@@ -649,8 +664,6 @@ public class Hero : MonoBehaviour
 
     public void SetActiveEvolution(int evolution)
     {
-        // The legacy evolution1/evolution2 fields belong to Bow Master only.
-        // Other heroes keep their own base combat values and use their own evolution state.
         if (!string.Equals(heroName, "Bow Master", System.StringComparison.OrdinalIgnoreCase))
         {
             activeEvolution = 0;
@@ -706,6 +719,7 @@ public class Hero : MonoBehaviour
         if (evolution >= 3 && !ThunderConfigured) evolution = 0;
         if (thunderCombat != null && crossbowActiveEvolution != evolution) thunderCombat.ResetCombat();
         crossbowActiveEvolution = Mathf.Clamp(evolution, 0, 4);
+        ApplyArcherBalance();
         if (baseReadySprite == null) baseReadySprite = readySprite;
         if (baseAimSprite == null) baseAimSprite = aimSprite;
         if (baseReleaseSprite == null) baseReleaseSprite = releaseSprite;
@@ -720,7 +734,6 @@ public class Hero : MonoBehaviour
 
     public void SetVictoriaActiveEvolution(int evolution)
     {
-        // Victoria state must never overwrite Bow Master's already-loaded evolution visuals.
         if (!IsVictoria)
         {
             victoriaActiveEvolution = 0;
@@ -742,7 +755,6 @@ public class Hero : MonoBehaviour
         if (r != null) readySprite = r;
         if (a != null) aimSprite = a;
         if (rel != null) releaseSprite = rel;
-        // Select the projectile that belongs to the currently installed Victoria evolution.
         GameObject evolutionProjectile = null;
         if (victoriaActiveEvolution == 1) evolutionProjectile = victoriaRedEvolution1ProjectilePrefab;
         else if (victoriaActiveEvolution == 2) evolutionProjectile = victoriaRedEvolution2ProjectilePrefab;
@@ -764,7 +776,6 @@ public class Hero : MonoBehaviour
     public bool TryActivateUltimate()
     {
         if(SpellAim.Busy)return false;
-        // Dragon sweep already covers the road. Resolve it on the first click.
         if(IsFireMage&&fireActiveEvolution==4)return AutoUltimate();
         if(IsVoid||IsStorm||IsIceMage||IsFireMage)return SpellAim.Begin(this);
         return AutoUltimate();
@@ -796,13 +807,11 @@ public class Hero : MonoBehaviour
             !evolution1Purchased || !ultimateUnlocked || ultimateActive || ultimateCooldownRemaining > 0f)
             return false;
 
-        // The inter-wave pause is not a combat wave. A press here must not
-        // consume the ultimate that should be ready for the next wave.
         GameStateManager game = GameStateManager.Instance;
         if (game != null)
         {
             if (game.currentState != GameStateManager.GameState.Battle) return false;
-            if (game.waveSpawner != null && !game.waveSpawner.IsWaveActive) return false;
+            if (game.waveSpawner != null && (!game.waveSpawner.IsWaveActive||game.waveSpawner.Finishing)) return false;
         }
 
         PlayCastPose();
@@ -843,8 +852,6 @@ public class Hero : MonoBehaviour
 
     IEnumerator UltimateVisualRoutine()
     {
-        // Visible gold pulse for the whole ultimate. It works with Evolution I and II
-        // because it is applied to the current SpriteRenderer rather than a specific sprite.
         while (ultimateActive)
         {
             float pulse = (Mathf.Sin(Time.time * 14f) + 1f) * 0.5f;
@@ -874,8 +881,6 @@ public class Hero : MonoBehaviour
         ultimateVisualCaptured = false;
     }
 
-    // Called immediately when the LAST enemy of the wave dies.
-    // This is the single end-of-wave reset point; the next wave starts only after the inter-wave pause.
     public void ResetCombatStateAfterWave()
     {
         if (!Application.isPlaying) return;
@@ -909,8 +914,6 @@ public class Hero : MonoBehaviour
         UpdateUltimateBar();
     }
 
-    // Called by WaveSpawner when a NEW wave actually starts. Every wave begins
-    // with the ultimate fully ready, regardless of when it was used last wave.
     public void ResetUltimateForNewWave()
     {
         if (!Application.isPlaying) return;
@@ -936,6 +939,8 @@ public class Hero : MonoBehaviour
 
     public void RefreshCombatHud()
     {
+        if (IsVoid) VoidUnit?.RefreshStartHud();
+        if (IsStorm) Storm?.RefreshBar();
         if (IsIceMage) Ice?.RefreshBar();
         if (IsFireMage) FireMagic?.RefreshBar();
         if(IsSupport)Support?.RefreshBar();
@@ -946,13 +951,8 @@ public class Hero : MonoBehaviour
     void UpdateUltimateRuntime()
     {
         if (IsThunder) ThunderRuntime.RefreshBar();
-        // The shared Bow Master ultimate bar must be controlled ONLY by Bow Master.
-        // Victoria/Crossbowman also run Hero.Update(), and previously they could find
-        // the same UI object and immediately hide it again, causing a one-frame flash.
         if (!IsBowMaster()) return;
 
-        // Cooldown only matters during Battle. It will be reset by WaveSpawner
-        // at the beginning of every new wave.
         if (GameStateManager.Instance != null &&
             GameStateManager.Instance.currentState == GameStateManager.GameState.Battle &&
             ultimateCooldownRemaining > 0f)
@@ -972,8 +972,6 @@ public class Hero : MonoBehaviour
         if (!IsBowMaster()) return;
         if (ultimateBarRoot != null && ultimateBarFill != null) return;
 
-        // Use the manually-created UI. Support both the old and new names so
-        // renaming the objects can never break the ultimate bar again.
         Transform background = FindSceneTransform("BowMasterUltimateBarBG");
         if (background == null)
             background = FindSceneTransform("HeroUltimateBarBackground");
@@ -1001,8 +999,6 @@ public class Hero : MonoBehaviour
 
         ultimateBarOffsetCaptured = false;
 
-        // The geometry and style of the manually created bar are kept.
-        // Its position follows the hero, rather than remaining attached to slot 1.
         ultimateBarFill.type = Image.Type.Filled;
         ultimateBarFill.fillMethod = Image.FillMethod.Horizontal;
         ultimateBarFill.fillOrigin = (int)Image.OriginHorizontal.Left;
@@ -1037,8 +1033,6 @@ public class Hero : MonoBehaviour
         return RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, screenPoint, uiCamera, out localPosition);
     }
 
-    // Share the scene-authored Bow Master bar geometry with Crossbowman
-    // without sharing its active state, progress or instance.
     public bool TryGetUltimateBarTemplate(out RectTransform template,out Vector2 slotOffset)
     {
         template=null;slotOffset=Vector2.zero;
@@ -1058,8 +1052,6 @@ public class Hero : MonoBehaviour
         if(ForestKeep.PinBar(this,ultimateBarRect,ultimateBarFill,ultimateBarCanvas))return;
         if (!ultimateBarOffsetCaptured)
         {
-            // The existing UI was configured over slot 1. Use that slot as the
-            // reference even when a save has already placed Bow Master elsewhere.
             HeroSlotManager slots = FindAnyObjectByType<HeroSlotManager>();
             Transform reference = slots != null ? slots.slot1 : transform;
             if (reference == null || ultimateBarRect.IsChildOf(transform))
@@ -1082,7 +1074,6 @@ public class Hero : MonoBehaviour
     void LateUpdate()
     {
         PoseHero();
-        // Slots and loaded progress can reposition the hero in the same frame.
         if (Application.isPlaying && IsBowMaster() &&
             ultimateBarRoot != null && ultimateBarRoot.activeInHierarchy)
             FollowUltimateBar();
@@ -1097,13 +1088,12 @@ public class Hero : MonoBehaviour
         bool inBattle = GameStateManager.Instance != null &&
             GameStateManager.Instance.currentState == GameStateManager.GameState.Battle;
 
-        bool show = inBattle && evolution1Purchased && ultimateUnlocked && isPurchased && isInstalled;
+        bool show = inBattle && (!GameStateManager.Instance.waveSpawner || GameStateManager.Instance.waveSpawner.IsWaveActive)
+            && evolution1Purchased && ultimateUnlocked && isPurchased && isInstalled;
         if (ultimateBarRoot.activeSelf != show)
             ultimateBarRoot.SetActive(show);
         if (!show) return;
 
-        // Ready = 100%. On activation cooldownRemaining becomes 10 sec, so the
-        // bar immediately drops to 0 and then fills back to 1 during cooldown.
         float progress = ultimateCooldown <= 0f
             ? 1f
             : 1f - Mathf.Clamp01(ultimateCooldownRemaining / ultimateCooldown);

@@ -13,7 +13,7 @@ public class SpellAim:MonoBehaviour
     Hero hero;
     Camera cam;
     Material dim;
-    Rect limits;
+    Rect limits,iceRoad;
     Vector2 size,at;
     float speed;
     int opened;
@@ -22,7 +22,7 @@ public class SpellAim:MonoBehaviour
     {
         var c=Castle.BattleCastle;
         var g=GameStateManager.Instance;
-        if(Busy||!c||!h||!h.isInstalled||!h.isPurchased||!Camera.main||Time.timeScale<=0||!g||g.currentState!=GameStateManager.GameState.Battle)return false;
+        if(WaveSpawner.FinalScene||Busy||!c||!h||!h.isInstalled||!h.isPurchased||!Camera.main||Time.timeScale<=0||!g||g.currentState!=GameStateManager.GameState.Battle)return false;
         if(EnemyRoster.All.Length==0||(g.waveSpawner&&!g.waveSpawner.IsWaveActive))return false;
         var road=IceMageCombat.Road(c);
         Rect bounds=road;Vector2 radius;bool box=false;
@@ -47,7 +47,7 @@ public class SpellAim:MonoBehaviour
         var root=new GameObject("SpellAim",typeof(RectTransform),typeof(Canvas),typeof(GraphicRaycaster));
         var canvas=root.GetComponent<Canvas>();canvas.renderMode=RenderMode.ScreenSpaceOverlay;canvas.sortingOrder=32760;
         var a=root.AddComponent<SpellAim>();
-        a.hero=h;a.size=radius;a.limits=bounds;a.cam=Camera.main;a.rectangle=box;
+        a.iceRoad=road;a.hero=h;a.size=radius;a.limits=bounds;a.cam=Camera.main;a.rectangle=box;
         var r=CastleUITheme.Rect(root.transform,"Mask",Vector2.zero,Vector2.one,Vector2.zero,Vector2.zero);
         var img=r.gameObject.AddComponent<RawImage>();
         img.material=a.dim=new Material(shader);
@@ -74,8 +74,11 @@ public class SpellAim:MonoBehaviour
 #endif
         var p=cam.ScreenToWorldPoint(new Vector3(pos.x,pos.y,-cam.transform.position.z));
         at=new Vector2(Mathf.Clamp(p.x,limits.xMin,limits.xMax),Mathf.Clamp(p.y,limits.yMin,limits.yMax));
-        Vector2 center=cam.WorldToScreenPoint(at);
-        Vector2 reach=(Vector2)cam.WorldToScreenPoint(at+size)-center;
+        if(!rectangle&&!hero.IsIceMage)at=IceMageCombat.WallLimit(at,iceRoad,size.x);
+        Vector2 preview=at,extent=size;
+        if(hero.IsIceMage)preview=IceMageCombat.FitIce(iceRoad,at,ref extent,rectangle);
+        Vector2 center=cam.WorldToScreenPoint(preview);
+        Vector2 reach=(Vector2)cam.WorldToScreenPoint(preview+extent)-center;
         dim.SetVector("_Area",new Vector4(center.x/Screen.width,center.y/Screen.height,reach.x/Screen.width,reach.y/Screen.height));
         dim.SetFloat("_Box",rectangle?1:0);
         if(Time.frameCount!=opened&&(cancel||confirm))Finish(confirm&&!cancel);

@@ -9,7 +9,7 @@ public sealed class RosterGlide:MonoBehaviour,IScrollHandler,IBeginDragHandler,I
     bool wheel;
     void Awake(){list=GetComponent<ScrollRect>();}
     void OnDisable(){Stop();}
-    void Stop(){wheel=false;speed=0;}
+    public void Stop(){wheel=false;speed=0;}
     public void OnPointerDown(PointerEventData e)=>Stop();
     public void OnBeginDrag(PointerEventData e)=>Stop();
     float MaxY()=>Mathf.Max(0,list.content.rect.height-(list.viewport?list.viewport:(RectTransform)list.transform).rect.height);

@@ -74,7 +74,7 @@ public static class VictoriaBlueArrowSetup
             }
 
             Sprite blue = GetBlueSprite();
-            if (blue == null) return; // User declined a necessary import change.
+            if (blue == null) return; 
 
             GameObject blue1 = BuildPrefab(red1Path, blue1Path, BlueOne, blue, false);
             GameObject blue2 = BuildPrefab(red2Path, blue2Path, BlueTwo, blue, true);
@@ -136,8 +136,6 @@ public static class VictoriaBlueArrowSetup
         }
 
         Sprite[] sprites = AssetDatabase.LoadAllAssetsAtPath(path).OfType<Sprite>().ToArray();
-        // The user's PNG is imported in Multiple mode. If it contains exactly
-        // one Sprite already, keep its GUID/local ID and import settings.
         if (sprites.Length == 1) return sprites[0];
 
         if (!EditorUtility.DisplayDialog("Синяя стрела – импорт",
@@ -176,8 +174,6 @@ public static class VictoriaBlueArrowSetup
                 throw new InvalidOperationException("У исходной стрелы отсутствует основной спрайт: " + sourcePath);
 
             Sprite redSprite = main.sprite;
-            // Keep approximately the same arrow length in world units while
-            // retaining the source prefab's proportions and child glow scale.
             float ratio = redSprite.bounds.size.x / Mathf.Max(0.001f, blueSprite.bounds.size.x);
             Vector3 scale = root.transform.localScale;
             root.transform.localScale = new Vector3(scale.x * ratio, scale.y * ratio, scale.z);
@@ -214,13 +210,10 @@ public static class VictoriaBlueArrowSetup
                     continue;
                 }
 
-                // Retain the working shared material, width, time, alignment
-                // and relative render order from the configured red II prefab.
                 if (!trail.enabled || trail.sharedMaterial == null ||
                     trail.sharedMaterial.shader == null || !trail.sharedMaterial.shader.isSupported ||
                     trail.sharedMaterial.shader.name == "Hidden/InternalErrorShader")
                 {
-                    // Ignore optional disabled or invalid auxiliary trails.
                     trail.emitting = false;
                     trail.enabled = false;
                     continue;

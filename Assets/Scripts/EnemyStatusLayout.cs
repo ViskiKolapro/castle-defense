@@ -2,8 +2,6 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-// One HUD anchor over the actual painted model, independent of old prefab bounds.
-// Distinct effects still have distinct icons; the layout alone is shared.
 [DefaultExecutionOrder(1000)]
 public sealed class EnemyStatusLayout : MonoBehaviour
 {
@@ -44,7 +42,6 @@ public sealed class EnemyStatusLayout : MonoBehaviour
         {
             var sr=old.GetComponent<SpriteRenderer>();
             Vector2 sz=sr!=null&&sr.sprite!=null?(Vector2)sr.sprite.bounds.size:Vector2.one;
-            // The previous Enemy.UpdateHealthBar authored full local size 1.1 x .1.
             oldWidth=Mathf.Abs(old.parent.lossyScale.x)*1.1f*sz.x;
             oldHeight=Mathf.Abs(old.parent.lossyScale.y)*.1f*sz.y;
         }
@@ -170,7 +167,6 @@ public sealed class EnemyStatusLayout : MonoBehaviour
         Vector3 anchor=Anchor();
         if(hpVisible)UpdateBar(anchor);
         if(visible.Count==0)return;
-        // If health is full, retain the same anchor but omit the invisible bar.
         float bottom=anchor.y+BarHeight*.5f+.035f;
         for(int start=0;start<visible.Count;start+=PerRow)
         {

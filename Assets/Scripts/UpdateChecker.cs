@@ -8,8 +8,6 @@ using UnityEngine.UI;
 
 public class UpdateChecker : MonoBehaviour
 {
-    // Read-only: the build's Player Settings are the sole source of truth.
-    // An old serialized "currentVersion: 0.1.0" in a scene is intentionally ignored.
     public string currentVersion => Application.version;
 
     [Header("GitHub")]
@@ -97,7 +95,6 @@ public class UpdateChecker : MonoBehaviour
     private void Update()
     {
         float now = Time.unscaledTime;
-        // Track the actual game state without depending on any version of BattleResultsUI.
         var game = GameStateManager.Instance;
         if (game != null && game.currentState != GameStateManager.GameState.Menu)
             {menuSince = -1f;firstMenu=false;}
@@ -106,8 +103,6 @@ public class UpdateChecker : MonoBehaviour
 
         var reachability = Application.internetReachability;
 
-        // Reconnection can accelerate the next retry; reachability alone does
-        // not prove that the GitHub server can actually be contacted.
         if (checkOnStart && lastReachability == NetworkReachability.NotReachable &&
             reachability != NetworkReachability.NotReachable && !requestRunning)
             nextCheckAt = Mathf.Min(nextCheckAt, Mathf.Max(now, lastRequestAt + 15f));
@@ -116,8 +111,6 @@ public class UpdateChecker : MonoBehaviour
         if (checkOnStart && installedVersion != null && !requestRunning && now >= nextCheckAt)
             CheckForUpdates();
 
-        // A discovered release waits for a quiet menu, never interrupts a fight,
-        // an active auto-wave loop, or an open hero/statistics panel.
         if (pendingVersion != null && now >= nextPanelCheckAt)
         {
             nextPanelCheckAt = now + .75f;
@@ -152,7 +145,6 @@ public class UpdateChecker : MonoBehaviour
     {
         float delay = Mathf.Max(30f, retryIntervalSeconds);
         bool received=false;
-        // Alpha versions are pre-releases: /releases/latest would exclude them.
         string apiUrl = $"https://api.github.com/repos/{repositoryOwner}/{repositoryName}/releases?per_page=20";
         using (UnityWebRequest request = UnityWebRequest.Get(apiUrl))
         {
@@ -198,7 +190,6 @@ public class UpdateChecker : MonoBehaviour
             }
             else
             {
-                // Offline, timeout, GitHub outage: no error popup, no locked game.
                 if (request.responseCode == 403 || request.responseCode == 429)
                     delay = Mathf.Max(delay, 600f);
                 Debug.Log($"Update check skipped: {request.responseCode} {request.error}");
@@ -207,7 +198,6 @@ public class UpdateChecker : MonoBehaviour
 
         if(!received)
         {
-            // The public Atom feed also contains prereleases. Use only this repo's tag links.
             using(var feed=UnityWebRequest.Get(ReleasesPage+".atom"))
             {
                 feed.timeout=8;
@@ -259,12 +249,9 @@ public class UpdateChecker : MonoBehaviour
         {
             if (game.currentState != GameStateManager.GameState.Menu)
             {
-                // An already-open popup must not obstruct a battle started elsewhere.
                 if (updatePanel.activeSelf) updatePanel.SetActive(false);
                 return;
             }
-            // Normal automatic inter-wave transitions take roughly 3.4 seconds.
-            // Wait beyond that window instead of reading version-specific auto fields.
             if (menuSince < 0f || Time.unscaledTime - menuSince < (firstMenu ? .5f : QuietMenuSeconds))
                 return;
         }
@@ -288,8 +275,6 @@ public class UpdateChecker : MonoBehaviour
 
     public void CloseUpdatePanel()
     {
-        // "Later" suppresses this exact release during this play session, not
-        // future releases and not subsequent launches.
         if (pendingVersion != null) dismissedVersion = pendingVersion;
         pendingVersion = null;
         if (updatePanel != null) updatePanel.SetActive(false);
@@ -313,8 +298,6 @@ public class UpdateChecker : MonoBehaviour
         if (laterButton != null) laterButton.onClick.RemoveListener(CloseUpdatePanel);
     }
 
-    // Examples: 0.1.4, v0.1.4, Alpha 0.1.4, Alpha-0.1.4, v0.1.4-alpha.
-    // Invalid release tags are ignored rather than being read as 0.0.0.
     public static bool TryReadVersion(string input, out Version version)
     {
         version = null;

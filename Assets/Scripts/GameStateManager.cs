@@ -41,7 +41,7 @@ public class GameStateManager : MonoBehaviour
             return;
         }
 
-        Instance = this;
+        Instance = this; gameObject.AddComponent<KeepAudio>();
     }
 
     void Start()
@@ -92,14 +92,11 @@ public class GameStateManager : MonoBehaviour
             playButton.SetActive(true);
     }
 
-    // Привяжем к кнопке с двумя мечами.
     public void StartBattle()
     {
         var results = GetComponent<BattleResultsUI>();
         if (currentState == GameState.Battle) { results?.ToggleAuto(); return; }
         if (currentState != GameState.Menu) return;
-        // The same existing scene button cancels a scheduled auto-wave while
-        // the victory banner is visible; it does not start a manual battle.
         if (results != null && results.TryCancelPendingAuto()) return;
         results?.BeforeBattle();
         HeroPanelController.CloseAnyOpenPanel();

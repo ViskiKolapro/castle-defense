@@ -43,7 +43,6 @@ public class StunIndicator : MonoBehaviour
         if (frames != null && frames[steps] != null) return;
         const int n = 40;
         frames = new Sprite[steps+1];
-        // A gold five-point star with a dark outline. Gray progresses down from the top.
         var atlas = new Texture2D(n * (steps+1), n, TextureFormat.RGBA32, false);
         var pixels = new Color32[n*n*(steps+1)];
         for (int f = 0; f <= steps; f++) for (int y = 0; y < n; y++) for (int x = 0; x < n; x++)

@@ -30,8 +30,6 @@ public class CityArcherSlotClick : MonoBehaviour
     void OnMouseDown()
     {
         if (WorldInputGuard.IsBlocked()) return;
-        // Эти два квадрата должны оставаться кликабельными даже когда открыто
-        // меню городских лучников, чтобы можно было быстро переключать отряды.
         if (manager == null)
             return;
 
@@ -40,7 +38,7 @@ public class CityArcherSlotClick : MonoBehaviour
         else baseScale=transform.localScale;
         clickAnimation = StartCoroutine(ClickPulse());
 
-        manager.OpenSquad(squadIndex);
+        KeepAudio.Play("slot"); manager.OpenSquad(squadIndex);
     }
 
     IEnumerator ClickPulse()

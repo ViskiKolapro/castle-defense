@@ -1,14 +1,11 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// Enemies in this project are moved by Transform and do not have colliders.
-// Use a swept segment against their actual body renderer bounds, not homing targets.
 public static class PiercingCombat
 {
     public struct Hit { public Enemy enemy; public float fraction; }
     struct Body { public Enemy enemy; public Bounds bounds; public Vector2 velocity; }
     static readonly List<Body> bodies = new List<Body>(256);
-    // One broad-phase rectangle per moving target for all bolts this frame.
     struct Sweep { public float x0,x1,y0,y1; public Vector2 shift; }
     static readonly List<Sweep> sweeps=new List<Sweep>(256);
     static int cachedFrame = -1;
@@ -68,7 +65,6 @@ public static class PiercingCombat
             if(sweep.x0>x1||sweep.x1<x0||sweep.y0>y1||sweep.y1<y0)continue;
             var b=bodies[i];
             if (b.enemy == null || b.enemy.IsDead || !b.enemy.gameObject.activeInHierarchy || seen.Contains(b.enemy)) continue;
-            // Bounds are current at the end of this frame. Sweep relative to the enemy's movement.
             Bounds previous = b.bounds;
             previous.center -= (Vector3)sweep.shift;
             if (Intersect(from,delta-sweep.shift,previous, 1f, out float t))
@@ -76,8 +72,6 @@ public static class PiercingCombat
         }
         if(result.Count>1)result.Sort(order);
     }
-    // One 2-degree bin per direction. Keep each actual angle and score in its
-    // original order, including duplicates. The bins never quantize a shot.
     static readonly int[] heads=new int[91];
     static readonly List<float> candidates=new List<float>(512);
     struct Sector { public int first,last; public Body body; }
@@ -94,7 +88,6 @@ public static class PiercingCombat
         Cache();
         float bestAngle = 0f, bestScore = -1f;
         int count = spread > 0 ? 3 : 1;
-        // Regular candidates plus exact led aim angles to centers and near edges.
         candidates.Clear();sectors.Clear();
         for (int i = -68; i <= 68; i += 2) candidates.Add(i);
         foreach (Body b in bodies)
@@ -102,9 +95,6 @@ public static class PiercingCombat
             Vector2 delta = (Vector2)b.bounds.center - origin;
             float distance=delta.magnitude;
             float travel=distance/speed;
-            // For a positive closing-speed lower bound, the projectile must
-            // pass even the farthest corner by this time. The extra margins
-            // handle tangent tests and float rounding. Never shorten hit tests.
             if(b.enemy&&!b.enemy.IsDead)
             {
                 float closing=speed-b.velocity.magnitude;

@@ -1,13 +1,10 @@
 using UnityEngine;
 
-// Reuse the original card pixels while removing the original illustration
-// outside the ornamental frame. The hero illustration is a separate UI layer.
 public static class EvolutionCardArt
 {
     static Sprite cleanFrame,originalGem;
     static Sprite frameSource;
     static float nextGemSearch;
-    // Coordinates in the original 1536x1024 blank Fire Mage illustration, top-left origin.
     static readonly Vector2[] FrameOutline={
         new Vector2(884,88),new Vector2(895,56),new Vector2(931,42),new Vector2(952,51),
         new Vector2(1198,53),new Vector2(1216,45),new Vector2(1230,53),new Vector2(1427,53),
@@ -40,8 +37,6 @@ public static class EvolutionCardArt
         if(originalGem)return originalGem;
         if(Time.realtimeSinceStartup<nextGemSearch)return null;
         nextGemSearch=Time.realtimeSinceStartup+1f;
-        // The price is baked into Victoria's illustration even when she is owned.
-        // Look up the inactive info image, never the small node in the skill tree.
         Sprite red=null,blue=null;
         foreach(var image in Object.FindObjectsByType<UnityEngine.UI.Image>(FindObjectsInactive.Include,FindObjectsSortMode.None))
         {
@@ -53,7 +48,6 @@ public static class EvolutionCardArt
         if(red)originalGem=VictoriaGem(red);
         if(!originalGem&&blue)originalGem=VictoriaGem(blue);
         if(originalGem)return originalGem;
-        // Older scenes share their standard purchase art through the crossbow card.
         Hero h=panel!=null?panel.crossbowman:null;
         if(!h||!h.crossbowCard1)
             foreach(var hero in Object.FindObjectsByType<Hero>(FindObjectsInactive.Include,FindObjectsSortMode.None))
@@ -67,8 +61,6 @@ public static class EvolutionCardArt
     }
     static Sprite VictoriaGem(Sprite source)
     {
-        // Read only the price zone. Aqua facets distinguish the stone from the
-        // green button, its brass border, and the white number next to it.
         var previous=RenderTexture.active;
         RenderTexture rt=null;
         Texture2D read=null,output=null;
@@ -95,7 +87,6 @@ public static class EvolutionCardArt
                 if(c.a<128||c.g<125||c.b<75||c.g<c.r+48||c.b<c.r+24||c.b<c.g*.38f)continue;
                 columns[x]++;rows[y]++;count++;
             }
-            // Ignore isolated colour fringes at the price digits and border.
             while(left<w&&columns[left]<4)left++;
             while(right>left&&columns[right]<4)right--;
             while(bottom<h&&rows[bottom]<4)bottom++;
@@ -140,7 +131,14 @@ public static class EvolutionCardArt
         }
         return inside;
     }
-    static Sprite Cut(Sprite source,Rect uv,Vector2[] poly)
+    static Sprite violetFrame;
+    internal static Sprite KnowledgeFrame(){
+        if(violetFrame)return violetFrame;
+        if(!frameSource)frameSource=FireMageSetup.LoadEvolutionCard(1);
+        if(frameSource)violetFrame=Cut(frameSource,new Rect(.575f,0,.425f,1),FrameOutline,true);
+        return violetFrame;
+    }
+    static Sprite Cut(Sprite source,Rect uv,Vector2[] poly,bool violet=false)
     {
         RenderTexture rt=null;Texture2D output=null;var old=RenderTexture.active;
         try{
@@ -158,6 +156,14 @@ public static class EvolutionCardArt
                 float sx=(x+px+.5f-r.x)/r.width*1536f;
                 float sy=(1f-(y+py+.5f-r.y)/r.height)*1024f;
                 if(!Inside(new Vector2(sx,sy),poly))pixels[py*w+px].a=0;
+                else if(violet){
+                    Color c=pixels[py*w+px];
+                    float v=Mathf.Max(c.r,Mathf.Max(c.g,c.b));
+                    Color dark=new Color(.025f,.013f,.058f,c.a);
+                    Color mid=new Color(.48f,.24f,.76f,c.a);
+                    Color light=new Color(.96f,.87f,1,c.a);
+                    pixels[py*w+px]=v<.62f?Color.Lerp(dark,mid,v/.62f):Color.Lerp(mid,light,(v-.62f)/.38f);
+                }
             }
             output.SetPixels32(pixels);output.wrapMode=TextureWrapMode.Clamp;output.filterMode=FilterMode.Bilinear;output.Apply(false,true);
             var result=Sprite.Create(output,new Rect(0,0,w,h),new Vector2(.5f,.5f),100,0,SpriteMeshType.FullRect);

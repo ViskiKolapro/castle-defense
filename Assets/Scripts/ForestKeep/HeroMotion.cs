@@ -1,7 +1,6 @@
 ﻿using UnityEngine;
 using Item=HeroItems.Item;
 
-// No gameplay random numbers, attack scheduling, collision or target selection here.
 internal sealed class HeroMotion
 {
     enum Role { Bow, Victoria, Crossbow, Fire, Ice, Treasurer, Lorekeeper, General }
@@ -13,7 +12,7 @@ internal sealed class HeroMotion
     readonly System.Random dice;
     readonly float phase;
     float clock,wait,progress,duration,cast,recoil,pose,variation;
-    const float IdleFactor=3f;
+    const float IdleFactor=6f;
     const float KickDuration=.31f;
     float kickAge=KickDuration;
     bool acting;
@@ -24,7 +23,6 @@ internal sealed class HeroMotion
     IceMageCombat ice;
     SupportHero support;
 
-    // Return one action per terminal node. A one-step path passes 1 as its end.
     static bool Final(int equipped,int end)=>end>0 && equipped==end;
     int Gesture()
     {
@@ -48,7 +46,8 @@ internal sealed class HeroMotion
             case Role.Lorekeeper:
                 if(!support)support=hero.GetComponent<SupportHero>();
                 if(!support)return 0;
-                int end=support.forms!=null && support.forms.Length==2?1:2;
+                if(!support.owned2)return 0;
+                int end=2;
                 return Final(support.stage,end)?(role==Role.Treasurer?7:8):0;
             default:return 0;
         }
@@ -94,15 +93,17 @@ internal sealed class HeroMotion
     {
         acting=false;pose=cast=recoil=progress=0;kickAge=KickDuration;wait=IdleFactor*Rand(1,5);count=0;HideItems();
     }
+    bool BaseStorm=>hero.IsStorm&&hero.Storm&&hero.Storm.Stage==0;
+    bool BaseFire=>role==Role.Fire && hero.fireActiveEvolution==0;
     public void Shoot()
     {
         acting=false;
-        // Never queue body motion. Many shots may fit into one recovery.
-        if(!marksman)recoil=1;
+        if(BaseFire||BaseStorm)kickAge=0;
+        else if(!marksman)recoil=1;
         else if(kickAge>=KickDuration)kickAge=0;
     }
 
-    public void Cast(int style=0){if(style==0||!hero.IsVoid)cast=1;acting=false;wait=3;}
+    public void Cast(int style=0){if(style==0||!hero.IsVoid)cast=1;acting=false;wait=6;}
     public void Preview()
     {
         var g=GameStateManager.Instance;
@@ -122,7 +123,6 @@ internal sealed class HeroMotion
         r.transform.localScale=new Vector3(width*h,height*h,1);
         if(!r.enabled)r.enabled=true;
     }
-    // Land on the open glove, bow twice, then launch to the right.
     void FalconVisit(float t)
     {
         if(count>=items.Length)return;
@@ -145,6 +145,7 @@ internal sealed class HeroMotion
     void Star(float x,float y,float size,float angle,Color color,float opacity)
         =>Part(Item.Spark,x,y,size,size,angle,color,opacity);
     bool bound;
+    internal bool HasTowerArt => bound && rig.Mount && rig.Illustrated;
     internal Vector3 Palm(Vector2 uv)=>bound&&rig.Mount?rig.Mount.TransformPoint(rig.Surface(uv.x,uv.y)):hero.firePoint.position;
     public void Tick(bool aiming)
     {
@@ -154,7 +155,8 @@ internal sealed class HeroMotion
         var voidHero=hero.IsVoid?hero.VoidUnit:null;
         float hole=voidHero?voidHero.HoleAge:-1, crack=voidHero?voidHero.FractureAge:-1;
         bool channel=hole>=0||crack>=0;
-        int gesture=channel?0:(menu||(!aiming&&cast<=0&&recoil<=0&&kickAge>=KickDuration))?Gesture():0;
+        int gesture=menu&&!channel&&hero.isInstalled&&hero.isPurchased ? Gesture() : 0;
+        if(menu)cast=0;
         if(gesture!=previousGesture)
         {
             previousGesture=gesture;acting=false;progress=0;
@@ -170,7 +172,7 @@ internal sealed class HeroMotion
         float dt=Mathf.Min(.075f,Time.unscaledDeltaTime);
         clock+=dt;
         count=0;
-        if(marksman)
+        if(marksman||BaseFire||BaseStorm)
         {
             kickAge=Mathf.Min(KickDuration,kickAge+dt);
             recoil=Ease(0,.078f,kickAge)*(1-Ease(.078f,KickDuration,kickAge));
@@ -183,13 +185,16 @@ internal sealed class HeroMotion
                 float length=gesture==15?2.9f:role==Role.Lorekeeper?3.45f:gesture==4?2.22f:1.85f;
                 duration=length*Rand(.91f,1.15f);
                 variation=Rand(.78f,1.1f);
-                // Space starts by three old cycles, including the old gesture itself.
                 float old=role==Role.Lorekeeper?2.65f:1.62f;
                 wait=IdleFactor*(Rand(4.4f,9.1f)+old*duration/length)-duration;
             }
             if(acting)
             {
+                float last=progress;
                 progress+=dt/duration;
+                float cue=gesture==8?.415f:gesture==15?.07f:gesture==7?.115f:.19f;
+                if(last<cue&&progress>=cue)KeepAudio.Play("idle"+gesture);
+                if(gesture==7&&last<.89f&&progress>=.89f)KeepAudio.Play("catchCoin");
                 if(progress>=1)acting=false;
             }
         }
@@ -198,6 +203,19 @@ internal sealed class HeroMotion
         float wave=Mathf.Sin(t*2*Mathf.PI);
         float rhythm=clock*(1.64f+.11f*(int)role+.18f*Mathf.Sin(phase))+phase;
         float breath=Mathf.Sin(rhythm);
+        if(BaseStorm){
+            pose=Mathf.MoveTowards(pose,aiming?1:0,dt*(aiming?9f:6f));
+            float charge=Mathf.Sin(Mathf.PI*cast);
+            float brace=pose*(1f-recoil);
+            float driftX=.002f*Mathf.Sin(.74f*rhythm)-.008f*brace+.014f*recoil;
+            float driftY=.004f*breath+.005f*brace+.009f*charge;
+            rig.Joint(0,0,0,0);
+            rig.Joint(1,driftX,driftY,0);
+            rig.Joint(4,driftX+.01f*recoil,driftY+.006f*brace+.014f*charge,0);
+            HideItems();
+            cast=Mathf.Max(0,cast-1.55f*dt);
+            return;
+        }
         float lag=Mathf.Sin(rhythm-.65f);
         pose=Mathf.MoveTowards(pose,aiming?1:0,dt*(aiming?11:6));
         const float idleGain=1f/3f;
@@ -222,7 +240,6 @@ internal sealed class HeroMotion
                 {
                     if(gesture==1)
                     {
-                        // Scarlet: a spark runs along the strung arrow and blooms on the tip.
                         float f=Ease(.12f,.74f,t);
                         float x=-.135f+.54f*f,y=.48f+.08f*Mathf.Sin(f*Mathf.PI);
                         Part(Item.Light,x,y,.36f,.26f,0,new Color(1,.13f,.05f),show);
@@ -244,13 +261,21 @@ internal sealed class HeroMotion
                 arm=2.7f*recoil;hand=-.016f*recoil;
                 break;
             case Role.Fire:
+                if(BaseFire){
+                    float wind=pose*(1-Ease(0,.09f,kickAge)+Ease(.24f,KickDuration,kickAge));
+                    lean=-.012f*wind+.027f*recoil;
+                    turn=-1.3f*recoil;
+                    hand=.032f*recoil-.014f*wind;
+                    elbow=hand*.8f;
+                    arm=4f*wind-2.2f*recoil+14f*signal;
+                    break;
+                }
                 lean=-.021f*pull+.043f*recoil;turn=-5*recoil;
                 hand=.077f*recoil-.042f*pull;
                 arm=19*pull-12*recoil+23*signal;
                 nod=show*(12*toss-6);
                 if(acting && gesture==4)
                 {
-                    // Dragon: a brief ribbon of sparks escapes the muzzle.
                     float f=Ease(.14f,.73f,t);
                     nod=show*(8-14*f);lean+=.018f*wave;
                     Part(Item.Light,.31f,.64f,.44f,.35f,0,new Color(1,.25f,.03f),show);
@@ -281,7 +306,6 @@ internal sealed class HeroMotion
                     if(hero.IsNecro){arm=raise*8;hand=-.012f*raise;lift+=.039f*raise;turn=4*raise;elbow=-.036f*raise;}
                     if(hero.IsVoid){arm=raise*16+wave*7*show;hand=.056f*raise;turn=-7*raise;elbow=.05f*raise;nod=-9*raise;}
                     if(hero.IsStorm){
-                        // Keep wrist rotation small; the charge is part of the painted hand.
                         arm=5*pull+7*pulse-3*recoil;
                         hand=.012f*pull+.012f*pulse-.015f*recoil;
                         lean=.013f*recoil-.009f*pull;
@@ -315,7 +339,6 @@ internal sealed class HeroMotion
                 }
                 else if(acting && gesture==6)
                 {
-                    // Hunter: the three shards align, then fold into a single ice tip.
                     float f=show*(1-Ease(.44f,.82f,t));
                     arm-=show*10;nod=show*(4-10*f);
                     Part(Item.Light,.31f,.60f,.38f,.42f,0,new Color(.2f,.71f,1),show);
@@ -360,14 +383,11 @@ internal sealed class HeroMotion
                 break;
             }
         }
-        // Preserve a coherent silhouette on the shorter figures during large gestures.
         if(rig.Illustrated)
         {
             arm*=.66f;hand*=.80f;nod*=.77f;
             if(marksman){arm-=6f*(1-pose);hand-=.018f*(1-pose);}
         }
-        // Common layer for every tower slot, including unregistered roles.
-        // Use real time for rest and fade into authored attacks and gestures.
         float quiet=idleGain*(1-.82f*pose)*(1-.77f*signal)*(1-.55f*recoil);
         float cycle=clock*(1.49f+.15f*Mathf.Cos(phase))+phase;
         float shift=Mathf.Sin(cycle)*quiet;
@@ -392,18 +412,49 @@ internal sealed class HeroMotion
         hand+=.023f*shoulder;
         elbow-=.024f*reachIdle;
         float raised=Mathf.Max(show,Mathf.Sin(Mathf.PI*cast));
+        if(role==Role.Crossbow && hero.crossbowActiveEvolution==3 && !menu)
+        {
+            ChargedAim(shift,chest);
+            HideItems();
+            cast=Mathf.Max(0,cast-1.55f*dt);
+            return;
+        }
+        bool baseCrossbow=role==Role.Crossbow && hero.crossbowActiveEvolution==0;
+        if(((role==Role.Bow && hero.activeEvolution==0)||baseCrossbow) && rig.Illustrated)
+        {
+            float draw=pose*(1f-Ease(0f,.045f,kickAge)*(1f-Ease(.21f,KickDuration,kickAge)));
+            float settle=Ease(.09f,.19f,kickAge)*(1f-Ease(.19f,KickDuration,kickAge));
+            float dx=.022f*shift-.025f*draw+.033f*recoil-.007f*settle;
+            float dy=.020f*chest+.019f*draw-.014f*recoil+.004f*settle;
+            if(baseCrossbow)
+            {
+                dx=.018f*shift+.012f*draw-.038f*recoil+.006f*settle;
+                dy=.015f*chest+.012f*draw+.009f*recoil-.003f*settle;
+            }
+            rig.Joint(6,dx,dy,0);
+            rig.Joint(7,.48f*dx,.5f*dy,1.8f*recoil);
+            rig.Joint(8,.48f*dx,.5f*dy,-1.8f*recoil);
+            for(int joint=1;joint<=5;joint++)rig.Joint(joint,dx,dy,0);
+            HideItems();
+            cast=Mathf.Max(0,cast-1.55f*dt);
+            return;
+        }
+        if(marksman && rig.Illustrated)
+        {
+            float kick=role==Role.Bow?.014f:.017f;
+            float sx=.015f*shift+.005f*pose-kick*recoil+.007f*show*wave;
+            float sy=.015f*chest+.006f*pose+.005f*recoil+.010f*show;
+            for(int j=1;j<=6;j++)rig.Joint(j,sx,sy,0);
+            rig.Joint(7,sx*.5f,sy*.5f,1.1f*recoil);
+            rig.Joint(8,sx*.5f,sy*.5f,-1.1f*recoil);
+            HideItems();
+            cast=Mathf.Max(0,cast-1.55f*dt);
+            return;
+        }
         rig.Joint(1,lean,lift,turn);
-        // Follow the chest at the neck. No independent idle head bob.
-        float glance=quiet*1.7f*Mathf.Sin(cycle*.68f+.42f);
-        rig.Joint(2,lean-.0063f*turn,lift,nod+.87f*turn+glance);
+        rig.Joint(2,lean-.0063f*turn,lift,nod+.87f*turn);
         rig.Joint(3,lean+elbow-.004f*turn,lift-.019f*shoulder+.01f*show+(hero.IsShadeCaster?.088f*signal:0),turn-.49f*arm);
-        if(hero.IsNecro){
-            float u=1-cast;
-            float hoist=Ease(0,.34f,u)*(1-Ease(.53f,.9f,u));
-            float settle=Ease(.74f,.88f,u)*(1-Ease(.88f,1,u));
-            rig.Joint(4,lean+.023f*hoist,lift+.012f*reachIdle+.105f*hoist-.012f*settle+.052f*show,
-                turn*.45f+1.7f*reachIdle-6*hoist+2*settle-4*show);
-        }else rig.Joint(4,lean+hand-.004f*turn,lift+.026f*reachIdle+.055f*raised,arm+turn);
+        rig.Joint(4,lean+hand-.004f*turn,lift+.026f*reachIdle+(hero.IsNecro?.094f:.055f)*raised,arm+turn);
         rig.Joint(5,hipX-.028f*quiet*Mathf.Sin(rhythm-1.24f),baseFloat+hipY+.008f*shoulder,4.8f*reachIdle+3*recoil);
         if(acting&&gesture==15)FalconVisit(t);
         if(voidHero)VoidPose(hole,crack,lean,lift,turn,nod,raised,show,hand,elbow);
@@ -414,11 +465,40 @@ internal sealed class HeroMotion
         }
         HideItems();
         cast=Mathf.Max(0,cast-1.55f*dt);
-        if(!marksman)recoil=Mathf.Max(0,recoil-6.6f*dt);
+        if(!marksman&&!BaseFire)recoil=Mathf.Max(0,recoil-6.6f*dt);
     }
 
-    // Pull the focus inward, then push it forward. For the cosmic fracture
-    // raise both hands together, open the seam and close the palms again.
+    void ChargedAim(float shift,float chest)
+    {
+        bool active=hero.ThunderOverloaded;
+        float u=active ? 1f-cast : 1f;
+        float brace=Ease(0,.33f,u)*(1-Ease(.33f,.64f,u));
+        float drive=Ease(.33f,.64f,u)*(1-Ease(.64f,1,u));
+        float dx=.017f*shift-.052f*brace+.043f*drive-.031f*recoil;
+        float dy=.013f*chest-.039f*brace+.034f*drive+.008f*recoil;
+        for(int j=1;j<=5;j++)rig.Joint(j,dx,dy,0);
+        rig.Joint(6,dx*.74f,dy*.83f,0);
+        rig.Joint(7,dx*.38f-.012f*brace,dy*.39f,3f*brace);
+        rig.Joint(8,dx*.38f+.012f*brace,dy*.39f,-3f*brace);
+        if(!active || rig.Height<=0)return;
+        float sweep=Ease(.12f,.66f,u);
+        Vector3 rail=(rig.Surface(Mathf.Lerp(.51f,.84f,sweep),.61f)-rig.Bottom)/rig.Height;
+        float pulse=.5f+.5f*Mathf.Sin(clock*5f);
+        Color blue=new Color(.18f,.74f,1f);
+        float radius=.14f+.12f*drive+.05f*recoil;
+        Part(Item.Light,rail.x,rail.y,radius,radius,0,blue,.32f+.16f*pulse+.4f*drive);
+        Star(rail.x,rail.y,.058f+.074f*drive+.028f*recoil,90*sweep+clock*24,Color.white,.52f+.45f*drive);
+        if(u<.66f)
+        {
+            float gather=Ease(.03f,.62f,u);
+            for(int j=0;j<3;j++){
+                float angle=2.0944f*j+gather*1.65f;
+                float d=.19f*(1-gather);
+                Star(rail.x+Mathf.Cos(angle)*d,rail.y+Mathf.Sin(angle)*d,.047f,angle*Mathf.Rad2Deg,blue,Mathf.Sin(gather*Mathf.PI));
+            }
+        }
+    }
+
     void VoidPose(float hole,float crack,float lean,float lift,float turn,float nod,float raised,float show,float hand,float elbow)
     {
         float gather=Ease(0,.34f,hole)*(1-Ease(.34f,.82f,hole));
@@ -466,8 +546,6 @@ internal sealed class HeroMotion
 
     void ReadBook(int form,float t,float show)
     {
-        // Local UVs of the binding on the three original cropped Lorekeeper forms.
-        // Only the first (closed) form needs a visible open cover.
         float u=form==2?.849f:form==1?.823f:.514f;
         float v=form==2?.847f:form==1?.676f:.635f;
         float w=form==2?.214f:form==1?.217f:.274f;

@@ -1,13 +1,11 @@
 using UnityEngine;
 using UnityEngine.Rendering;
 
-// One depth convention for every character whose feet are on the road.
-// Ground decals + resting arrows stay below the actors, flying shots stay above.
 public static class RoadDepth
 {
     public const int GroundOrder = 19;
     public const int ReferenceOrder = 22;
-    public const int BackOrder = 23, FrontOrder = 28;
+    public const int BackOrder = 23, FrontOrder = 29;
 
     public static void ConfigureCamera()
     {
@@ -17,15 +15,12 @@ public static class RoadDepth
         camera.transparencySortAxis = Vector3.up;
     }
 
-    // Use the same external layer even when a summon inherits the tower material.
     public static int Layer(WaveSpawner road){
         if(road && road.enemyPrefab && road.enemyPrefab.TryGetComponent<SpriteRenderer>(out var source))
             return source.sortingLayerID;
         return 0;
     }
 
-    // Only the visible body and held equipment belong here. HUD, ground
-    // shadows and flying arrows keep their own independent rendering order.
     public static SortingGroup Pack(SpriteRenderer body,WaveSpawner road){
         var anchor=new GameObject("Road contact");
         anchor.transform.SetParent(body.transform.parent,false);
@@ -42,13 +37,11 @@ public static class RoadDepth
         if(group.sortingOrder!=order)group.sortingOrder=order;
     }
 
-    // Coarse ordering preserves the existing decal/projectile bands.
-    // Within a band Camera's Y axis compares the groups' exact ground positions.
     public static int Order(float feetY, WaveSpawner road)
     {
         float centre = road != null ? road.roadCenterY : 0f;
         float h = Mathf.Max(.01f, road != null ? road.roadHeight : 4f);
-        float front = Mathf.Clamp01((centre + h*.5f - feetY)/h);
+        float front = Mathf.InverseLerp(centre+h*.38f,centre-h*.38f,feetY);
         return Mathf.RoundToInt(Mathf.Lerp(BackOrder, FrontOrder, front));
     }
 
@@ -58,7 +51,6 @@ public static class RoadDepth
         int count = LaneCount(road);
         float centre = road != null ? road.roadCenterY : 0f;
         float height = Mathf.Max(.01f, road != null ? road.roadHeight : 4f);
-        // Feet stay inside the road instead of touching its painted edges.
         return centre + height * Mathf.Lerp(-.38f,.38f,Mathf.Clamp(index,0,count-1)/(float)(count-1));
     }
     public static int NearestLane(WaveSpawner road,float y)

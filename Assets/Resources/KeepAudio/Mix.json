@@ -1,0 +1,292 @@
+{
+    "music": 50,
+    "effects": 50,
+    "menuGain": 15,
+    "battleGain": 10,
+    "trims": [
+        {
+            "key": "level",
+            "percent": 25
+        },
+        {
+            "key": "inspect",
+            "percent": 5
+        },
+        {
+            "key": "click",
+            "percent": 50
+        },
+        {
+            "key": "slot",
+            "percent": 50
+        },
+        {
+            "key": "hero",
+            "percent": 50
+        },
+        {
+            "key": "equip",
+            "percent": 50
+        },
+        {
+            "key": "back",
+            "percent": 50
+        },
+        {
+            "key": "coins",
+            "percent": 50
+        },
+        {
+            "key": "gems",
+            "percent": 50
+        },
+        {
+            "key": "chest",
+            "percent": 40
+        },
+        {
+            "key": "arrow",
+            "percent": 30
+        },
+        {
+            "key": "bolt",
+            "percent": 20
+        },
+        {
+            "key": "pierce",
+            "percent": 10
+        },
+        {
+            "key": "bonearrow",
+            "percent": 50
+        },
+        {
+            "key": "quill",
+            "percent": 50
+        },
+        {
+            "key": "spirit",
+            "percent": 30
+        },
+        {
+            "key": "wall",
+            "percent": 50
+        },
+        {
+            "key": "sword",
+            "percent": 50
+        },
+        {
+            "key": "ice",
+            "percent": 50
+        },
+        {
+            "key": "frost",
+            "percent": 50
+        },
+        {
+            "key": "strip",
+            "percent": 50
+        },
+        {
+            "key": "xp",
+            "percent": 50
+        },
+        {
+            "key": "gold",
+            "percent": 50
+        },
+        {
+            "key": "victory",
+            "percent": 10
+        },
+        {
+            "key": "mark",
+            "percent": 50
+        },
+        {
+            "key": "zap",
+            "percent": 50
+        },
+        {
+            "key": "chain",
+            "percent": 50
+        },
+        {
+            "key": "storm",
+            "percent": 50
+        },
+        {
+            "key": "field",
+            "percent": 50
+        },
+        {
+            "key": "overload",
+            "percent": 50
+        },
+        {
+            "key": "twins",
+            "percent": 50
+        },
+        {
+            "key": "hawk",
+            "percent": 50
+        },
+        {
+            "key": "thunder",
+            "percent": 50
+        },
+        {
+            "key": "fire",
+            "percent": 50
+        },
+        {
+            "key": "meteor",
+            "percent": 50
+        },
+        {
+            "key": "blast",
+            "percent": 50
+        },
+        {
+            "key": "shard",
+            "percent": 50
+        },
+        {
+            "key": "dragon",
+            "percent": 50
+        },
+        {
+            "key": "bear",
+            "percent": 50
+        },
+        {
+            "key": "battle",
+            "percent": 50
+        },
+        {
+            "key": "defeat",
+            "percent": 50
+        },
+        {
+            "key": "portal",
+            "percent": 50
+        },
+        {
+            "key": "hole",
+            "percent": 50
+        },
+        {
+            "key": "echo",
+            "percent": 50
+        },
+        {
+            "key": "cry",
+            "percent": 50
+        },
+        {
+            "key": "reborn",
+            "percent": 50
+        },
+        {
+            "key": "eclipse",
+            "percent": 50
+        },
+        {
+            "key": "bones",
+            "percent": 50
+        },
+        {
+            "key": "army",
+            "percent": 0
+        },
+        {
+            "key": "wind",
+            "percent": 100
+        },
+        {
+            "key": "orc",
+            "percent": 50
+        },
+        {
+            "key": "shock",
+            "percent": 50
+        },
+        {
+            "key": "scorch",
+            "percent": 50
+        },
+        {
+            "key": "shade",
+            "percent": 50
+        },
+        {
+            "key": "robe",
+            "percent": 50
+        },
+        {
+            "key": "catchCoin",
+            "percent": 20
+        },
+        {
+            "key": "idle1",
+            "percent": 20
+        },
+        {
+            "key": "idle2",
+            "percent": 20
+        },
+        {
+            "key": "idle3",
+            "percent": 20
+        },
+        {
+            "key": "idle4",
+            "percent": 20
+        },
+        {
+            "key": "idle5",
+            "percent": 20
+        },
+        {
+            "key": "idle6",
+            "percent": 20
+        },
+        {
+            "key": "idle7",
+            "percent": 20
+        },
+        {
+            "key": "idle8",
+            "percent": 20
+        },
+        {
+            "key": "idle9",
+            "percent": 20
+        },
+        {
+            "key": "idle10",
+            "percent": 20
+        },
+        {
+            "key": "idle11",
+            "percent": 20
+        },
+        {
+            "key": "idle12",
+            "percent": 20
+        },
+        {
+            "key": "idle13",
+            "percent": 20
+        },
+        {
+            "key": "idle14",
+            "percent": 20
+        },
+        {
+            "key": "idle15",
+            "percent": 20
+        }
+    ]
+}

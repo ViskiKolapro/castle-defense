@@ -2,7 +2,6 @@
 using UnityEditor;
 using UnityEngine;
 
-// Applies only to the four new files. Original hero sprites are untouched.
 public sealed class FireMageTextureImport : AssetPostprocessor
 {
     void OnPreprocessTexture()

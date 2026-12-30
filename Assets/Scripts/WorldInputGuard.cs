@@ -4,7 +4,7 @@ using UnityEngine;
 public static class WorldInputGuard
 {
     static readonly HashSet<string> names = new HashSet<string> {
-        "HeroPanel",
+        "KeepSoundSettings","HeroPanel",
         "HeroListPanel",
         "CityArcherPanel",
         "CastleUpgradePanel",

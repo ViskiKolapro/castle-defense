@@ -2,7 +2,6 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 
-// Scene-local readout. Gameplay still owns all counters, progress and wave state.
 public sealed class KeepHud : MonoBehaviour
 {
     Castle tower;
@@ -153,7 +152,7 @@ public sealed class KeepHud : MonoBehaviour
         Set(clock,waves.ProgressShown);
         bool alive=waves.LivingBossCount>0;
 
-        string tag=alive?"БОСС":waves.BossJustDefeated?"БОСС ПОВЕРЖЕН":"";
+        string tag=alive?(waves.LivingBossCount==1?"БОСС":"БОССЫ ×"+waves.LivingBossCount):waves.BossJustDefeated?"БОСС ПОВЕРЖЕН":"";
         if(lastNotice!=tag){
             progress.color=alive?boss:normal;
             notice.text=lastNotice=tag;

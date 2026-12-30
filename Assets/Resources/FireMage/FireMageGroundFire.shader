@@ -38,7 +38,6 @@ Shader "CastleDefense/LivingGroundFire"
     n+=noise(p)*.28;p=p*2.01+13.4;
     n+=noise(p)*.12;p=p*2.02+5.7;return n+noise(p)*.05;
    }
-   // Nearest-cell edge approximation; makes glowing, branching fissures.
    float crack(float2 p){
     float2 ip=floor(p),fp=frac(p);float a=10,b=10;
     [unroll] for(int y=-1;y<=1;y++) [unroll] for(int x=-1;x<=1;x++){
@@ -82,7 +81,6 @@ Shader "CastleDefense/LivingGroundFire"
      col=lerp(col,float3(1,.77,.22),glow*glow*.72);
      return fixed4(col,mask*appear*(.75+.22*fade)*smoothstep(0,.12,remaining));
     }
-    // Continuous, advecting multi-scale flame field; no repeated fire sprites.
     float y=uv.y;
     float speed=t*3.15;
     float drift=(fbm(float2(q.x*2.4,y*3.5-speed*.60))-.5)*(.22+.46*y);
@@ -101,7 +99,6 @@ Shader "CastleDefense/LivingGroundFire"
     float3 color=lerp(float3(.67,.025,.003),float3(1,.24,.009),smoothstep(.12,.57,heat));
     color=lerp(color,float3(1,.69,.075),smoothstep(.47,.79,heat));
     color=lerp(color,float3(1,.96,.72),smoothstep(.76,1,heat));
-    // Fleeting hotter veins inside the moving tongues.
     color=lerp(color,float3(1,.90,.40),smoothstep(.58,.78,fine)*smoothstep(.36,.85,heat)*.35);
     return fixed4(color,saturate(alpha));
    }

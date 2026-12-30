@@ -67,8 +67,6 @@ public class PlayerProgress : MonoBehaviour
     void Update()
     {
         if(pendingRewards)return;
-        // Useful for development: if currency/XP is changed directly in the
-        // Inspector during Play, refresh the HUD immediately.
         if (gold != lastInspectorGold || emeralds != lastInspectorEmeralds ||
             level != lastInspectorLevel || currentExperience != lastInspectorExperience)
         {
@@ -87,6 +85,23 @@ public class PlayerProgress : MonoBehaviour
 
     bool pendingRewards;
     void LateUpdate(){if(pendingRewards)UpdateUI();}
+    const long Precision = 2000000L;
+    [System.NonSerialized] public long goldCarry, xpCarry, markedGoldCarry, markedXpCarry;
+    static int Pay(double amount, ref long carry)
+    {
+        long total=carry+(long)System.Math.Round(amount*Precision);
+        carry=total%Precision;
+        return (int)System.Math.Min(int.MaxValue,total/Precision);
+    }
+    public int CollectReward(double amount,bool money,bool marked,out int ordinary)
+    {
+        double regular=SupportHero.ExactReward(amount,money,false);
+        ordinary=money ? Pay(regular,ref goldCarry) : Pay(regular,ref xpCarry);
+        if(!marked)return ordinary;
+        double bonus=SupportHero.ExactReward(amount,money,true)-regular;
+        return ordinary+(money ? Pay(bonus,ref markedGoldCarry) : Pay(bonus,ref markedXpCarry));
+    }
+
     public void AddGold(int amount)
     {
         long added = System.Math.Min(System.Math.Max(0, amount), long.MaxValue - System.Math.Max(0L,gold));
@@ -111,7 +126,7 @@ public class PlayerProgress : MonoBehaviour
         {
             int needed = ExperienceToNextLevel;
             currentExperience -= needed;
-            level++;
+            level++; KeepAudio.Play("level");
         }
 
         pendingRewards=true;
@@ -123,7 +138,7 @@ public class PlayerProgress : MonoBehaviour
         if (amount < 0 || gold < amount)
             return false;
 
-        gold -= amount;
+        gold -= amount; KeepAudio.Play("coins");
         UpdateUI();
         return true;
     }
@@ -133,7 +148,7 @@ public class PlayerProgress : MonoBehaviour
         if (amount < 0 || emeralds < amount)
             return false;
 
-        emeralds -= amount;
+        emeralds -= amount; KeepAudio.Play("gems");
         UpdateUI();
         return true;
     }
@@ -143,7 +158,6 @@ public class PlayerProgress : MonoBehaviour
     void UpdateUI()
     {
         pendingRewards=false;CacheInspectorValues();
-        // Только числа, без подписей.
         if (goldText != null)
             goldText.text = CastleUITheme.Compact(gold);
 

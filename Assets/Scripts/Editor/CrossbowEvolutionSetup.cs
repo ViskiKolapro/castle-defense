@@ -28,8 +28,6 @@ public static class CrossbowEvolutionSetup
                     importer.textureCompression=TextureImporterCompression.Uncompressed;
                     importer.maxTextureSize=4096;
                     if(i==7||i==8||i==10||i==11||i==14||i==15) {
-                        // Match the base sprite's visible height and world-space foot position.
-                        // Measurements are alpha-silhouette bounds of the supplied PNGs.
                         var baseSprite=hero.BaseReady;
                         float basePPU=baseSprite!=null?baseSprite.pixelsPerUnit:100f;
                         float imageHeight=i==7?1011f:i==8?1016f:i==10?1128f:i==11?1079f:i==14?1141f:1078f;
@@ -56,8 +54,6 @@ public static class CrossbowEvolutionSetup
         hero.crossbowThunderReady1=s[7]; hero.crossbowThunderAim1=s[8]; hero.crossbowThunderCard1=s[9];
         hero.crossbowThunderReady2=s[10]; hero.crossbowThunderAim2=s[11]; hero.crossbowThunderCard2=s[12];
         hero.crossbowThunderBolt=s[13]; hero.crossbowCloneReady=s[14]; hero.crossbowCloneAim=s[15]; hero.crossbowCloneBolt=s[16];
-        // The project already has a working trail shader (Victoria's red trail).
-        // Use its material without modifying the shared asset.
         foreach(string n in new[]{"VictoriaRedElfArrowEvolution2","VictoriaBlueElfArrowEvolution2","GoldenArrow"})
         {
             string path=AssetDatabase.FindAssets(n+" t:Prefab").Select(AssetDatabase.GUIDToAssetPath).FirstOrDefault(p=>System.IO.Path.GetFileNameWithoutExtension(p)==n);

@@ -6,6 +6,7 @@ public class CrossbowEvolutionController : MonoBehaviour
 {
     HeroPanelController panel;
     Hero hero;
+    UnityEngine.UI.Text arcValue;
     GameObject modal, tree;
     readonly GameObject[] cards = new GameObject[4];
     readonly Button[] buys = new Button[4];
@@ -31,7 +32,6 @@ public class CrossbowEvolutionController : MonoBehaviour
     void Build()
     {
         Canvas canvas = panel.GetComponentInParent<Canvas>();
-        // Exact visual reference: Victoria's existing tree (center branch).
         modal = MakeImage("CrossbowEvolutionModal", canvas.transform, Color.clear).gameObject;
         Stretch((RectTransform)modal.transform);
         Transform reference = canvas.transform.Find("VictoriaEvolutionPanel");
@@ -50,7 +50,6 @@ public class CrossbowEvolutionController : MonoBehaviour
             CopyImage(reference.GetComponent<Image>(), bg);
         }
 
-        // Two symmetric branches with continuous lines behind nodes.
         float x=200f;
         common=Segment("Common", new Vector2(0,155),new Vector2(0,103));
         junction=Segment("Junction",new Vector2(-3,100),new Vector2(3,100));
@@ -129,7 +128,6 @@ public class CrossbowEvolutionController : MonoBehaviour
         r.anchoredPosition = pos; r.sizeDelta = new Vector2(100,80);
         Transform src = reference != null ? reference.Find(referenceName) : null;
         if(src != null) CopyRect((RectTransform)src,r);
-        // Use same height as template; keep original proportions of the crossbow sprite.
         r.anchoredPosition = pos;
         r.sizeDelta = new Vector2(120,80);
         art.sprite = sprite; art.preserveAspect = true;
@@ -145,34 +143,64 @@ public class CrossbowEvolutionController : MonoBehaviour
         var fit = i.gameObject.AddComponent<AspectRatioFitter>();
         fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
         fit.aspectRatio = sprite.rect.width / sprite.rect.height;
-        // A surrounding rect limits the art to the same area as other evolution panels.
         var holder = new GameObject(name+"Holder",typeof(RectTransform));
         var h = (RectTransform)holder.transform; h.SetParent(modal.transform,false);
         h.anchorMin = new Vector2(.14f,.06f); h.anchorMax = new Vector2(.86f,.94f); h.offsetMin = h.offsetMax = Vector2.zero;
         r.SetParent(h,false);
-        // The legacy thunder cards have the cost baked into the illustration.
-        if(stage==3||stage==4){
-            var info=CastleUITheme.Rect(i.transform,"ThunderEffect",new Vector2(.697f,.215f),new Vector2(.956f,stage==4?.305f:.283f),Vector2.zero,Vector2.zero);
-            CastleUITheme.ImageAt(info,new Color(.048f,.028f,.019f));
-            info=CastleUITheme.Rect(info,"Caption",Vector2.zero,Vector2.one,Vector2.zero,Vector2.zero);
-            CastleUITheme.Label(info,"Effect",stage==3?"+100% к скорости атаки на 7 с.":"Две неуязвимые копии на 15 с. Урон каждой — 50%.",15,CastleUITheme.Ivory,TMPro.TextAlignmentOptions.Left);
+        if(stage==1){
+            var ink=new Color(.046f,.023f,.013f);
+            var paper=new Color(.90f,.85f,.80f);
+            CardPrint.Fill(i.transform,"SingleStat",37,42,555,133,ink);
+            CardPrint.Attack(CardPrint.Area(i.transform,"AttackSpeed",40,74,550,62),true,false,"+100%");
+            CardPrint.Fill(i.transform,"PiercingText",178,239,393,157,ink);
+            CardPrint.Type(i.transform,"PiercingRule","Болт пронзает врагов без потери урона. Начиная со второй цели он игнорирует броню.",184,241,380,149,paper,false,TextAnchor.MiddleLeft);
+        }else if(stage==2){
+            CardPrint.Fill(i.transform,"UpgradeArea",36,38,557,413,new Color(.039f,.017f,.007f));
+            CardPrint.Slice(i.transform,"TripleShot",sprite,38,171,552,132,38,65,552,157);
+            CardPrint.Slice(i.transform,"Piercing",sprite,38,305,552,144,38,245,552,171);
+            CardPrint.Fill(i.transform,"TripleText",180,119,392,84,new Color(.046f,.023f,.013f));
+            CardPrint.Type(i.transform,"TripleRule","Три болта. Каждый игнорирует броню со второй цели.",185,120,381,80,new Color(.92f,.89f,.85f),false,TextAnchor.MiddleLeft);
+        }else if(stage==3){
+            CardPrint.Fill(i.transform,"SingleStat",37,15,555,116,new Color(.046f,.023f,.013f));
+            CardPrint.Attack(CardPrint.Area(i.transform,"AttackSpeed",39,42,550,62),true,true,"+50%");
+            CardPrint.Fill(i.transform,"ArcInk",176,254,397,30,new Color(.047f,.023f,.012f));
+            CardPrint.Type(i.transform,"ArcRule","Каждый отскок теряет 70% урона.",180,254,387,29,new Color(.92f,.89f,.85f),false,TextAnchor.MiddleLeft);
+            CardPrint.Slice(i.transform,"RemoveCost",sprite,184,410,350,9,178,380,351,29);
+        }else if(stage==4){
+            var paper=new Color(.92f,.89f,.85f);
+            var cyan=new Color(.12f,.89f,1f);
+            CardPrint.Fill(i.transform,"ArcFrame",36,14,556,100,new Color(.37f,.26f,.15f,1f));
+            CardPrint.Fill(i.transform,"ArcPanel",38,16,552,96,new Color(.052f,.032f,.024f,1f));
+            var bolt=CastleUITheme.ImageAt(CardPrint.Area(i.transform,"ArcIcon",51,30,69,68),Color.white,RiftArt.Icon(0));
+            bolt.preserveAspect=true;
+            CardPrint.Fill(i.transform,"ArcDivider",133,22,1,84,new Color(.36f,.27f,.18f));
+            CardPrint.Type(i.transform,"ArcLabel","Доп. маг. урон",150,20,305,42,paper,false,TextAnchor.MiddleLeft);
+            CardPrint.Type(i.transform,"ArcBonus","+"+ThunderCombat.ArcBonus(hero.heroLevel).ToString("0.##"),453,20,116,42,cyan,true,TextAnchor.MiddleRight);
+            arcValue=i.transform.Find("ArcBonus")?.GetComponent<UnityEngine.UI.Text>();
+            CardPrint.Type(i.transform,"ArcGrowth","За уровень",150,63,292,40,paper,false,TextAnchor.MiddleLeft);
+            CardPrint.Type(i.transform,"ArcStep","+0,25",453,63,116,40,cyan,true,TextAnchor.MiddleRight);
+            CardPrint.Slice(i.transform,"RemoveCost",sprite,187,412,356,13,183,382,393,30);
+            CardPrint.Slice(i.transform,"ClearBonus",sprite,187,412,356,13,183,355,396,29);
+            CardPrint.Type(i.transform,"TwinDamage","Урон 30%. Отскок теряет 90%.",189,351,378,34,Color.white,false,TextAnchor.MiddleLeft);
         }
         ClickArea(i.transform,"CloseButton",new Vector2(1448f/1536f,1f-86f/1024f),new Vector2(1523f/1536f,1f-12f/1024f),OpenTreeInternal);
         buy = ClickArea(i.transform,"BuyButton",new Vector2(.662f,.085f),new Vector2(.923f,.181f),()=>Toggle(stage));
         return holder;
     }
+    internal const int ThunderTwoPrice=20;
+    static int Price(int stage)=>stage==4?ThunderTwoPrice:stage==2?20:10;
     bool Owned(int s) => s==1?hero.crossbowEvolution1Purchased:s==2?hero.crossbowEvolution2Purchased:s==3?hero.crossbowThunder1Purchased:hero.crossbowThunder2Purchased;
-    bool Available(int s) => (s!=2||Owned(1)) && (s!=4||Owned(3));
+    bool Available(int s) => EvolutionButtonFace.Allows(hero,s) && (s!=2||Owned(1)) && (s!=4||Owned(3));
     void Toggle(int stage)
     {
         if(!Owned(stage)) {
-            if(!Available(stage) || PlayerProgress.Instance==null || !PlayerProgress.Instance.SpendEmeralds(stage%2==1?10:20))return;
+            if(!Available(stage) || PlayerProgress.Instance==null || !PlayerProgress.Instance.SpendEmeralds(Price(stage)))return;
             if(stage==1)hero.crossbowEvolution1Purchased=true;
             else if(stage==2)hero.crossbowEvolution2Purchased=true;
             else if(stage==3)hero.crossbowThunder1Purchased=true;
             else hero.crossbowThunder2Purchased=true;
         }
-        hero.SetCrossbowActiveEvolution(hero.crossbowActiveEvolution==stage?0:stage);
+        KeepAudio.Play("robe"); hero.SetCrossbowActiveEvolution(hero.crossbowActiveEvolution==stage?0:stage);
         var save=FindAnyObjectByType<SaveSystem>();if(save!=null)save.Save();
         panel.Refresh();Refresh();
     }
@@ -187,6 +215,7 @@ public class CrossbowEvolutionController : MonoBehaviour
     void Back(){modal.SetActive(false);panel.OpenForHero(hero);}
     void Refresh()
     {
+        if(arcValue)arcValue.text="+"+ThunderCombat.ArcBonus(hero.heroLevel).ToString("0.##");
         int a=hero.crossbowActiveEvolution;
         Color gold=new Color(1,.72f,.08f,1),dark=new Color(.23f,.23f,.23f,1);
         common.color=junction.color=a>0?gold:dark;
@@ -197,8 +226,8 @@ public class CrossbowEvolutionController : MonoBehaviour
         int gems=PlayerProgress.Instance!=null?PlayerProgress.Instance.emeralds:0;
         for(int i=0;i<4;i++)if(buys[i]!=null){
             int stage=i+1;
-            buys[i].interactable=Owned(stage)||(Available(stage)&&gems>=(stage%2==1?10:20));
-            EvolutionButtonFace.Refresh(buys[i],Owned(stage),a==stage,panel);
+            buys[i].interactable=Owned(stage)||(Available(stage)&&gems>=(Price(stage)));
+            EvolutionButtonFace.Refresh(buys[i],Owned(stage),a==stage,panel,stage==4?ThunderTwoPrice:0,hero,stage);
         }
     }
     static Image MakeImage(string name,Transform parent,Color color)

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
-// Only Crossbowman uses this runtime. The legacy red path remains in Hero/Projectile.
 public sealed class ThunderCombat : MonoBehaviour
 {
     Hero owner;
@@ -13,8 +12,8 @@ public sealed class ThunderCombat : MonoBehaviour
     Image barFill;
     Canvas barCanvas;
     Vector2 barLocalOffset;
-    public static int ManaFor(int stage)=>stage==4?500:250;
-    public static float CooldownFor(int stage)=>stage==4?30f:15f;
+    public static int ManaFor(int stage)=>stage==4?150:25;
+    public static float CooldownFor(int stage)=>stage==4?30f:20f;
     public bool Overloaded => owner != null && owner.crossbowActiveEvolution == 3 && Time.time < overloadEnd;
     void Awake() { owner=GetComponent<Hero>(); }
     bool BattleActive {
@@ -30,6 +29,7 @@ public sealed class ThunderCombat : MonoBehaviour
         if(castle==null || !castle.SpendMana(ManaFor(owner.crossbowActiveEvolution))) return false;
         bool second=owner.crossbowActiveEvolution==4;
         cooldownLength=CooldownFor(owner.crossbowActiveEvolution); cooldownEnd=Time.time+cooldownLength;
+        KeepAudio.Play(second?"twins":"overload");
         if(!second) overloadEnd=Time.time+7f;
         else SpawnTwins(castle);
         return true;
@@ -49,8 +49,6 @@ public sealed class ThunderCombat : MonoBehaviour
         foreach(var hero in FindObjectsByType<Hero>(FindObjectsInactive.Include,FindObjectsSortMode.None))
         {
             if(hero==null||hero==owner||!hero.TryGetUltimateBarTemplate(out RectTransform template,out Vector2 offset))continue;
-            // Copy the actual authored Image hierarchy, including its size,
-            // sprite, tint, borders, material, pivot and anchors.
             var copy=Instantiate(template.gameObject,template.parent,false);
             copy.name="CrossbowmanUltimateBarBG";
             bar=copy.GetComponent<RectTransform>();
@@ -92,7 +90,7 @@ public sealed class ThunderCombat : MonoBehaviour
         if(owner==null)return;
         var state=GameStateManager.Instance;
         bool show=owner.IsThunder&&owner.isInstalled&&owner.isPurchased&&state!=null&&
-            state.currentState==GameStateManager.GameState.Battle;
+            state.currentState==GameStateManager.GameState.Battle && BattleActive;
         if(!show){if(bar!=null)bar.gameObject.SetActive(false);return;}
         if(!EnsureBar())return;
         bar.gameObject.SetActive(true);
@@ -107,10 +105,6 @@ public sealed class ThunderCombat : MonoBehaviour
     void Update()
     {
         if(owner==null || !owner.IsThunder || !owner.isInstalled) { if(bar!=null) bar.gameObject.SetActive(false); return; }
-        if(Overloaded && Time.frameCount%12==0) {
-            var sr=owner.GetComponent<SpriteRenderer>();
-            if(sr!=null) ThunderFx.Arc(sr.bounds.center+Vector3.up*sr.bounds.extents.y*.35f,sr.bounds.center+Vector3.right*sr.bounds.extents.x*.8f,false,.14f);
-        }
     }
     void SpawnTwins(Castle castle)
     {
@@ -133,7 +127,6 @@ public sealed class ThunderCombat : MonoBehaviour
         float right=castleBody!=null?castleBody.bounds.max.x:castle.transform.position.x;
         float center=waves!=null?waves.roadCenterY:castle.transform.position.y;
         float half=waves!=null?waves.roadHeight*.5f:1.5f;
-        // Pull both spirits toward the center without changing their X or scale.
         float offset=Mathf.Max(height*.52f,(half-height*.5f)*.48f);
         for(int i=0;i<2;i++) {
             var go=new GameObject("ThunderClone_"+(i+1));
@@ -145,29 +138,27 @@ public sealed class ThunderCombat : MonoBehaviour
     }
     public Enemy SelectTarget(Vector3 origin,bool avoidExpectedDead=false)
     {
-        // Same selection rule as Hero: retain the current target until invalid,
-        // then choose a random living target, avoiding reserved lethal hits.
         return EnemyRoster.Pick(avoidExpectedDead);
     }
     public void Fire(Vector3 fallbackOrigin,Enemy primary,bool spirit)
     {
-        // Legacy Hero call enters here. Both main hero and clones use the
-        // same sprite-relative shot origins and shared projectile setup.
         FireFromAim(owner!=null?owner.GetComponent<SpriteRenderer>():null,fallbackOrigin,primary,spirit);
     }
     public void FireFromAim(SpriteRenderer shooter,Vector3 fallbackOrigin,Enemy primary,bool spirit)
     {
         if(owner==null || !owner.IsThunder || owner.projectilePrefab==null || primary==null || primary.IsDead) return;
         bool upgraded=owner.crossbowActiveEvolution==4;
-        float current=owner.EffectiveDamage*(spirit?.5f:1f);
+        float share=spirit?.30f:1f;
+        float current=owner.EffectiveDamage*share;
+        float flat=upgraded?ArcBonus(owner.heroLevel)*share:0f;
         Enemy next=null,last=null;
-        bool triple=spirit||upgraded;
+        bool triple=spirit||upgraded; KeepAudio.Play(spirit?"spirit":"thunder");
         if(triple)EnemyRoster.Closest(primary,primary.transform.position,0,out next,out last);
         int count=triple?3:1;
         for(int i=0;i<count;i++) {
             Enemy target=i==0?primary:i==1 && next?next:i==2 && last?last:primary;
             bool crit=owner.combatType!=CombatUnitType.Siege && Random.value<owner.EffectiveCritChance;
-            float raw=current*(crit?Mathf.Max(1f,owner.critMultiplier):1f);
+            float raw=current*(crit?Mathf.Max(1f,owner.critMultiplier):1f)+flat;
             float prepared=target.PrepareIncomingDamage(raw,false,true,out CombatHitFlags flags,true);
             if(crit && prepared>0) flags|=CombatHitFlags.Critical;
             target.ReserveIncomingDamage(prepared);
@@ -178,14 +169,11 @@ public sealed class ThunderCombat : MonoBehaviour
             if(!go.activeSelf)go.SetActive(true);
             var p=go.GetComponent<Projectile>(); if(p==null)p=go.AddComponent<Projectile>();
             p.VolleyOffset=triple?(1-i)*.22f:0;
-            p.SetThunder(target,prepared,current,owner.projectileSpeed,flags,upgraded,spirit,owner.thunderChainRadius,
+            p.SetThunder(target,prepared,raw,owner.projectileSpeed,flags,upgraded,spirit,owner.thunderChainRadius,
                 spirit?owner.crossbowCloneBolt:owner.crossbowThunderBolt,owner.crossbowTrailMaterial,
-                spirit?owner.thunderCloneBoltGlow:owner.thunderBoltGlow,shooter!=null?(Component)shooter:owner,owner.heroName);
+                spirit?owner.thunderCloneBoltGlow:owner.thunderBoltGlow,shooter!=null?(Component)shooter:owner,owner.heroName,owner.heroLevel);
         }
     }
-    // Calibrated from the actual Aim artwork. The projectile sprite's center
-    // appears on the loaded shaft, not at the character pivot/in empty space.
-    // Sprite rect / pivot / PPU conversions remain valid for imported scales.
     static Vector3 ShotOrigin(SpriteRenderer sr,Vector3 fallback,bool triple,int index,bool spirit)
     {
         if(sr==null||sr.sprite==null)return fallback;
@@ -198,18 +186,19 @@ public sealed class ThunderCombat : MonoBehaviour
         if(sr.flipX)q.x=-q.x;if(sr.flipY)q.y=-q.y;
         return sr.transform.TransformPoint(new Vector3(q.x/sprite.pixelsPerUnit,q.y/sprite.pixelsPerUnit,0f));
     }
-    public static void Impact(Enemy initial,float ownerDamage,bool upgraded,bool spirit,float radius,string statsSource = null,string statsOwner = null)
+    public const float JumpFactor=.70f;
+    public static float ArcBonus(int level)=>5f+.25f*Mathf.Max(0,level);
+    public static void Impact(Enemy initial,float ownerDamage,bool upgraded,bool spirit,float radius,string statsSource = null,string statsOwner = null,int shotLevel=1)
     {
         if(initial==null)return;
         if(!initial.IsDead) {
             initial.ApplyElectro(1f);
             if(upgraded) initial.ApplyShock(.9f,.5f,3f);
         }
-        // Snapshot alive candidates at each stage. No global visited collection:
-        // a later branch may return to the first target or converge on another.
         Enemy branchA=null,branchB=null;
-        float magic=.3f*ownerDamage+300f;
+        float magic=ownerDamage;
         for(int stage=1;stage<=2;stage++) {
+            magic*=(spirit?.10f:.30f); 
             int count=stage==1?1:2;
             for(int j=0;j<count;j++) {
                 var source=stage==1?initial:(j==0?branchA:branchB);
@@ -218,8 +207,7 @@ public sealed class ThunderCombat : MonoBehaviour
                 for(int i=0;i<2;i++) {
                     var t=i==0?first:second;
                     if(!t||t.IsDead)continue;
-                    ThunderFx.ChainArc(source,t,stage,spirit);
-                    // Magic never rolls a physical dodge, miss, crit or block.
+                    KeepAudio.Play("chain"); ThunderFx.ChainArc(source,t,stage,spirit);
                     t.TakeMagic(magic,statsSource,spirit,"Цепная молния",statsOwner,true);
                     if(!t.IsDead) {
                         t.ApplyElectro(stage==1?.5f:.25f);

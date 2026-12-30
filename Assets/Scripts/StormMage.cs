@@ -7,12 +7,18 @@ public sealed class StormMage:MonoBehaviour
 {
     public const string Name="Электрический маг";
     public static Vector2 Radius=>IceBalance.For(0).Radius*.9f;
-    public int Stage{get;private set;}
-    public int Mask{get;private set;}
-    public int Mana=>Stage==3?300:Stage==2?0:Stage==1?400:200;
+    [field: SerializeField] public int Stage{get;private set;}
+    [field: SerializeField] public int Mask{get;private set;}
+    public static int ManaAt(int stage,int level)=>stage==2?0:(stage==3?250:stage==1?75:50)+Mathf.Max(0,level);
+    public int Mana=>ManaAt(Stage,hero.heroLevel);
+    public const int FieldTicks=10;
+    public static int FieldTicksDue(float elapsed)=>Mathf.Clamp(Mathf.FloorToInt(elapsed+.0001f),0,FieldTicks);
+    public static int Jumps(int stage)=>stage==1?3:stage==2?5:0;
     public float SpeedBonus=>Stage==1?.5f:Stage==2?1:0;
-    public float Cooldown=>Stage==3?15:Stage==2?3:Stage==1?5:10;
-    public float Damage(int n)=>(n==3?100:n==2?1000:n==1?700:200)+10*Mathf.Max(0,hero.heroLevel-1);
+    public float Cooldown=>Stage==3?15:Stage==2?3:Stage==1?7:10;
+    public static int SpellAt(int stage,int level,int tick=1)=>
+        Mathf.Max(0,level)+(stage==3?10+Mathf.Clamp(tick,1,FieldTicks)-1:stage==2?150:stage==1?100:75);
+    public float Damage(int n)=>SpellAt(n,hero.heroLevel);
     Hero hero;
     float readyAt,started;
     int ticks;
@@ -48,7 +54,7 @@ public sealed class StormMage:MonoBehaviour
             if(!file||!tex.LoadImage(file.bytes))return null;
             tex.wrapMode=TextureWrapMode.Clamp;tex.filterMode=FilterMode.Trilinear;
             var pixels=tex.GetPixels32();
-            int w=tex.width/2,split=tex.height-600; // transparent gutter in Forms.bytes
+            int w=tex.width/2,split=tex.height-600; 
             for(int i=0;i<4;i++){
                 int h=i<2?tex.height-split:split;
                 int ox=i%2*w,oy=i<2?split:0,minX=w,minY=h,maxX=0,maxY=0;
@@ -77,9 +83,9 @@ public sealed class StormMage:MonoBehaviour
             sr.sharedMaterial=bow.sharedMaterial;sr.sortingLayerID=bow.sortingLayerID;sr.sortingOrder=bow.sortingOrder;
         }
         var h=go.AddComponent<Hero>();h.heroName=Name;h.combatType=CombatUnitType.Ranged;
-        h.heroLevel=1;h.maxHeroLevel=Hero.GlobalMaxHeroLevel;
-        h.damage=50;h.damagePerLevel=10;h.attackCooldown=1.25f;
-        h.purchasePrice=20;h.firstUpgradeCost=20;h.upgradeCostIncrease=10;
+        h.heroLevel=0;h.maxHeroLevel=Hero.GlobalMaxHeroLevel;
+        h.damage=50;h.damagePerLevel=1;h.attackCooldown=1.25f;
+        h.purchasePrice=Hero.MageGold;h.firstUpgradeCost=20;h.upgradeCostIncrease=10;
         h.isPurchased=h.isInstalled=false;h.installedSlot=0;
         h.ultimateUnlocked=true;h.ultimateCooldown=10;
         h.readySprite=h.aimSprite=h.releaseSprite=art;h.drawTime=.16f;h.releaseTime=.075f;
@@ -102,7 +108,7 @@ public sealed class StormMage:MonoBehaviour
     static bool Live(Enemy e)=>e&&!e.IsDead&&e.isActiveAndEnabled;
     static Vector2 Feet(Enemy e)=>new Vector2(e.transform.position.x,e.GroundFeetY);
     static bool Inside(Rect r,Vector2 p)=>p.x>=r.xMin-.0001f&&p.x<=r.xMax+.0001f&&p.y>=r.yMin-.0001f&&p.y<=r.yMax+.0001f;
-    public static bool InField(Enemy e)=>field&&Time.time<field.started+10f&&Inside(field.area,Feet(e));
+    public static bool InField(Enemy e)=>field&&Time.time<field.started+10f&&SpellContact.Box(e,field.area);
     public void Fire(Enemy e){
         if(!Battle||!Live(e))return;
         var point=ThunderFx.EnemyCenter(e);
@@ -112,7 +118,7 @@ public sealed class StormMage:MonoBehaviour
         if(Stage==1||Stage==2){
             var link=spare.Count>0?spare.Pop():new Link();
             link.last=e;link.point=point;link.seen.Add(e);link.value=value;
-            link.left=5;link.next=Time.time+.1f;links.Add(link);
+            link.left=Jumps(Stage);link.next=Time.time+.1f;links.Add(link);
         }
         e.TakeMagic(value,Name,false,null,Name,true);
     }
@@ -131,9 +137,10 @@ public sealed class StormMage:MonoBehaviour
                 if(!pick){b.left=0;break;}
                 var end=ThunderFx.EnemyCenter(pick);
                 if(Live(b.last))ThunderFx.ChainArc(b.last,pick,1,false);
-                else ThunderFx.Arc(b.point,end,false,.14f);
+                else ThunderArcVisual.Bolt(b.point,end,null,pick,0);
                 b.point=end;b.last=pick;b.seen.Add(pick);b.left--;b.next+=.1f;
-                pick.TakeMagic(b.value,Name,false,"Цепная молния",Name,true);
+                b.value*=ThunderCombat.JumpFactor;
+                KeepAudio.Play("chain"); pick.TakeMagic(b.value,Name,false,"Цепная молния",Name,true);
                 if(!Battle||links.Count<=j)return;
             }
             if(b.left==0){b.seen.Clear();b.last=null;links.RemoveAt(j);spare.Push(b);}
@@ -146,7 +153,7 @@ public sealed class StormMage:MonoBehaviour
         points.Clear();victims.Clear();
         foreach(var e in EnemyRoster.All){
             if(!Live(e))continue;
-            var p=Feet(e);if(!Inside(road,p))continue;
+            var p=Feet(e);if(!SpellContact.Box(e,road))continue;
             victims.Add(e);points.Add(p);
         }
         if(points.Count==0)return false;
@@ -155,14 +162,15 @@ public sealed class StormMage:MonoBehaviour
         if(!aim.HasValue){
             int best=-1;
             foreach(var p in points){
-                var q=box?new Vector2(Mathf.Clamp(p.x,road.xMin+width*.5f,road.xMax-width*.5f),road.center.y):p;
+                var q=box?new Vector2(Mathf.Clamp(p.x,road.xMin+width*.5f,road.xMax-width*.5f),road.center.y):IceMageCombat.WallLimit(p,road,Radius.x);
                 int n=0;
                 foreach(var other in points)if(box?Mathf.Abs(other.x-q.x)<=width*.5f:IceMageCombat.Inside(other,q,Radius))n++;
                 if(n>best){center=q;best=n;}
             }
         }
+        if(!box)center=IceMageCombat.WallLimit(center,road,Radius.x);
         if(Mana>0&&!castle.SpendMana(Mana))return false;
-        readyAt=Time.time+Cooldown;hero.PlayCastPose();
+        KeepAudio.Play(Stage==3?"field":"storm"); readyAt=Time.time+Cooldown;hero.PlayCastPose();
         if(box){
             area=new Rect(center.x-width*.5f,road.yMin,width,road.height);
             field=this;started=Time.time;ticks=0;ShowField();
@@ -173,7 +181,7 @@ public sealed class StormMage:MonoBehaviour
             CastleWorld.Flash(center+Vector2.up,center,2);
             float amount=Damage(Stage);
             for(int i=victims.Count-1;i>=0;i--){
-                var e=victims[i];if(!Live(e)||!IceMageCombat.Inside(points[i],center,Radius))continue;
+                var e=victims[i];if(!Live(e)||!SpellContact.Ellipse(e,center,Radius))continue;
                 e.TakeMagic(amount,Name,false,"Грозовой разряд",Name,true);
                 if(!Battle)break;
             }
@@ -202,15 +210,15 @@ public sealed class StormMage:MonoBehaviour
         if(Stage==2&&Time.time>=readyAt)TryUltimate(null);
         if(field!=this)return;
         if(fieldInk)fieldInk.SetFloat("_Clock",MotionPass.Now);
-        int due=Mathf.Min(40,Mathf.FloorToInt((Time.time-started)*4f+.0001f));
+        int due=FieldTicksDue(Time.time-started);
         while(ticks<due&&field==this){
             ticks++;
             foreach(var e in EnemyRoster.All){
-                if(Live(e)&&Inside(area,Feet(e)))e.TakeMagic(Damage(3),Name,false,"Электрическое поле",Name);
+                if(Live(e)&&SpellContact.Box(e,area))e.TakeMagic(SpellAt(3,hero.heroLevel,ticks),Name,false,"Электрическое поле",Name);
                 if(!Battle||field!=this)return;
             }
         }
-        if(ticks>=40){field=null;if(fieldView)fieldView.enabled=false;}
+        if(ticks>=FieldTicks){field=null;if(fieldView)fieldView.enabled=false;}
     }
     public void ResetCombat(){
         fighting=false;links.Clear();readyAt=0;

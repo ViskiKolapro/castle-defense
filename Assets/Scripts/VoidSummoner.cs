@@ -1,22 +1,26 @@
 using UnityEngine;
 using System.Collections.Generic;
 
-// Health conversion is shared by the army, never multiplied by the roster size here.
 [DefaultExecutionOrder(-50)]
 public sealed class VoidSummoner:MonoBehaviour
 {
     public const string Title="Void Spirit",CopyName="Копии Пустоты";
-    public const int Mana=400;
+    public int Mana=>200+Mathf.Max(0,hero.heroLevel);
     public const float Lifetime=10f;
-    public const float Cooldown=12f,EchoInterval=30f;
+    public const float Cooldown=20f,EchoInterval=30f;
     public static readonly Vector2 Radius=new Vector2(1.9f,1.04f);
-    public int Mask{get;private set;}
-    public int Stage{get;private set;}
-    public float Scale=>.10f+.10f*Mathf.Clamp01((hero.heroLevel-1)/98f);
-    public float BaseHP=>100+10*(hero.heroLevel-1);
-    public float BasePower=>25+5*(hero.heroLevel-1);
-    public float HealthAt(int n)=>BaseHP+(n==1&&Castle.BattleCastle?Scale*Castle.BattleCastle.maxHealth:0);
-    public float AttackAt(int n)=>BasePower+(n==1&&Castle.BattleCastle?Scale*Castle.BattleCastle.maxMana:0);
+    [field: SerializeField] public int Mask{get;private set;}
+    [field: SerializeField] public int Stage{get;private set;}
+    public float BaseHP=>100+hero.heroLevel;
+    public float BasePower=>25+hero.heroLevel;
+    public float HealthAt(int n)=>BaseHP+(n==1?50:0);
+    public float AttackAt(int n)=>BasePower+(n==1?10:0);
+    public float Protection=>Stage==1?2f:1f;
+    public float SwingTime=>Stage==1?.8f:1f;
+    public float Armor=>Stage==1?5f:1f;
+    public float Resistance=>Stage==1?.15f:.10f;
+    public float Regeneration=>Stage==1?5f:1f;
+    public static float Conversion(int form,float absorbed)=>form==1?Mathf.Max(0f,absorbed)*.005f:0f;
     public float HP=>HealthAt(Stage)+bonus;
     public float Power=>AttackAt(Stage)+bonus;
     public bool Ready=>InBattle&&Time.time>=ready&&Castle.BattleCastle&&Castle.BattleCastle.currentMana>=Mana;
@@ -26,7 +30,7 @@ public sealed class VoidSummoner:MonoBehaviour
     WaveSpawner wave;
     static VoidSummoner active;
     float leftEdge;
-    float bonus,ready,nextSpawn,nextEcho,echoEnd,pullEnd,total,searchAfter;
+    float bonus,ready,nextSpawn,nextEcho,echoEnd,pullEnd,total;
     int serial;
     Vector2 centre;
     readonly HashSet<Enemy> caught=new HashSet<Enemy>();
@@ -35,7 +39,6 @@ public sealed class VoidSummoner:MonoBehaviour
     readonly List<Vector2> targets=new List<Vector2>(128);
     readonly List<Enemy> berserk=new List<Enemy>();
     RiftView view;
-    // Same simulation clocks as the road effects. Both can run during a summon.
     internal float HoleAge=>pullEnd>0?Mathf.Max(0,Time.time+3-pullEnd):-1;
     internal float FractureAge=>echoEnd>0?Mathf.Max(0,Time.time+5-echoEnd):-1;
     public static float Slow=>active&&active.echoEnd>Time.time?.90f:1f;
@@ -49,9 +52,9 @@ public sealed class VoidSummoner:MonoBehaviour
         if(slots.bowMaster&&slots.bowMaster.TryGetComponent<SpriteRenderer>(out var b)){
             sr.sortingLayerID=b.sortingLayerID;sr.sharedMaterial=b.sharedMaterial;sr.sortingOrder=b.sortingOrder;
         }
-        var h=go.AddComponent<Hero>();h.heroName=Title;h.heroLevel=1;h.maxHeroLevel=99;
-        h.damage=h.damagePerLevel=0;h.attackCooldown=1;h.purchasePrice=20;h.firstUpgradeCost=20;h.upgradeCostIncrease=10;
-        h.isInstalled=h.isPurchased=false;h.installedSlot=0;h.ultimateUnlocked=true;h.ultimateCooldown=12;
+        var h=go.AddComponent<Hero>();h.heroName=Title;h.heroLevel=0;h.maxHeroLevel=100;
+        h.damage=h.damagePerLevel=0;h.attackCooldown=1;h.purchasePrice=Hero.RiftGold;h.firstUpgradeCost=20;h.upgradeCostIncrease=10;
+        h.isInstalled=h.isPurchased=false;h.installedSlot=0;h.ultimateUnlocked=true;h.ultimateCooldown=Cooldown;
         h.readySprite=h.releaseSprite=h.aimSprite=sr.sprite;
         go.AddComponent<BoxCollider2D>().size=Vector2.one;
         go.AddComponent<HeroClickOpenPanel>().heroPanel=p;
@@ -67,6 +70,11 @@ public sealed class VoidSummoner:MonoBehaviour
     static bool Alive(Enemy e)=>e&&!e.IsDead&&e.isActiveAndEnabled;
     static Vector2 Feet(Enemy e)=>new Vector2(e.transform.position.x,e.GroundFeetY);
     public float Interval=>Stage==1?2.5f:3;
+    internal void RefreshStartHud(){
+        if(WaveSpawner.FinalScene||!InBattle)return;
+        StartWave();
+        view.Tick(Time.time,1-Mathf.Clamp01((ready-Time.time)/Cooldown),Stage==2,1-Mathf.Clamp01((nextEcho-Time.time)/EchoInterval));
+    }
     void StartWave(){
         if(active==this)return;
         active=this;wave=GameStateManager.Instance.waveSpawner;
@@ -78,20 +86,19 @@ public sealed class VoidSummoner:MonoBehaviour
         StartWave();
         targets.Clear();
         foreach(var e in EnemyRoster.All){
-            if(!Alive(e)||e.IsBoss||!road.Contains(Feet(e)))continue;
+            if(!Alive(e)||e.IsBoss||!SpellContact.Box(e,road))continue;
             targets.Add(Feet(e));if(aim.HasValue)break;
         }
         if(targets.Count==0||!Castle.BattleCastle.SpendMana(Mana))return false;
-        centre=aim??IceMageCombat.BestEllipse(targets,road,Radius);ready=Time.time+Cooldown;pullEnd=Time.time+3;total=0;foreach(var held in caught)if(held&&!held.IsDead)held.Sink(0);caught.Clear();
-        hero.PlayCastPose(1);view.Open(centre,Radius);Pull(0);return true;
+        centre=IceMageCombat.WallLimit(aim??IceMageCombat.BestEllipse(targets,road,Radius),road,Radius.x);ready=Time.time+Cooldown;pullEnd=Time.time+3;total=0;foreach(var held in caught)if(held&&!held.IsDead)held.Sink(0);caught.Clear();
+        hero.PlayCastPose(1);KeepAudio.Play("hole"); view.Open(centre,Radius);Pull(0);return true;
     }
     void Pull(float dt){
         foreach(var e in EnemyRoster.All){
             if(!Alive(e)||e.IsBoss)continue;
-            var p=Feet(e);if(!IceMageCombat.Inside(p,centre,Radius))continue;
-            if(caught.Add(e)&&Stage!=2)total+=e.currentHealth;
+            var p=Feet(e);if(!SpellContact.Ellipse(e,centre,Radius))continue;
+            caught.Add(e);
             var d=centre-p;
-            // Distance in the targeting ellipse. Acceleration increases toward its centre.
             float radius=Mathf.Clamp01(new Vector2(d.x/Radius.x,d.y/Radius.y).magnitude);
             float age=Time.time+3-pullEnd;
             e.Sink(.78f*Mathf.Clamp01(1-radius*3)*Mathf.SmoothStep(0,1,age/.48f)*Mathf.SmoothStep(0,1,(3-age)/.38f));
@@ -100,42 +107,47 @@ public sealed class VoidSummoner:MonoBehaviour
             e.transform.position+=(Vector3)travel;
             if((d-travel).sqrMagnitude<=.000001f){
                 e.swallowed=true;
-                e.TakePreparedDamage(e.currentHealth,Title,false,null,Title,true);
+                float absorbed=e.TakePreparedDamage(e.currentHealth,Title,false,null,Title,true);
                 if(active!=this)return;
+                if(absorbed>0 && e.IsDead && Stage==1)total+=absorbed;
             }
         }
     }
     internal static bool Pulled(Enemy e)=>active&&active.pullEnd>0&&active.caught.Contains(e);
     void Update(){
+        if(WaveSpawner.FinalScene)return;
         var g=GameStateManager.Instance;
         if(g&&g.currentState==GameStateManager.GameState.Paused)return;
         if(!InBattle){if(active==this)ResetWave();return;}
         float dt=Time.deltaTime;if(dt<=0||SpellAim.Busy)return;
         StartWave();float now=Time.time;
         view.Tick(now,1-Mathf.Clamp01((ready-now)/Cooldown),Stage==2,1-Mathf.Clamp01((nextEcho-now)/EchoInterval));
-        if(now>=nextSpawn){hero.PlayCastPose();
+        if(!WaveSpawner.FinalScene&&now>=nextSpawn){ KeepAudio.Play("portal");hero.PlayCastPose();
             Spawn(nextSpawn);if(Stage==1)Spawn(nextSpawn);
             nextSpawn+=Interval;
         }
         if(pullEnd>0){
             Pull(dt);if(active!=this)return;
             if(now>=pullEnd){
-                float add=Stage==2?0f:total*.005f;
+                float add=Conversion(Stage,total);
                 bonus+=add;foreach(var s in army)if(s.hp>0)s.hp+=add;
                 foreach(var held in caught)if(held&&!held.IsDead)held.Sink(0);caught.Clear();pullEnd=0;view.Close();
             }
         }
         if(Stage==2){
-            if(now>=nextEcho){hero.PlayCastPose(2);echoEnd=nextEcho+5;nextEcho+=EchoInterval;view.Echo(true);}
+            if(!WaveSpawner.FinalScene&&now>=nextEcho){hero.PlayCastPose(2);echoEnd=nextEcho+5;nextEcho+=EchoInterval;KeepAudio.Play("echo"); view.Echo(true);}
             if(echoEnd>0){
                 view.Fracture(1-(echoEnd-now)/5);
                 if(now>=echoEnd){
                     echoEnd=0;view.Echo(false);berserk.Clear();
-                    foreach(var e in EnemyRoster.All)if(Alive(e)&&!e.IsBoss){berserk.Add(e);e.rival=null;}
-                    searchAfter=0;
+                    foreach(var e in EnemyRoster.All)if(Alive(e)&&!e.IsBoss){
+                        berserk.Add(e);
+                        e.SetMadness(true);
+                    }
                 }
             }
-            if(berserk.Count>0&&now>=searchAfter){AssignRivals();searchAfter=now+.18f;}
+            for(int i=berserk.Count-1;i>=0;i--)
+                if(!Alive(berserk[i])||!berserk[i].Maddened)berserk.RemoveAt(i);
         }
         leftEdge=road.xMin;
         for(int i=army.Count-1;i>=0;i--){
@@ -147,7 +159,8 @@ public sealed class VoidSummoner:MonoBehaviour
                 Recycle(s);army.RemoveAt(i);continue;
             }
             Vector2 pos=s.pos;
-            if(age<2){s.Show(age,1,wave);continue;}
+            s.hp=Mathf.Min(HP,s.hp+Regeneration*dt);
+            if(age<Protection){s.Show(age,1,wave);continue;}
             if(!s.pending&&(now>=s.scan||s.foe&&s.foe.IsDead)){
                 s.scan=now+.32f;s.foe=Nearest(pos,null);
             }
@@ -158,15 +171,15 @@ public sealed class VoidSummoner:MonoBehaviour
                 if(!s.pending&&delta.sqrMagnitude>reach*reach)
                     s.pos+=Vector2.ClampMagnitude(delta,Mathf.Min(dt*road.height*.94f,delta.magnitude-reach*.85f));
                 else if(!s.pending&&now>=s.swing){
-                    s.swing=now+1;s.struck=now;s.pending=true;s.direction=facing;
+                    s.swing=now+SwingTime;s.struck=now;s.pending=true;s.direction=facing;
                 }
                 if(s.pending&&now>=s.struck+.22f){
                     s.pending=false;
                     if(delta.sqrMagnitude<=reach*reach*1.65f){
                     var target=s.foe;
-                    float amount=target.PrepareIncomingDamage(Power*(UnityEngine.Random.value<.01f?2:1),false,false,out CombatHitFlags flags);
-                    CombatFeedback.Show(target,flags);
-                    target.TakePreparedDamage(amount,CopyName,true,null,Title);
+                    float amount=target.PrepareIncomingDamage(Power*(UnityEngine.Random.value<.01f?2:1),false,true,out CombatHitFlags flags);
+                    CombatFeedback.Show(flags==CombatHitFlags.Miss?(Component)s.body:target,flags);
+                    KeepAudio.Play("shade"); target.TakePreparedDamage(amount,CopyName,true,null,Title,hit:flags);
                     if(active!=this)return;
                     }
                 }
@@ -185,14 +198,19 @@ public sealed class VoidSummoner:MonoBehaviour
         }
         return pick;
     }
-    void AssignRivals(){
-        for(int i=berserk.Count-1;i>=0;i--){
-            var e=berserk[i];
-            if(!Alive(e)){berserk.RemoveAt(i);continue;}
-            if(!Alive(e.rival))e.rival=Nearest(Feet(e),e);
-            if(!e.rival){berserk.Clear();return;}
-            if(!Alive(e.rival.rival))e.rival.rival=e;
+    internal static Enemy FindRival(Enemy self)
+    {
+        if(!active || active.Stage!=2 || self.IsBoss)return null;
+        var origin=Feet(self);
+        if(self.Maddened)return active.Nearest(origin,self);
+        Enemy best=null;
+        float distance=float.PositiveInfinity;
+        foreach(var other in active.berserk){
+            if(!Alive(other)||!other.Maddened||other==self)continue;
+            float d=(Feet(other)-origin).sqrMagnitude;
+            if(d<distance){best=other;distance=d;}
         }
+        return best;
     }
     internal static Shade Defender(Enemy enemy){
         if(!active)return null;
@@ -201,7 +219,7 @@ public sealed class VoidSummoner:MonoBehaviour
         Shade best=null;dist*=dist;
         Vector2 p=Feet(enemy);
         foreach(var s in active.army){
-            if(s.hp<=0||Time.time<s.born+2||Time.time>=s.born+Lifetime)continue;
+            if(s.hp<=0||Time.time<s.born+active.Protection||Time.time>=s.born+Lifetime)continue;
             float d=(s.pos-p).sqrMagnitude;
             if(d<dist){best=s;dist=d;}
         }
@@ -221,9 +239,12 @@ public sealed class VoidSummoner:MonoBehaviour
         internal bool pending;
         float push;
         internal SpriteRenderer trail,back,flash;
-        internal override void Hit(float damage,float fromX,bool ranged,float fromY){
-            if(hp<=0||damage<=0||Time.time-born<2||Time.time-born>=Lifetime)return;
-            damage=Defend(damage,true,body);if(damage<=0)return;
+        internal override void Hit(float damage,float fromX,bool ranged,float fromY)
+            =>Receive(damage,fromX,ranged,fromY,false);
+        internal void Receive(float damage,float fromX,bool ranged,float fromY,bool magic){
+            if(!active||hp<=0||damage<=0||Time.time-born<active.Protection||Time.time-born>=Lifetime)return;
+            damage*=magic?1f-active.Resistance:Enemy.ArmorFactor(active.Armor);
+            damage=Defend(damage,!magic,body);if(damage<=0)return;
             hp=Mathf.Max(0,hp-damage);hurt=Time.time;push=fromX<pos.x?1:-1;
             float h=active.wave.roadHeight*.22f;
             Vector2 hit=pos+Vector2.up*h*.52f;
@@ -267,9 +288,9 @@ public sealed class VoidSummoner:MonoBehaviour
         }
         internal void Show(float age,float face,WaveSpawner w){
             float h=w.roadHeight*.22f;
-            float rise=Mathf.SmoothStep(0,1,age*.5f);
-            if(age<2){
-                portal.transform.position=pos;portal.transform.localScale=new Vector3(h*1.5f,h*.61f,1)*Mathf.Sin(age*1.57f);
+            float rise=Mathf.SmoothStep(0,1,age/active.Protection);
+            if(age<active.Protection){
+                portal.transform.position=pos;portal.transform.localScale=new Vector3(h*1.5f,h*.61f,1)*Mathf.Sin(age*Mathf.PI/active.Protection);
             }else if(portal.gameObject.activeSelf)portal.gameObject.SetActive(false);
             float elapsed=Time.time-struck,impact=Time.time-hurt;
             Impact(impact);
@@ -315,7 +336,7 @@ public sealed class VoidSummoner:MonoBehaviour
         ready=bonus=echoEnd=pullEnd=total=0;serial=0;
         foreach(var s in army)Recycle(s);
         army.Clear();foreach(var held in caught)if(held&&!held.IsDead)held.Sink(0);caught.Clear();berserk.Clear();
-        foreach(var e in EnemyRoster.All)if(e)e.rival=null;
+        foreach(var e in EnemyRoster.All)if(e)e.SetMadness(false);
         view?.Hide();
     }
     void OnDisable(){ResetWave();}

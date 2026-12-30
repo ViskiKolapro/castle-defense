@@ -2,13 +2,10 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-// Discard transparent import margins only in UI copies. Never edit source
-// textures, SpriteRenderer sprites, atlas, pixels-per-unit or game colliders.
 public static class UIPortraitTrim
 {
     static readonly Dictionary<Sprite,Sprite> cache=new Dictionary<Sprite,Sprite>();
     static readonly Dictionary<Sprite,Vector3> ground=new Dictionary<Sprite,Vector3>();
-    // Bottom offset and horizontal extents of the opaque boot pixels in the trimmed sprite.
     public static Vector3 BootLine(Sprite sprite)=>sprite && ground.TryGetValue(sprite,out var v)?v:new Vector3(.024f,.24f,.56f);
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void Reset(){cache.Clear();ground.Clear();}
@@ -25,7 +22,6 @@ public static class UIPortraitTrim
     static Sprite Build(Sprite source)
     {
         var tex=source.texture;if(tex==null)return source;
-        // Rotated packed atlas sprites cannot be read as simple rectangles.
         if(source.packed&&source.packingRotation!=SpritePackingRotation.None)return source;
         Rect rect;
         try{rect=source.textureRect;}
@@ -45,8 +41,6 @@ public static class UIPortraitTrim
         }
         if(pixels==null)
         {
-            // Imported sprites are usually non-readable; a temporary GPU copy is
-            // enough to inspect alpha without changing texture import settings.
             var old=RenderTexture.active;
             var rt=RenderTexture.GetTemporary(w,h,0,RenderTextureFormat.ARGB32);
             Texture2D read=null;
@@ -75,7 +69,6 @@ public static class UIPortraitTrim
         for(int row=sole;row<=Mathf.Min(maxY,sole+Mathf.Max(1,(maxY-sole)/20));row++)
             for(int col=minX;col<=maxX;col++)if(pixels[row*w+col].a>=50){lo=Mathf.Min(lo,col);hi=Mathf.Max(hi,col);}
         if(hi<=lo){lo=minX;hi=maxX;}
-        // Keep a small symmetric padding around the visible sprite.
         int margin=Mathf.Max(1,Mathf.RoundToInt(Mathf.Max(maxX-minX+1,maxY-minY+1)*.025f));
         minX=Mathf.Max(0,minX-margin);minY=Mathf.Max(0,minY-margin);
         maxX=Mathf.Min(w-1,maxX+margin);maxY=Mathf.Min(h-1,maxY+margin);

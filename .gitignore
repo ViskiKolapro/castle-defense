@@ -104,3 +104,24 @@ InitTestScene*.unity*
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+
+/Assets/_Recovery/
+/Assets/_Recovery.meta
+/Library/
+/Temp/
+/Obj/
+/Build/
+/Builds/
+/Logs/
+/UserSettings/
+/MemoryCaptures/
+/Recordings/
+/.vs/
+/.idea/
+/Alpha */
+*.csproj
+*.sln
+*.suo
+*.user
+*.tmp
+*.log

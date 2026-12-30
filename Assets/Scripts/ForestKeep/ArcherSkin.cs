@@ -1,11 +1,8 @@
 using UnityEngine;
 using UnityEngine.Rendering;
 
-// One rest pose per source sprite. The hand, limbs, string and nocked arrow follow the combat clock.
 internal sealed class ArcherSkin
 {
-    // Bow geometry is in units of archer height. Two string segments share the
-    // same nock as the pulling hand. No frame atlas or extra SpriteRenderer.
     sealed class Bow
     {
         static Texture2D palette;
@@ -90,7 +87,7 @@ internal sealed class ArcherSkin
             }
         }
         public void Pose(bool city,Vector3 shoulder,float aim,float tension,float hand,float recoil,float breath,
-                         bool nocked,bool visible,int order)
+                         bool nocked,bool visible,int order,float inspect=0)
         {
             ink.enabled=visible;
             ink.sortingOrder=order+1;
@@ -100,12 +97,15 @@ internal sealed class ArcherSkin
             up=new Vector2(-forward.y,forward.x);
             Vector2 grip=forward*((city?.324f:.229f)+.039f*aim)+up*.013f;
             Vector2 tips=grip-forward*(.095f+.060f*tension);
-            // Constant length of each half of the string, even under tension.
             float pull=.249f*tension;
             float span=Mathf.Sqrt(.344f*.344f-pull*pull);
             Vector2 top=tips+span*up,low=tips-span*up;
             Vector2 nock=tips-forward*pull;
             Vector2 glove=grip-forward*(.095f+.309f*hand);
+            if(inspect>0){
+                glove=Vector2.Lerp(glove,new Vector2(.105f,.103f),inspect);
+                nock=glove;
+            }
             Vector2 elbow=glove-forward*.116f-up*(.122f-.075f*hand);
             count=0;
             Stroke(Vector2.zero,grip,.083f,0);
@@ -117,7 +117,6 @@ internal sealed class ArcherSkin
             Stroke(grip-.033f*up,grip+.033f*up,.041f,4);
             if(city)
             {
-                // Two connected segments, from the near shoulder via the elbow to the nock.
                 Vector2 shoulder2=new Vector2(-.137f,-.021f);
                 elbow=Vector2.Lerp(shoulder2,glove,.42f)+new Vector2(-.086f*hand,-.093f+.12f*hand);
                 Stroke(shoulder2,elbow,.118f,0);Stroke(shoulder2,elbow,.084f,5);
@@ -129,7 +128,9 @@ internal sealed class ArcherSkin
             Stroke(glove-.048f*forward,glove,.047f,4);
             if(nocked)
             {
-                Vector2 tip=nock+forward*.505f;
+                Vector2 axis=Vector2.Lerp(forward,new Vector2(.96f,.28f),inspect).normalized;
+                Vector2 tip=nock+axis*.505f;
+                forward=axis;up=new Vector2(-axis.y,axis.x);
                 Stroke(nock,tip,.033f,0);
                 Stroke(nock,tip,.015f,2);
                 Stroke(tip-.052f*forward+.023f*up,tip,.030f,0);
@@ -139,8 +140,6 @@ internal sealed class ArcherSkin
             }
             Origin=root.TransformPoint(grip);
             mesh.vertices=points;
-            // All positions change, but the colour coordinates and topology
-            // only change when the arrow is fitted or released.
             if(previousCount!=count)
             {
                 mesh.uv=uv;mesh.uv2=coverage;
@@ -179,7 +178,6 @@ internal sealed class ArcherSkin
     static float Ease(float a,float b,float x)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,x));
     static BoneWeight Weight(float x,float y)
     {
-        // Blend the grip into the bow and shoulder. The bottom quarter is always rigid.
         float upper=Ease(.265f,.49f,y);
         if(y<.49f)return new BoneWeight{boneIndex0=0,weight0=1-upper,boneIndex1=1,weight1=upper};
         float aim=Ease(.415f,.555f,x);
@@ -225,8 +223,6 @@ internal sealed class ArcherSkin
             }
             else weights[i]=Weight(u,v);
             if(x==N||y==N)continue;
-            // The old aim pose includes a fixed bow in its right-hand margin.
-            // Keep the boots, torso and sleeve. The moving grip closes the seam.
             if(!city && u>=.5625f && v>=.28125f)continue;
             triangles[k++]=i;triangles[k++]=i+N+1;triangles[k++]=i+1;
             triangles[k++]=i+1;triangles[k++]=i+N+1;triangles[k++]=i+N+2;
@@ -256,6 +252,31 @@ internal sealed class ArcherSkin
     readonly SkinnedMeshRenderer body;
     readonly SpriteRenderer original;
     float breathClock;
+    static readonly System.Random idleRoll=new System.Random();
+    static float nextInspect;
+    float inspectAt=-1,allowAt;
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetIdle(){nextInspect=0;}
+    float Inspect(){
+        var g=GameStateManager.Instance;
+        if(!skinData.city||!original.enabled||state!=0||!g||g.currentState!=GameStateManager.GameState.Menu){
+            inspectAt=-1;return 0;
+        }
+        float now=Time.unscaledTime;
+        if(allowAt==0)allowAt=now+3f*(2+20*(float)idleRoll.NextDouble());
+        if(now>=allowAt&&inspectAt<0){
+            allowAt=now+3f*(1+7*(float)idleRoll.NextDouble());
+            if(now>=nextInspect){
+                inspectAt=now;nextInspect=now+3f*(4+4*(float)idleRoll.NextDouble());
+                allowAt=now+3f*(24+35*(float)idleRoll.NextDouble());
+                KeepAudio.Play("inspect");
+            }
+        }
+        if(inspectAt<0)return 0;
+        float t=(now-inspectAt)/1.84f;
+        if(t>=1){inspectAt=-1;return 0;}
+        return Mathf.SmoothStep(0,1,Mathf.Min(t*3,(1-t)*3))*(.946f+.054f*Mathf.Cos(t*14));
+    }
     int tickFrame=-1,revision=-1;
     float drawAt,drawTime,releaseAt,recoverTime,from,charge;
     int state;
@@ -305,7 +326,7 @@ internal sealed class ArcherSkin
     }
     public void Tick()
     {
-        if(!road && GameStateManager.Instance){road=GameStateManager.Instance.waveSpawner;feetGroup.sortingLayerID=RoadDepth.Layer(road);}
+        if(!road && GameStateManager.Instance)road=GameStateManager.Instance.waveSpawner;
         int order=RoadDepth.Order(feetGroup.transform.position.y,road);
         if(feetGroup.sortingOrder!=order)feetGroup.sortingOrder=order;
         if(revision!=TowerMiniature.Revision)
@@ -343,13 +364,13 @@ internal sealed class ArcherSkin
         float breath=Mathf.Sin(breathClock*2.23f+phase)*(1-.8f*charge);
         float lift=breath*.011f+.009f*charge;
         float lean=.014f*charge-.021f*kick+.008f*Mathf.Sin(1.71f*breathClock+phase)*(1-charge);
-        float rest=1-charge;
+        float rest=1-charge;float inspection=Inspect();
         Joint(1,lean,lift,-1.65f*charge+2.5f*kick+.6f*breath);
-        Joint(2,lean*1.1f,lift,-2*charge+.85f*breath+2*kick);
+        Joint(2,lean*1.1f,lift,-2*charge+.85f*breath+2*kick-7*inspection);
         Joint(3,-.066f*hand-.018f*kick,lift-.022f*rest,7*hand-4*kick);
         Joint(4,lean,lift,-29*rest+3*kick);
         Joint(5,lean-.016f*rest,lift-.094f*rest,-27*rest+4*kick+breath);
-        weapon.Pose(skinData.city,joints[4].localPosition,charge,draw,hand,kick,breath,state==1,original.enabled,original.sortingOrder);
+        weapon.Pose(skinData.city,joints[4].localPosition,charge,draw,hand,kick,breath,state==1||inspection>.09f,original.enabled,original.sortingOrder,inspection);
         body.enabled=original.enabled;
         body.sortingOrder=original.sortingOrder;
     }

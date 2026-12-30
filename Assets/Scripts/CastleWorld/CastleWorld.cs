@@ -5,8 +5,6 @@ using UnityEngine.SceneManagement;
 using UnityEngine.InputSystem;
 #endif
 
-// Presentation only. This object lives and dies with BattleScene.
-// Hero creation runs in Start; the first scan happens in the first LateUpdate.
 [DefaultExecutionOrder(31000)]
 public sealed class CastleWorld : MonoBehaviour
 {
@@ -58,8 +56,6 @@ public sealed class CastleWorld : MonoBehaviour
     Material stock;
     readonly byte[] density=new byte[40*20];
     float floorY,ceilingY,wallX;
-    // One clock for the entire play session. Waves, menus, pausing combat
-    // and simulation speed do not reset or accelerate the sky.
     KeepSky sky;
     static readonly int Night=Shader.PropertyToID("_KeepNight");
     static readonly int Twilight=Shader.PropertyToID("_KeepTwilight");
@@ -85,7 +81,6 @@ public sealed class CastleWorld : MonoBehaviour
         float dusk=4f*night*(1-night);
         Shader.SetGlobalFloat(Night,night);
         Shader.SetGlobalFloat(Twilight,dusk);
-        // Match the art in gamma and linear Unity projects.
         Color terrain=Color.Lerp(Color.white,new Color(.316f,.418f,.68f),night);
         Color units=Color.Lerp(Color.white,new Color(.64f,.718f,.91f),night);
         terrain*=new Color(1+.235f*dusk,1-.044f*dusk,1-.19f*dusk);
@@ -182,7 +177,6 @@ public sealed class CastleWorld : MonoBehaviour
             r.GetPropertyBlock(s.previousBlock);
         }
         w.subjects.Add(s);
-        // Delay binding until the visual pass, outside attack and spawn callbacks.
     }
     void Light(Subject s)
     {
@@ -306,7 +300,6 @@ public sealed class CastleWorld : MonoBehaviour
         try { RenderFrame(); }
         catch(System.Exception error)
         {
-            // Isolate presentation failures; keep the playable original scene.
             enabled=false;
             Debug.LogException(error,this);
         }
@@ -343,8 +336,6 @@ public sealed class CastleWorld : MonoBehaviour
             lastLight=KeepSky.Light;lastBlood=KeepSky.Blood;
         }
         float gain=localLights*(1+.52f*night);
-        // Only the quiet menu can reuse its previous shadow and torch pass.
-        // Never drop a queued flash, shot, combat frame, or a quality change.
         bool quiet=draw && applied && !change && lights.Count==0 && spots.Count==0 &&
                    attached==subjects.Count && GameStateManager.Instance &&
                    GameStateManager.Instance.currentState==GameStateManager.GameState.Menu;
@@ -379,7 +370,6 @@ public sealed class CastleWorld : MonoBehaviour
             foreach(var light in lights)field.Paint(light.p,light.extent,light.rgb,light.core);
             shadows.SetLighting(field,night,gain);
         }
-        // Compact in place. Preserve spawn order for a stable crowded-wave budget.
         int count=0;
         for(int i=0;i<subjects.Count;i++)
         {
@@ -424,7 +414,6 @@ public sealed class CastleWorld : MonoBehaviour
                 foot.y+=h*towerFootOffset;
                 if(ForestKeep.Active)
                 {
-                    // Short cast to the right, away from the viewer. Contact follows the stone base.
                     if(Full)shadows.Cast(r,foot,back,.155f*a,.108f,10);
                     var basePoint=foot-Vector3.right*(.045f*w);
                     shadows.Contact(basePoint+Vector3.right*w*.052f,layer,back,w*1.18f,h*.082f,.46f*a);
@@ -439,7 +428,6 @@ public sealed class CastleWorld : MonoBehaviour
                 if(Full)shadows.Cast(r,foot,back,.30f*a,.128f,20);
                 shadows.Contact(foot+Vector3.right*w*.049f,layer,back,w*1.36f,h*.129f,.40f*a);
                 shadows.Contact(foot,layer,back,w*1.19f,h*.043f,.73f*a);
-                // Narrow occlusion across the bottom course of stone.
                 shadows.Contact(foot+Vector3.up*h*.006f,layer,back+2,w*1.07f,h*.033f,.24f*a);
                 if(!ForestKeep.Active){ Lamp(b,.055f,.10f,0); Lamp(b,.235f,.10f,1.42f); }
                 break;
@@ -471,7 +459,6 @@ public sealed class CastleWorld : MonoBehaviour
                 break;
             case Kind.Orc:
             case Kind.Boss:
-                // EnemyVisual already supplies the contact oval and weight shift.
                 if(!Full)break;
                 if(s.kind==Kind.Orc)
                 {

@@ -14,9 +14,6 @@ Shader "Hidden/CastleDefense/TowerFilter"
             sampler2D _MainTex;
             float4 _Crop, _StepUV, _MainTex_TexelSize;
             float _Profile;
-            // The back is on the left of the original drawings. Each branch
-            // has separate standing and drawn poses. Preserve the forward bow,
-            // shooting arm, crown and planted boots. Feather in sprite space.
             float mantle(float2 p,half3 rgb)
             {
                 if(_Profile<1.5)return 1;
@@ -31,7 +28,6 @@ Shader "Hidden/CastleDefense/TowerFilter"
                 back+=.136*smoothstep(.71,.985,y);
                 float cloth=lerp(rgb.r-max(rgb.g,rgb.b),rgb.b-rgb.r,blue);
                 float dye=smoothstep(.006,.16,cloth);
-                // A lighter touch for pale hair and dark, neutral armour.
                 back+=.045*dye-.048*(1-dye);
                 back-=.085*(1-smoothstep(.08,.28,y));
                 float keep=smoothstep(back-.026,back+.020,p.x);
@@ -44,8 +40,6 @@ Shader "Hidden/CastleDefense/TowerFilter"
                 float2 center=_Crop.xy+i.uv*_Crop.zw;
                 float2 stepUV=_StepUV.xy*_Crop.zw;
                 half4 sum=0;
-                // Integrate colour with coverage before mip generation, including
-                // source textures imported with Point or no mip levels.
                 [unroll] for(int j=0;j<4;j++)
                 [unroll] for(int k=0;k<4;k++)
                 {
@@ -57,8 +51,6 @@ Shader "Hidden/CastleDefense/TowerFilter"
                 sum*=.0625h;
                 half3 pigment=sum.rgb/max(.001h,sum.a);
                 half mask=mantle(i.uv,pigment);
-                // Suppress isolated translucent sparks on the clothing, not
-                // the outline of the city archer or the weapon in front.
                 if(_Profile>.5)
                 {
                     half fade=(1-smoothstep(.15,.78,sum.a))*(1-smoothstep(.48,.73,i.uv.x));

@@ -4,8 +4,6 @@ using UnityEditor.AssetImporters;
 using System.IO;
 using System.Collections.Generic;
 
-// Three unmodified production textures. Sprite rectangles are in top-left art pixels.
-// All sub-assets are persistent, so local changes to the unpacked scene survive a reload.
 [ScriptedImporter(3,"paintkeep")]
 public sealed class PaintedKeepImporter : ScriptedImporter
 {
@@ -27,14 +25,11 @@ public sealed class PaintedKeepImporter : ScriptedImporter
         context.AddObjectToAsset("tex_"+label,t);
         return t;
     }
-    // Continue the road border and the original flowers into a clear building area.
     void MakeMeadow(Texture2D valley)
     {
         int w=valley.width,h=101+ForestKeep.LiftPixels;
         var src=valley.GetPixels32();
         var dst=new Color32[w*h];
-        // Sample at source resolution. Mirror the middle patch and hide the two
-        // joins in short, irregular overlaps. Keep the original road fringe.
         for(int x=0;x<w;x++)
         {
             float bend=4*Mathf.Sin(x*.016f)+2*Mathf.Sin(x*.039f);
@@ -51,7 +46,6 @@ public sealed class PaintedKeepImporter : ScriptedImporter
                 dst[y*w+x]=Color32.Lerp(src[border*w+x],grass,mix);
             }
         }
-        // A small luminance-only detail pass at import time. No extra draw call.
         var detail=(Color32[])dst.Clone();
         for(int y=2;y<h-7;y++)for(int x=2;x<w-2;x++)
         {
@@ -137,7 +131,6 @@ public sealed class PaintedKeepImporter : ScriptedImporter
         Put("Stones","Small rocks",rocks,1238,877,115,57,-9);
         Put("Front","Leaves west",rocks,16,985,256,163,-6);
         Put("Front","Leaves east",rocks,1653,1003,268,176,-6).flipX=true;
-        // Original reference extent 304..714 by 240..823. Bottom-centred art pivot.
         const float sx=410f/960,sy=583f/1426;
         var gate=Put("Fortress","Keep",Cut(fort,"Keep",40,23,960,1426),509,823,410,583,0);
         world.gate=gate.transform;

@@ -13,14 +13,14 @@ public sealed class KeepSky
     readonly Material ink;
     readonly Mesh mesh;
     readonly MeshRenderer renderer;
-    static double Played=>offset+Time.unscaledTimeAsDouble-start;
+    static double Played=>offset+Time.timeAsDouble-start;
     internal static void ResetClock()
     {
-        start=Time.unscaledTimeAsDouble;
+        start=Time.timeAsDouble;
         double value;
         if(!double.TryParse(PlayerPrefs.GetString(Key,"0"),System.Globalization.NumberStyles.Float,
             System.Globalization.CultureInfo.InvariantCulture,out value)||!(value>=0 && value<Cycle))value=0;
-        offset=value;preview=false;nextSave=start+60;
+        offset=value;preview=false;nextSave=Time.unscaledTimeAsDouble+60;
         Night=Light=Eclipse=Blood=0;ShadowLength=ShadowSide=1;
     }
     internal static void Save(bool flush=true)

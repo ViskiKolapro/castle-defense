@@ -2,9 +2,6 @@
 using UnityEngine;
 using UnityEngine.Rendering;
 
-// Visual only: the owning combat code remains the sole source of damage.
-// One continuous shader per ground patch and a few depth layers of flowing fire.
-// Sparks and smoke use a compact, recycled particle pool, not physics objects.
 public sealed class FireMageGroundFireVfx : MonoBehaviour
 {
     sealed class Surface
@@ -23,7 +20,6 @@ public sealed class FireMageGroundFireVfx : MonoBehaviour
         Range=Shader.PropertyToID("_Range"),Seed=Shader.PropertyToID("_Seed"),Strength=Shader.PropertyToID("_Strength");
     readonly List<Surface> surfaces=new List<Surface>();
     readonly List<Particle> particles=new List<Particle>();
-    // Shared GPU resources, warmed in loading instead of inside the first cast.
     static Material sharedFireMaterial,edgeMaterial;
     static MaterialPropertyBlock edgeProps;
     public static void ClipSprite(SpriteRenderer sr)
@@ -61,7 +57,6 @@ public sealed class FireMageGroundFireVfx : MonoBehaviour
         sharedFireMaterial=new Material(shader){name="Living Ground Fire Shared"};
         var white=Texture2D.whiteTexture;
         sharedQuad=Sprite.Create(white,new Rect(0,0,white.width,white.height),new Vector2(.5f,.5f),white.height,0,SpriteMeshType.FullRect);
-        // Compile/warm the single pass before the wave, where supported.
         try{sharedFireMaterial.SetPass(0);}catch(System.Exception e){Debug.LogWarning("Fire Mage shader warm-up: "+e.Message);}
         return true;
     }
@@ -87,16 +82,12 @@ public sealed class FireMageGroundFireVfx : MonoBehaviour
         layer=sortingLayer;road=FindRoad();
         mat=sharedFireMaterial;quad=sharedQuad;
 
-        // The soil always stays below characters. Do not group it with the fire:
-        // the old root SortingGroup forced every tongue behind every enemy.
         SurfaceAt("Charred earth",area.center,area.size,0,RoadDepth.GroundOrder,0,1,71.3f,1);
         int lanes=RoadDepth.LaneCount(road);
         float laneStep=Mathf.Max(.12f,(RoadDepth.LaneY(road,lanes-1)-RoadDepth.LaneY(road,0))/(lanes-1));
         float cell;
         if(!ellipse)
         {
-            // One fire bank in front of each actual lane, plus soft edge banks.
-            // Sorting is evaluated at the feet of each bank, not its tall tip.
             cell=laneStep;
             for(int row=0;row<lanes;row++)
             {
@@ -111,7 +102,6 @@ public sealed class FireMageGroundFireVfx : MonoBehaviour
         }
         else
         {
-            // Meteor craters use the same depth convention, clipped to their ellipse.
             int rows=Mathf.Clamp(Mathf.CeilToInt(area.height/laneStep),2,9);
             cell=area.height/rows;
             for(int row=0;row<rows;row++)
@@ -124,7 +114,6 @@ public sealed class FireMageGroundFireVfx : MonoBehaviour
             bool isSmoke=i>=embers;float seed=25.2f+i*12.913f;
             float x=Hash(seed),y=Hash(seed+2.5f);
             if(ellipse){float a=Hash(seed+1)*Mathf.PI*2;float r=Mathf.Sqrt(Hash(seed+9))*.88f;x=.5f+Mathf.Cos(a)*r*.5f;y=.5f+Mathf.Sin(a)*r*.5f;}
-            // Wisps and sparks float in front of bodies but never in front of the HUD.
             var sr=Renderer(isSmoke?"Rising smoke":"Flying ember",RoadDepth.FrontOrder+1);
             var props=new MaterialPropertyBlock();props.SetVector(Wall,ForestKeep.FireBoundary);props.SetFloat(Mode,isSmoke?3:2);props.SetFloat(Seed,seed);
             sr.SetPropertyBlock(props);sr.enabled=false;
@@ -141,8 +130,6 @@ public sealed class FireMageGroundFireVfx : MonoBehaviour
         return FindAnyObjectByType<WaveSpawner>();
     }
 
-    // SortingGroup root sits at the actual point on the soil. The camera's
-    // existing custom Y-axis ordering resolves actors sharing a sorting bucket.
     internal static Transform DepthAnchor(Transform parent,Vector3 ground,int sortingLayer,WaveSpawner wave)
     {
         var go=new GameObject("Fire ground depth");
@@ -159,8 +146,6 @@ public sealed class FireMageGroundFireVfx : MonoBehaviour
         float v=Mathf.Clamp01((baseY-area.yMin)/area.height);
         float halfX=ellipse?Mathf.Sqrt(Mathf.Max(.005f,1f-Mathf.Pow(v*2-1,2))):1f;
         float width=area.width*halfX;
-        // Ground is still exposed between irregular flame tongues. At full power
-        // fire reaches the legs, while heads, status icons and HP remain visible.
         float height=Mathf.Clamp(cell*1.36f,.19f,.90f)*Mathf.Lerp(.48f,1f,Mathf.Clamp01(strength));
         float fraction=(1-halfX)*.5f;
         var anchor=DepthAnchor(transform,new Vector3(area.center.x,baseY,z),layer,road);
@@ -207,5 +192,4 @@ public sealed class FireMageGroundFireVfx : MonoBehaviour
             p.renderer.color=new Color(1,1,1,opacity*(p.smoke?.23f:.95f));p.renderer.enabled=opacity>.02f;
         }
     }
-    // Scene-level shared resources remain available for every subsequent cast.
 }

@@ -1,9 +1,6 @@
 ﻿using System.Collections.Generic;
 using UnityEngine;
 
-// Cosmetic only. Combat and all effect durations are owned by FireMageCombat.
-// All renderers are allocated once per cast, animated on scaled game time,
-// and destroyed together. No particle physics, scene objects or shaders required.
 public sealed class FireMageDragonVfx : MonoBehaviour
 {
     sealed class Jet
@@ -18,7 +15,7 @@ public sealed class FireMageDragonVfx : MonoBehaviour
         public SpriteRenderer renderer;
         public Vector2 position;
         public float size,seed;
-        public int type; // 0 flame, 1 spark, 2 smoke
+        public int type; 
     }
     sealed class GroundStrip
     {
@@ -41,7 +38,6 @@ public sealed class FireMageDragonVfx : MonoBehaviour
     float front,breathAlpha;
     const int StreamCount=6,ParticleCount=11;
 
-    // Deterministic cosmetic variation, independent of the global combat RNG.
     static float Hash(float n)
     {
         float value=Mathf.Sin(n*91.3458f+17.237f)*43758.5453f;
@@ -81,15 +77,12 @@ public sealed class FireMageDragonVfx : MonoBehaviour
         layer=sortingLayerId;groundOrder=RoadDepth.GroundOrder;material=spriteMaterial;
         flame=flameSprite;scorch=scorchSprite;
         BuildBreath();
-        // Use the continuous procedural ground shader; retain the prior sprite
-        // effect only if the shader cannot be loaded on this renderer.
         if(!FireMageGroundFireVfx.Attach(transform,road,false,start,travel,3f,z,layer,groundOrder)){
             ember=ParticleSprite(true,out emberTex);
             smoke=ParticleSprite(false,out smokeTex);
             BuildRoad();
         }
         ready=true;
-        // Scaled lifetime, so even if an owning component stops, no fire can remain.
         Destroy(gameObject,travel+3.08f);
     }
 
@@ -102,7 +95,6 @@ public sealed class FireMageDragonVfx : MonoBehaviour
                 jets.Add(new Jet{renderer=sprite,stream=i,offset=(j+Hash(seed)*.4f)/ParticleCount,seed=seed});
             }
         }
-        // A dense, brilliant central plume where every flame stream begins.
         for(int j=0;j<8;j++){
             var sprite=Make(transform,"DragonBreathHotCore",flame,38);
             jets.Add(new Jet{renderer=sprite,stream=StreamCount/2,offset=j/8f,seed=300f+j*3.5f,core=true});
@@ -110,9 +102,6 @@ public sealed class FireMageDragonVfx : MonoBehaviour
     }
     void BuildRoad()
     {
-        // Short wide strips, each igniting at its own X coordinate when the
-        // mouth reaches it. Slightly overlapping scorch art hides seams,
-        // but these are cosmetic and cannot duplicate damage.
         int count=Mathf.Clamp(Mathf.CeilToInt(road.width/.85f),1,40);
         float step=road.width/count;
         var wave=FireMageGroundFireVfx.FindRoad();
@@ -135,7 +124,6 @@ public sealed class FireMageDragonVfx : MonoBehaviour
                 Size(tile,tileWidth,tileHeight);
                 tile.flipX=Hash(seed)>.5f;tile.flipY=Hash(seed+1f)>.5f;
                 strip.tiles.Add(tile);
-                // The flame is anchored to the soil, and its tips sway and grow.
                 int flameCount=2;
                 for(int j=0;j<flameCount;j++){
                     float k=seed+j*7.71f;
@@ -180,9 +168,6 @@ public sealed class FireMageDragonVfx : MonoBehaviour
     }
     void DrawBreath(float now)
     {
-        // Animated tongues flow from the mouth and diverge into a fan covering
-        // the whole road width. Continuous overlapping particles rather than
-        // five static stretched meteor sprites.
         foreach(var p in jets){
             var sr=p.renderer;if(sr==null)continue;
             float lane=(p.stream+.5f)/StreamCount;
@@ -238,7 +223,6 @@ public sealed class FireMageDragonVfx : MonoBehaviour
                 float sway=Mathf.Sin(now*(8f+Hash(k)*7f)+k);
                 if(f.type==0){
                     float h=f.size*(.72f+.50f*n)*Mathf.Lerp(.45f,1f,appear);
-                    // Keep base planted; animate the tongue and its lean.
                     sr.transform.position=new Vector3(f.position.x+sway*h*.055f,f.position.y+h*.34f,z);
                     sr.transform.rotation=Quaternion.Euler(0,0,sway*11f);
                     Height(sr,h,.82f+.35f*n);

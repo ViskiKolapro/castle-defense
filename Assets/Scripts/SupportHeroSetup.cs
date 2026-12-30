@@ -45,7 +45,7 @@ public static class SupportHeroSetup
         if(bow!=null){sr.sharedMaterial=bow.sharedMaterial;sr.sortingLayerID=bow.sortingLayerID;sr.sortingOrder=bow.sortingOrder;}
         else sr.sortingOrder=21;
         var h=go.AddComponent<Hero>();h.heroName=name;h.isPurchased=false;h.isInstalled=false;h.installedSlot=0;
-        h.damage=h.damagePerLevel=0;h.heroLevel=1;h.maxHeroLevel=99;h.purchasePrice=20;h.firstUpgradeCost=20;h.upgradeCostIncrease=10;
+        h.damage=h.damagePerLevel=0;h.heroLevel=0;h.maxHeroLevel=SupportHero.Cap;h.purchasePrice=Hero.SupportGold;h.firstUpgradeCost=20;h.upgradeCostIncrease=10;
         h.readySprite=h.aimSprite=h.releaseSprite=forms[0];
         var sup=go.AddComponent<SupportHero>();sup.hero=h;sup.forms=forms;sup.art=art;sup.Register();
         var collider=go.AddComponent<BoxCollider2D>();collider.size=new Vector2(.66f,1);
@@ -67,12 +67,10 @@ public static class SupportHeroSetup
         if(old!=null){old.gameObject.SetActive(true);return;}
         var rect=CastleUITheme.Rect(scroll.content,h.heroName+"ListButton",new Vector2(0,1),new Vector2(0,1),Vector2.zero,Vector2.zero);
         rect.sizeDelta=new Vector2(400,55);
-        CastleUITheme.NewButton(rect,h.heroName,()=>panel.SelectHeroFromList(h));
+        CastleUITheme.NewButton(rect,Hero.EnglishName(h.heroName),()=>panel.SelectHeroFromList(h));
         var l=rect.gameObject.AddComponent<LayoutElement>();l.preferredHeight=55;rect.SetAsLastSibling();
         LayoutRebuilder.MarkLayoutForRebuild(scroll.content);
     }
-    // Keep the original 55-unit hero rows and the fixed scene viewport.
-    // The content, not the buttons or outer panel, grows as heroes are added.
     public static void Reflow(HeroPanelController panel){
         if(panel==null||panel.heroListPanel==null)return;
         var scroll=panel.heroListPanel.GetComponentInChildren<ScrollRect>(true);
@@ -83,7 +81,6 @@ public static class SupportHeroSetup
         var fitter=c.GetComponent<ContentSizeFitter>();
         if(fitter==null)fitter=c.gameObject.AddComponent<ContentSizeFitter>();
 
-        // Match the original scene: 55 high, 5 between rows, full width.
         const float rowHeight=55f;
         c.anchorMin=new Vector2(0,1);
         c.anchorMax=new Vector2(1,1);
@@ -113,7 +110,6 @@ public static class SupportHeroSetup
             r.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,rowHeight);
         }
 
-        // Retain the original viewport and masking; never show rows outside it.
         var view=scroll.viewport;
         if(view!=null&&view.GetComponent<Mask>()==null&&view.GetComponent<RectMask2D>()==null)
             view.gameObject.AddComponent<RectMask2D>();
@@ -169,8 +165,6 @@ public static class SupportHeroSetup
         var rect=new Rect(x,0,w,t.height);
         return Sprite.Create(t,rect,new Vector2(.5f,.5f),t.height,0,SpriteMeshType.FullRect);
     }
-    // The silhouettes do not touch, but their bounding boxes overlap. Read the
-    // connected alpha component of each form so the adjacent hero never leaks in.
     static Sprite[] ExtractForms(Texture2D t,bool gold){
         int w=t.width,h=t.height;
         var src=ReadPixels(t);var seen=new byte[src.Length];var queue=new int[src.Length];

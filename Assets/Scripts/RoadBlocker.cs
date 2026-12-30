@@ -1,8 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// Optional future defender. Place this component at its feet and check
-// blocksEnemies only for real physical defenders, never incorporeal spirits.
 public sealed class RoadBlocker : MonoBehaviour
 {
     public bool blocksEnemies = true;

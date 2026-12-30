@@ -3,7 +3,6 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
-// Add to any UI Button: normal click still buys once; holding repeats purchases quickly.
 public class HoldToRepeatButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler
 {
     public float holdDelay = 0.35f;

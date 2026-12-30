@@ -1,8 +1,6 @@
 ﻿using UnityEngine;
 using System.Collections.Generic;
 
-// No renderer is parented to a unit: combat GetComponentsInChildren, status
-// sorting groups and hit-test bounds can never pick up a projected copy.
 public sealed class WorldShadows
 {
     sealed class Slot
@@ -111,8 +109,6 @@ public sealed class WorldShadows
             default:return Prop.None;
         }
     }
-    // Draw onto the ground directly behind the prop. The sign's feet have
-    // separate contact marks, with a gap under the suspended board.
     public void Decor(SpriteRenderer r,Prop kind,bool projected)
     {
         if(kind==Prop.None||!r||!r.sprite||!r.enabled||r.forceRenderingOff||!r.gameObject.activeInHierarchy)return;
@@ -196,14 +192,10 @@ public sealed class WorldShadows
         s.pose.localScale=Vector3.one;
         s.ink.flipX=false;s.ink.flipY=false;
     }
-    // Rotate -> compress -> rotate back by the angle of the compressed X axis.
-    // Both feet remain on the same baseline and even the death pose is retained.
     public void Cast(SpriteRenderer r,Vector3 basePoint,int order,float alpha,float pitch,float angle,
                      float altitude=0f,Sprite unit=null,float unitScale=1f)
     {
         if(alpha<.005f)return;
-        // At night the sun cast recedes. Nearby sources pull the silhouette
-        // away from the brighter side. Contact shadows stay under the feet.
         angle*=KeepSky.ShadowSide;
         pitch*=KeepSky.ShadowLength;
         alpha*=1f-.85f*KeepSky.Eclipse;

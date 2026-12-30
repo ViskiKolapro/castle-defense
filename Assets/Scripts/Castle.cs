@@ -5,7 +5,6 @@ using UnityEngine.UI;
 [ExecuteAlways]
 public class Castle : MonoBehaviour
 {
-    // BattleScene has one castle. Resolve it once, including on a fresh scene load.
     static Castle battleCastle;
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ClearBattleCache()=>battleCastle=null;
@@ -25,10 +24,7 @@ public class Castle : MonoBehaviour
     public float baseMaxMana = 100f;
     public float healthPerLevel = 50f;
     public float manaPerLevel = 10f;
-    [Header("Passive mana regeneration (per game second)")]
-    [Min(0f)] public float baseManaRegen = 5f;
-    [Min(0f)] public float manaRegenPerLevel = .25f;
-    public float ManaRegenPerSecond => Mathf.Max(0f,baseManaRegen+Mathf.Max(1,castleLevel)*manaRegenPerLevel);
+    public float ManaRegenPerSecond => Mathf.Max(0,castleLevel)*.1f;
     public HeroSlotManager heroSlotManager;
 
     [Header("Castle upgrade clickable square")]
@@ -60,6 +56,7 @@ public class Castle : MonoBehaviour
     private float fullManaBarWidth;
     private Vector2 fullManaBarPosition;
 
+    public const int LevelCap = 300;
     public int UpgradeCost => GetUpgradeCost(castleLevel);
 
     void Start()
@@ -83,9 +80,6 @@ public class Castle : MonoBehaviour
 
     void CacheBarGeometry()
     {
-        // Never use the current Fill width as the "full" width. The Fill may have
-        // been left at width 0 by a previous run, which made the coloured bar vanish
-        // again as soon as Play started. The Background is the stable full-size source.
         if (healthBarFill != null)
         {
             RectTransform bg = FindRectTransformByName("CastleHPBackground");
@@ -106,9 +100,6 @@ public class Castle : MonoBehaviour
 
     void NormalizeHudBarGeometry()
     {
-        // Make each coloured Fill use exactly the same rectangle as its Background.
-        // This fixes scene setups where the Fill's anchors/offsets were changed and
-        // Play mode made the coloured bar disappear even though its Image color was correct.
         NormalizeHudBar(healthBarFill, "CastleHPBackground");
         NormalizeHudBar(manaBarFill, "ManaBackground");
     }
@@ -119,7 +110,6 @@ public class Castle : MonoBehaviour
         RectTransform bg = FindRectTransformByName(backgroundName);
         if (bg == null) return;
 
-        // Keep the user's Image/color/material untouched; only align the rectangle.
         fill.anchorMin = bg.anchorMin;
         fill.anchorMax = bg.anchorMax;
         fill.pivot = bg.pivot;
@@ -128,7 +118,6 @@ public class Castle : MonoBehaviour
         fill.localScale = Vector3.one;
         fill.localRotation = Quaternion.identity;
 
-        // Ensure the coloured fill renders after (on top of) its grey background.
         if (fill.parent == bg.parent)
             fill.SetSiblingIndex(Mathf.Min(bg.GetSiblingIndex() + 1, fill.parent.childCount - 1));
 
@@ -154,21 +143,11 @@ public class Castle : MonoBehaviour
         return null;
     }
 
-    // Cost to upgrade FROM currentLevel to currentLevel + 1.
-    // L1-9: 10..90, L10-19: 120..300, L20-29: 330..600, etc.
     public static int GetUpgradeCost(int currentLevel)
     {
-        currentLevel = Mathf.Max(1, currentLevel);
-        int decade = currentLevel / 10;
-        int withinDecade = currentLevel % 10;
-
-        if (decade == 0)
-            return currentLevel * 10;
-
-        // Sum of decade increments (100*d + 10) in constant time.
-        long d=decade;
-        long result=50L*d*d+60L*d+10L+withinDecade*(d+1L)*10L;
-        return (int)System.Math.Min(int.MaxValue,result);
+        if(currentLevel >= LevelCap)return 0;
+        int level=Mathf.Max(1,currentLevel);
+        return 2*(ArcherPricing.Next(level)+(level==10?ArcherPricing.Next(0):0));
     }
 
     public bool CanOpenUpgradePanel
@@ -184,8 +163,6 @@ public class Castle : MonoBehaviour
     void Update()
     {
         TickManaRegen();
-        // Keep a REAL preview object alive in Edit Mode too, so it is visible in
-        // both Scene and Game views while positioning it from the Inspector.
         if (upgradeSlotObject == null) BuildUpgradeSlot();
 
         if (upgradeSlotObject != null)
@@ -196,8 +173,6 @@ public class Castle : MonoBehaviour
                 Mathf.Max(0.01f, upgradeSlotSize.y),
                 1f);
 
-            // In Edit Mode the square is always shown as a placement preview.
-            // In Play Mode normal game/menu unlock rules apply.
             upgradeSlotObject.SetActive(!Application.isPlaying || CanOpenUpgradePanel);
 
             if (upgradeSlotRenderer != null)
@@ -224,8 +199,6 @@ public class Castle : MonoBehaviour
         upgradeSlotSize.y = Mathf.Max(0.01f, upgradeSlotSize.y);
     }
 
-    // Editor preview: shows the castle upgrade square directly in the Scene view
-    // even when the game is not running. Offset/Size changes are visible immediately.
     void OnDrawGizmos()
     {
         Vector3 center = transform.position + (Vector3)upgradeSlotOffset;
@@ -277,7 +250,6 @@ public class Castle : MonoBehaviour
         click.castle = this;
         if(Application.isPlaying && ForestKeep.Active)
         {
-            // Only the underlying legacy tower renderer is meant to be hidden.
             upgradeSlotRenderer.sprite=ForestKeep.MenuSquare();
             upgradeSlotRenderer.color=Color.white;
             upgradeSlotRenderer.enabled=true;
@@ -311,9 +283,11 @@ public class Castle : MonoBehaviour
 
     public bool TryUpgradeCastle()
     {
+        if (!CanOpenUpgradePanel) return false;
         if (PlayerProgress.Instance == null)
             return false;
 
+        if (castleLevel >= LevelCap) return false;
         int cost = UpgradeCost;
         if (!PlayerProgress.Instance.SpendGold(cost))
             return false;
@@ -326,7 +300,7 @@ public class Castle : MonoBehaviour
 
     public void ApplyLevelStats(bool refill)
     {
-        castleLevel = Mathf.Max(1, castleLevel);
+        castleLevel = Mathf.Clamp(castleLevel, 1, LevelCap);
         maxHealth = baseMaxHealth + (castleLevel - 1) * healthPerLevel;
         maxMana = baseMaxMana + (castleLevel - 1) * manaPerLevel;
 
@@ -349,20 +323,14 @@ public class Castle : MonoBehaviour
         if (heroSlotManager == null)
             return;
 
-        // Slots 1-3 are handled by early wave progress.
-        // Slot 4 at castle level 20; then one new slot every 5 levels.
-        // Castle upgrades must never unlock slots 2-3. Those belong only to
-        // wave progression (slot 2 after wave 2, slot 3 after wave 3).
-        if (castleLevel < 20)
-            return;
-
-        int castleSlots = Mathf.Clamp(4 + (castleLevel - 20) / 5, 4, HeroSlotManager.TotalSlots);
+        if (!heroSlotManager.castleUpgradeUnlocked) return;
+        int castleSlots = HeroSlotManager.SlotsFor(3, castleLevel);
         if (heroSlotManager.unlockedSlots < castleSlots)
             heroSlotManager.SetUnlockedSlots(castleSlots);
     }
 
     public void TakeDamage(float damage)
-    {
+    { KeepAudio.Play("wall");
         if (GameStateManager.Instance != null && GameStateManager.Instance.currentState != GameStateManager.GameState.Battle) return;
         float before = currentHealth;
         currentHealth = Mathf.Clamp(currentHealth - damage, 0f, maxHealth);
